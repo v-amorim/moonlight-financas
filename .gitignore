@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+.env
+
+# Personal data never enters the repository
+data/
+*.ofx
+*.csv

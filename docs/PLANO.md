@@ -1,0 +1,30 @@
+# Plano do moonlight-financas
+
+O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, soma o extrato do banco. A etapa 1 decide se o resto vale: a Sefaz precisa aceitar pedidos do servidor da Cloudflare.
+
+## Decisões
+
+| Tema | Decisão | Descartado |
+| --- | --- | --- |
+| Base | PWA no molde do academia: GitHub Pages, Firebase, login por pessoa | Securo e Actual com Grocy: exigem servidor ligado |
+| Quem vê | Todos da casa veem tudo | Extrato privado por pessoa |
+| Nota fiscal | QR Code, Cloudflare Worker, Sefaz, só pela chave e sem captcha. O Worker espera e repete quando a Sefaz derruba a conexão por excesso de pedidos. O CPF é descartado | Selenium com captcha. API oficial da Sefaz-SP: exige certificado digital do emitente |
+| Categorias | Regras por item, que aprendem com as correções | IA externa, categoria por loja |
+| Estoque | Mercado, limpeza e higiene. Ritmo estimado pelas compras, corrigido com um toque | Baixa manual de cada item |
+| Extrato | OFX do Nubank PF, cifrado no aparelho com a senha da casa. Perder a senha perde o extrato | Pluggy: um terceiro leria os dados |
+| Pix e boleto | Formulário, código do boleto e leitura do comprovante no próprio aparelho. Cifrados como o extrato | |
+| Duplicidade | Nota e extrato com mesmo valor e data próxima viram um gasto. Na dúvida, o app pergunta | Confirmar cada par |
+| Alertas | Teto por categoria desde o início, comparação com a média após uns três meses | |
+| Databricks | Só compras e estoque, na etapa 4. O app funciona sem ele | Hospedar o app: o plano grátis desliga apps após 24 horas |
+| Fora | Conta PJ por enquanto. O extrator SAT fica em `self_development`, sem uso | |
+
+## Etapas
+
+Cada etapa só avança depois do teste no celular.
+
+1. **Sefaz pela Cloudflare.** Publicar o Worker e ler cupons reais com `just probe`. Se a Sefaz recusar, a leitura do QR Code volta a ser decisão aberta.
+2. **Primeira versão.** Login, QR Code, categorias, lançamento manual, estoque e tetos. Os CSVs de 2025 do extrator antigo entram como histórico. O Worker passa a exigir o login do app.
+3. **Extrato.** OFX, união com as notas, boletos e comprovante de Pix. Testar também o Nubank para IAs, só com permissão de consulta.
+4. **Databricks.** Previsão, agente de sugestões e comparação com a média.
+
+As telas passam por um board do `pick` antes de serem construídas.
