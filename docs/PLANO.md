@@ -6,7 +6,7 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 
 | Tema | Decisão | Descartado |
 | --- | --- | --- |
-| Base | PWA no molde do academia: GitHub Pages, Firebase, login por pessoa | Securo e Actual com Grocy: exigem servidor ligado |
+| Base | PWA no molde do academia: GitHub Pages, Firebase, uma conta da casa em todos os aparelhos | Securo e Actual com Grocy: exigem servidor ligado |
 | Quem vê | Todos da casa veem tudo | Extrato privado por pessoa |
 | Nota fiscal | QR Code, Cloudflare Worker, Sefaz, só pela chave e sem captcha. O Worker espera e repete quando a Sefaz derruba a conexão por excesso de pedidos. O CPF é descartado | Selenium com captcha. API oficial da Sefaz-SP: exige certificado digital do emitente |
 | Funções da primeira versão | Além de nota, gasto manual, estoque e tetos: contas e assinaturas com vencimento, entradas e saldo, metas de economia, relatórios, lista de compras, preço dos itens por loja, abrir e corrigir compras | Quem comprou, até existir o login |

@@ -53,7 +53,7 @@ export function homePage(store, today, withMoon, notes) {
     <div class="top"><b>${monthName(month, today)}</b><a href="#ajustes" aria-label="Ajustes">${moon(capTotal ? left / capTotal : 1)}</a></div>
     <div class="home ${night && "night"}"><div class="stack">
       ${night ? moonOverview(facts) : monthOverview(facts)}
-      <a class="panel caps" href="#tetos"><h2>Tetos</h2>${caps.length
+      <a class="panel limits" href="#tetos"><h2>Tetos</h2>${caps.length
         ? tightest.map(([name, cap]) => capRow(name, spent[name] ?? 0, cap))
         : row("Definir tetos", icon("next"))}</a>
     </div><div class="stack">

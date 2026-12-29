@@ -208,7 +208,7 @@ dialog .stack { gap: var(--space-2); }
 @media (max-width: 1023px) {
   .home > .stack { display: contents; }
   .home .due { order: 1; }
-  .home .caps { order: 2; }
+  .home .limits { order: 2; }
   .home .latest { order: 3; }
   .tabs ~ h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   body:has(#bar:not([hidden])) .foot { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }

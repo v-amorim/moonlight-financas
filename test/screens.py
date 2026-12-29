@@ -12,6 +12,8 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).parent.parent
 FIT = """() => [...document.querySelectorAll("body *")].filter(e => { const r = e.getBoundingClientRect();
   return r.width && !e.closest(".hidden, svg") && (r.right > innerWidth + 1 || r.left < -1) }).map(e => e.className || e.tagName)"""
+# The shared type file has a class that turns text into capitals, and a class here once had the same name.
+SHOUTED = """() => [...document.querySelectorAll("body *")].filter(e => getComputedStyle(e).textTransform !== "none").map(e => e.className || e.tagName)"""
 COVERED = """() => { scrollTo(0, 1e6); const last = [...document.querySelectorAll("#page > *:not(form), #page form > *:not(.foot)")].filter(e => !e.matches(".foot")).at(-1);
   const under = [...document.querySelectorAll("#bar, .foot")].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => r.top);
   return last.getBoundingClientRect().bottom <= Math.min(innerHeight, ...under) }"""
@@ -33,6 +35,10 @@ WORKER = "https://worker.test/receipt"
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        """The tests never reach the real house: firebase.js is always a stand-in."""
+        return str(ROOT / "scripts" / "no-firebase.js") if path.split("?")[0] == "/src/firebase.js" else super().translate_path(path)
+
     def log_message(self, *args):
         pass
 
@@ -77,6 +83,7 @@ def check_fit(width, height, page, url):
         page.goto(f"{url}#{name}")
         page.reload()
         assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
+        assert page.evaluate(SHOUTED) == [], (width, name, page.evaluate(SHOUTED))
         assert page.evaluate(COVERED), (width, name, "content ends under the bottom bar")
         if name.startswith("ler"):
             for control in shown(page.locator("#page").get_by_role("button")).all():
@@ -88,14 +95,14 @@ def shown(locator):
 
 
 def case_home(page, url):
-    expect(shown(page.locator(".caps .cap"))).to_have_count(3)
+    expect(shown(page.locator(".limits .cap"))).to_have_count(3)
     expect(shown(section(page, "Últimas compras").locator(".row"))).to_have_count(3)
     expect(shown(page.get_by_role("img", name="Gasto acumulado"))).to_have_count(1)
     expect(page.get_by_role("heading", name="Para comprar")).to_be_hidden()
     expect(page.locator("#side")).to_be_hidden()
     assert page.locator("#bar > *").all_inner_texts() == ["Início", "Compras", "Adicionar", "Casa", "Dinheiro"]
     expect(page.locator("#bar .go")).to_have_css("color", "rgb(13, 14, 23)")
-    page.locator("a.caps").click()
+    page.locator("a.limits").click()
     expect(page.locator("h1")).to_have_text("Tetos")
 
 
@@ -114,7 +121,7 @@ def case_tabs(page, url):
 def case_desktop(page, url):
     page.set_viewport_size({"width": 1440, "height": 900})
     expect(page.locator("#bar")).to_be_hidden()
-    expect(shown(page.locator(".caps .cap"))).to_have_count(4)
+    expect(shown(page.locator(".limits .cap"))).to_have_count(4)
     expect(shown(section(page, "Últimas compras").locator(".row"))).to_have_count(6)
     shopping = section(page, "Para comprar")
     chart, side, listed = (box.bounding_box() for box in (shown(page.locator(".chart")), page.locator("#side"), shopping))
@@ -142,7 +149,7 @@ def case_moon(page, url):
     page.get_by_role("button", name="Voltar").click()
     expect(page.locator(".sky")).to_contain_text("ainda cabem no teto")
     expect(page.locator(".chart")).to_have_count(0)
-    expect(shown(page.locator(".caps .cap"))).to_have_count(4)
+    expect(shown(page.locator(".limits .cap"))).to_have_count(4)
     page.goto(f"{url}#tetos")
     for name in ("Mercado", "Lanches", "Limpeza", "Higiene"):
         page.get_by_label(f"Teto de {name}").fill("1")
@@ -480,7 +487,7 @@ def case_caps(page, url):
     page.get_by_label("Teto de Lanches").fill("")
     page.get_by_label("Teto de Casa").fill("80")
     page.get_by_role("button", name="Salvar tetos").click()
-    caps = page.locator(".caps")
+    caps = page.locator(".limits")
     expect(caps).to_contain_text("Casa")
     expect(caps).not_to_contain_text("Lanches")
     expect(caps).not_to_contain_text("Passou")
@@ -520,7 +527,7 @@ def case_bills(page, url):
 
 
 def case_due(page, url):
-    boxes = [shown(page.locator(name)).first.bounding_box()["y"] for name in (".chart", ".due", ".caps", ".latest")]
+    boxes = [shown(page.locator(name)).first.bounding_box()["y"] for name in (".chart", ".due", ".limits", ".latest")]
     assert boxes == sorted(boxes), "the notice sits between the chart and the caps"
     row = page.locator(".due .row", has_text="Energia")
     row.get_by_role("button", name="Paguei").click()
@@ -528,7 +535,7 @@ def case_due(page, url):
     page.get_by_role("button", name="Desfazer").click()
     expect(row).to_have_count(1)
     page.set_viewport_size({"width": 1440, "height": 900})
-    due, shopping, caps = (page.locator(name).bounding_box() for name in (".due", ".panel.wide", ".caps"))
+    due, shopping, caps = (page.locator(name).bounding_box() for name in (".due", ".panel.wide", ".limits"))
     assert due["x"] == shopping["x"] > caps["x"] and due["y"] < shopping["y"], "the notice opens the right column"
 
 

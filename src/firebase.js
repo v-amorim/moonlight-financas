@@ -1,8 +1,17 @@
 import { KINDS } from "./documents.js";
 import { plain } from "./names.js";
 
-// Public by design: the login and the Firestore rules are what protect the data. While it is null the app runs on the sample.
-const CONFIG = null;
+// Public by design: the login and the Firestore rules are what protect the data.
+const CONFIG = {
+  apiKey: "AIzaSyBWQ0QnXzyfKSQyLKeknRXFYnb8oKWTDcE",
+  authDomain: "moonlight-financas.firebaseapp.com",
+  projectId: "moonlight-financas",
+  storageBucket: "moonlight-financas.firebasestorage.app",
+  messagingSenderId: "668577558801",
+  appId: "1:668577558801:web:da937968aea2c01edbdcb0"
+};
+// The published Worker's address, ending in /receipt.
+const WORKER = null;
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1";
 // Firebase asks for an e-mail, and here a person has only a name.
 const DOMAIN = "casa.local";
@@ -11,7 +20,6 @@ const BATCH = 400;
 const SEND_TIME = 5000;
 
 export async function connect() {
-  if (!CONFIG) return null;
   const [{ initializeApp }, auth, fire] = await Promise.all(["app", "auth", "firestore"].map((part) => import(`${SDK}/firebase-${part}.js`)));
   const app = initializeApp(CONFIG);
   const users = auth.getAuth(app);
@@ -23,6 +31,8 @@ export async function connect() {
   return {
     onUser: (react) => auth.onAuthStateChanged(users, (user) => react(user?.uid ?? null)),
     signIn: (name, password) => auth.signInWithEmailAndPassword(users, `${plain(name.trim())}@${DOMAIN}`, password),
+    worker: WORKER,
+    token: () => users.currentUser.getIdToken(),
 
     // Leaving erases what this device keeps, so it first waits for what was not sent yet. False means it is still here.
     async signOut() {
