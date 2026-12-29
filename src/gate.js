@@ -19,6 +19,7 @@ const STAGES = {
   createHouse: (error, { password = "" }) => night("createHouse", html`${moon(0)}<h1>Crie a senha da casa</h1>`,
     html`<div class="eye">${input("password", "Senha da casa", error, { value: password, type: "text" })}<button type="button" class="btn" data-eye>Esconder</button></div>${line(error)}
       <p class="loss">Sem esta senha, contas, saldo, metas e tetos se perdem. Ninguém consegue recuperar.</p>${go("Criar senha")}${LEAVE}`),
+  unloaded: () => night("unloaded", html`${moon(0)}<h1>O app não carregou. Confira a internet</h1>`, html`<button type="button" class="btn go" data-retry>Tentar de novo</button>`),
   stuck: (error) => night("stuck", html`${moon(0)}<h1>${error}</h1>`, html`<button type="button" class="btn go" data-retry>Tentar de novo</button>${LEAVE}`)
 };
 

@@ -151,7 +151,7 @@ function markMissing(input) {
   else input.insertAdjacentHTML("afterend", line);
 }
 
-function clearMissing(input) {
+export function clearMissing(input) {
   input.removeAttribute("aria-invalid");
   (input.closest(".row") ?? input.parentElement).querySelector(".missing")?.remove();
 }
@@ -160,10 +160,19 @@ function onKey(event) {
   const step = STEPS[event.key];
   if (step || event.key === "Tab") popup.setAttribute("data-keys", "");
   if (!opener) {
-    if (event.key === "ArrowDown" && event.target.dataset.suggest) suggest(event.target);
+    if (event.key !== "ArrowDown") return;
+    if (event.target.dataset.suggest) return suggest(event.target);
+    if (event.target.dataset.pick !== "category") return;
+    event.preventDefault();
+    return openPicker(event.target);
+  }
+  if (event.key === "Tab") {
+    // Inside a calendar Tab walks its buttons, and past the first or the last it leaves from the field.
+    const walk = [...popup.querySelectorAll("button:not([tabindex], :disabled)")];
+    const leaves = document.activeElement === (event.shiftKey ? walk[0] : walk.at(-1));
+    if (!isGrid() || leaves) closePopup({ refocus: popup.contains(document.activeElement) });
     return;
   }
-  if (event.key === "Tab" && !isGrid()) return closePopup({ refocus: popup.contains(document.activeElement) });
   if (event.key === "Escape") closePopup({ refocus: true });
   else if (!step) return;
   else if (isGrid()) moveInGrid(...step);
@@ -187,6 +196,8 @@ function onClick({ target, detail }) {
   else if (step) {
     const input = button.parentElement.querySelector("input");
     setNumber(input, Number(input.value) + Number(step));
+    // Only for the keyboard: on a phone the field would open the keypad.
+    if (button.disabled && detail === 0) input.focus();
   }
 }
 

@@ -6,8 +6,8 @@ const WEEK = ["D", "S", "T", "Q", "Q", "S", "S"];
 
 const hidden = (name, value, max) => html`<input type="hidden" name="${name}" value="${value}" ${max && html`data-max="${max}"`}>`;
 
-export const categoryField = (value, id) => html`<span class="pick"><button type="button" class="choice" ${id && html`id="${id}"`} data-pick="category" aria-haspopup="listbox" aria-expanded="false">
-  <span>${value}</span>${icon("down")}</button>${hidden("category", value)}</span>`;
+export const categoryField = (value, id = "category-choice") => html`<span class="pick"><button type="button" class="choice" id="${id}" data-pick="category" aria-haspopup="listbox" aria-expanded="false" aria-describedby="${id}-value">
+  <span id="${id}-value">${value}</span>${icon("down")}</button>${hidden("category", value)}</span>`;
 
 const typedField = (kind, action, size) => (name, value, max) => html`<span class="pick well ${kind}"><input data-typed="${kind}" inputmode="numeric" autocomplete="off" maxlength="${size}" value="${written(value)}">
   <button type="button" data-pick="${kind}" aria-haspopup="dialog" aria-expanded="false" aria-label="${action}">${icon("date")}</button>${hidden(name, value, max)}</span>`;

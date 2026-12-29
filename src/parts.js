@@ -7,7 +7,9 @@ export const card = (content, kind = "") => html`<div class="card ${kind}">${con
 export const panel = (title, content, kind = "") => html`<section class="panel ${kind}"><h2>${title}</h2>${content}</section>`;
 export const section = (title, content) => html`<section><h2 class="sec">${title}</h2>${content}</section>`;
 export const amount = (cents) => html`<span class="num">${money(cents)}</span>`;
-export const head = (title) => html`<div class="head"><button type="button" class="back" data-back aria-label="Voltar">${icon("back")}</button><h1>${title}</h1></div>`;
+// The empty span takes the name of the page it leads to, which only the browser's history knows.
+export const backButton = (kind = "") => html`<button type="button" class="back ${kind}" data-back>${icon("back")}<span></span></button>`;
+export const head = (title) => html`<div class="head">${backButton()}<i aria-hidden="true">›</i><h1>${title}</h1></div>`;
 export const big = (label, value, sub) => html`<div><div class="mute">${label}</div><div class="big">${value}</div>${sub && html`<div class="mute">${sub}</div>`}</div>`;
 export const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 export const sum = (lines) => lines.reduce((total, line) => total + line.cents, 0);

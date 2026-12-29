@@ -1,4 +1,4 @@
-import { closePopup, setValue, startControls } from "./controls.js";
+import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
 import { fromDocuments } from "./documents.js";
 import { categoryField } from "./fields.js";
 import { connect } from "./firebase.js";
@@ -6,7 +6,8 @@ import { dateIn, localToday, longDate, money, monthOf } from "./format.js";
 import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
-import { bar, inBar, parentOf, side, tabs } from "./nav.js";
+import { bar, inBar, nameOf, parentOf, side, tabs } from "./nav.js";
+import { backButton } from "./parts.js";
 import { pricePage,purchasePage } from "./purchase.js";
 import { startReader } from "./reader.js";
 import { askWorker, createReceipts } from "./receipts.js";
@@ -22,16 +23,23 @@ const TOAST_TIME = 5000;
 const $ = (selector) => document.querySelector(selector);
 
 let today = localToday();
-const account = await connect();
-const store = createStore(account ? fromDocuments(new Map()) : sampleData(today));
+document.body.classList.add("locked");
+$("#page").innerHTML = gatePage("starting");
+let loaded = true;
+const account = await connect().catch((error) => {
+  console.error(error);
+  loaded = false;
+});
+const store = createStore(account || !loaded ? fromDocuments(new Map()) : sampleData(today));
 let session = null;
 // Until it is "open", the login or the house password takes the whole screen.
-let stage = account ? "starting" : "open";
+let stage = account ? "starting" : loaded ? "open" : "unloaded";
 let gate = { error: null, typed: {} };
 let draft = null;
 let query = "";
 let undo = null;
 let toastTimer = 0;
+let shownHash = "";
 
 const notes = createReceipts({
   request: account ? askWorker(account.worker, account.token) : async (key) => ({ status: "ready", receipt: { ...sampleReceipt(today), key } }),
@@ -68,7 +76,20 @@ function route() {
   const [page, id] = location.hash.slice(1).split("/");
   if (!(page in PAGES)) return { page: "inicio" };
   const isNew = NEEDS_NO_ID.has(page) && !id;
-  return FIND[page] && !isNew && !FIND[page](id) ? { page: parentOf(page) ?? "inicio" } : { page, id };
+  return FIND[page] && !isNew && !FIND[page](id) ? { page: parentOf(page) } : { page, id };
+}
+
+// The record or field a control acts on, the same after its page is drawn again.
+const subjectOf = (control) => (Object.values(control.dataset)[0] || control.getAttribute("href")?.split("/").at(-1) || control.name || "").split(" ")[0];
+
+// Drawing again replaces the focused control, so what now acts on the same record takes the focus.
+function keepFocus(draw) {
+  const held = $("#page").contains(document.activeElement) && document.activeElement;
+  const subject = held && held.id !== "page" && subjectOf(held);
+  draw();
+  if (!held) return;
+  const controls = [...document.querySelectorAll("#page :is(a, button, input):not(:disabled)")];
+  ((subject && controls.find((control) => subjectOf(control) === subject)) || $("#page")).focus({ preventScroll: true });
 }
 
 function render() {
@@ -81,7 +102,15 @@ function render() {
   session?.push();
   const { page, id } = route();
   closePopup();
-  $("#page").innerHTML = html`${tabs(page)}${PAGES[page](id)}`;
+  const { from, shortcut } = history.state ?? {};
+  keepFocus(() => { $("#page").innerHTML = html`${shortcut && nameOf(page) && page !== "inicio" && backButton("lone")}${tabs(page)}${PAGES[page](id)}`; });
+  const back = $("#page .back");
+  if (back) {
+    const name = from?.name ?? nameOf(parentOf(page));
+    back.querySelector("span").textContent = name;
+    back.ariaLabel = `Voltar para ${name}`;
+  }
+  document.title = page === "inicio" ? "Moonlight Finanças" : $("#page h1").textContent;
   $("#bar").hidden = !inBar(page);
   $("#bar").innerHTML = bar(page);
   $("#side").innerHTML = side(page);
@@ -91,8 +120,9 @@ function render() {
 function showPage() {
   today = localToday();
   render();
+  shownHash = location.hash;
   if (stage !== "open") return;
-  scrollTo(0, 0);
+  scrollTo(0, history.state?.scroll ?? 0);
   const { page, id } = route();
   if (page === "gasto" || (FORMS.has(page) && !id)) focusValue();
   else if (page === "chave") $("#key .field").focus();
@@ -100,22 +130,51 @@ function showPage() {
 }
 
 // Drawn inside the tap itself: a phone opens the keyboard only for a focus that happens there.
-function go(page, { replace = false } = {}) {
-  history[replace ? "replaceState" : "pushState"]({ inside: true }, "", `#${page}`);
+// The history keeps where each page was opened from, and how far down the one left behind was.
+function go(page, { replace = false, shortcut = false } = {}) {
+  if (replace) {
+    history.replaceState(history.state, "", `#${page}`);
+  } else {
+    const left = route().page;
+    history.replaceState({ ...history.state, scroll: scrollY }, "");
+    history.pushState({ from: { page: left, name: nameOf(left) ?? $("#page h1").textContent }, shortcut }, "", `#${page}`);
+  }
   showPage();
 }
 
 function goBack() {
-  if (history.state?.inside) history.back();
-  else go(parentOf(route().page) ?? "inicio", { replace: true });
+  if (history.state?.from) history.back();
+  else go(parentOf(route().page), { replace: true });
+}
+
+// The link that led to the page just left gets the focus back.
+function arrive() {
+  const left = shownHash;
+  showPage();
+  if (stage === "open") [...document.querySelectorAll("#page a")].findLast((link) => link.getAttribute("href") === left)?.focus({ preventScroll: true });
 }
 
 function toast(message, onUndo = null) {
   undo = onUndo;
   $("#toast").innerHTML = html`<span>${message}</span>${onUndo && html`<button type="button" class="btn small" data-undo>Desfazer</button>`}`;
   $("#toast").classList.add("on");
+  waitToast();
+}
+
+function waitToast() {
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, TOAST_TIME);
+  toastTimer = setTimeout(() => ($("#toast").matches(":hover, :focus-within") ? waitToast() : hideToast()), TOAST_TIME);
+}
+
+// The button used may be the one inside the notice, which goes away with it.
+function undoLast() {
+  const act = undo;
+  undo = null;
+  const lost = $("#toast").contains(document.activeElement);
+  act?.();
+  hideToast();
+  render();
+  if (lost) $("#page").focus({ preventScroll: true });
 }
 
 function hideToast() {
@@ -212,6 +271,7 @@ function openProduct({ title, name = "", category }, save) {
   $("#product-choice").innerHTML = categoryField(category, "product-category");
   $("#product [value=change]").textContent = name ? "Trocar produto" : "Trocar categoria";
   dialog.returnValue = "";
+  clearMissing(field);
   dialog.onclose = () => {
     const typed = field.value.trim();
     if (dialog.returnValue !== "change" || (name && !typed)) return;
@@ -285,7 +345,9 @@ function saveMoney(form, fields) {
 }
 
 function finishMoney(message, onUndo) {
-  go(parentOf(route().page), { replace: true });
+  const parent = parentOf(route().page);
+  if (history.state?.from?.page === parent) history.back();
+  else go(parent, { replace: true });
   toast(message, onUndo);
 }
 
@@ -303,7 +365,7 @@ const ACTIONS = {
   go: (page) => { $("#add").close(); go(page); },
   back: goBack,
   add: () => $("#add").showModal(),
-  undo: () => { undo?.(); hideToast(); render(); },
+  undo: undoLast,
   clear: () => { query = ""; render(); $("#search").focus(); },
   out: (id) => changeStock(store.markOut, id, "acabou"),
   bought: (id) => changeStock(store.markBought, id, "comprado"),
@@ -336,10 +398,17 @@ document.addEventListener("click", (event) => {
   const link = target.getAttribute("href");
   if (link?.startsWith("#")) {
     event.preventDefault();
-    return go(link.slice(1));
+    return go(link.slice(1), { shortcut: Boolean(target.closest("#page")) && !target.closest(".tabs") });
   }
   const [action, value] = Object.entries(target.dataset)[0] ?? [];
   ACTIONS[action]?.(value, target);
+});
+
+document.addEventListener("keydown", (event) => {
+  const typing = event.target.matches("input") || document.querySelector("dialog[open]");
+  if (event.key.toLowerCase() !== "z" || event.shiftKey || !(event.ctrlKey || event.metaKey) || typing || !undo) return;
+  event.preventDefault();
+  undoLast();
 });
 
 document.addEventListener("input", ({ target }) => {
@@ -406,7 +475,8 @@ document.addEventListener("submit", (event) => {
   }
 });
 
-addEventListener("popstate", showPage);
+history.scrollRestoration = "manual";
+addEventListener("popstate", arrive);
 addEventListener("online", retryNotes);
 document.addEventListener("visibilitychange", retryNotes);
 

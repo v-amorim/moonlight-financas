@@ -15,7 +15,7 @@ FIT = """() => [...document.querySelectorAll("body *")].filter(e => { const r = 
 # The shared type file has a class that turns text into capitals, and a class here once had the same name.
 SHOUTED = """() => [...document.querySelectorAll("body *")].filter(e => getComputedStyle(e).textTransform !== "none").map(e => e.className || e.tagName)"""
 COVERED = """() => { scrollTo(0, 1e6); const last = [...document.querySelectorAll("#page > *:not(form), #page form > *:not(.foot)")].filter(e => !e.matches(".foot")).at(-1);
-  const under = [...document.querySelectorAll("#bar, .foot")].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => r.top);
+  const under = [...document.querySelectorAll("#bar, .foot")].filter(e => getComputedStyle(e).position === "fixed").map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => r.top);
   return last.getBoundingClientRect().bottom <= Math.min(innerHeight, ...under) }"""
 
 
@@ -271,7 +271,7 @@ def case_no_camera(page, url):
     shown(page.get_by_role("button", name="Tentar de novo")).click()
     expect(shown(page.get_by_text("Aponte para o QR Code da nota"))).to_be_visible()
     page.get_by_role("button", name="Digitar chave").click()
-    groups, read = page.locator(".groups .field"), page.get_by_role("button", name="Ler nota")
+    groups, read = page.locator(".groups .field"), page.get_by_role("button", name="Ler nota", exact=True)
     expect(groups.first).to_be_focused()
     wrong = KEY[:-1] + str((int(KEY[-1]) + 1) % 10)
     page.keyboard.type(wrong)
@@ -823,6 +823,163 @@ def case_navigation(page, url):
     page.get_by_role("button", name="Adicionar").click()
     page.mouse.click(195, 100)
     expect(page.locator("#add")).to_be_hidden()
+
+
+def case_back(page, url):
+    title, back = page.locator("h1"), shown(page.get_by_role("button", name="Voltar"))
+    page.goto(f"{url}#saldo")
+    expect(back).to_have_count(0)
+    page.locator("#page").get_by_role("link", name="Contas 5 contas").click()
+    expect(title).to_have_text("Contas")
+    expect(back).to_have_accessible_name("Voltar para Saldo e metas")
+    page.get_by_role("link", name="Energia").click()
+    expect(back).to_have_text("Contas")
+    page.get_by_role("button", name="Salvar").click()
+    expect(title).to_have_text("Contas")
+    expect(back).to_have_text("Saldo e metas")
+    back.click()
+    expect(title).to_have_text("Saldo e metas")
+    page.locator(".tabs").get_by_role("link", name="Contas").click()
+    expect(title).to_have_text("Contas")
+    expect(back).to_have_count(0)
+    tab(page, "Início")
+    section(page, "Últimas compras").get_by_role("link").first.click()
+    expect(back).to_have_text("Início")
+    back.click()
+    expect(page.locator(".limits")).to_be_visible()
+    page.goto(f"{url}#compra/visit-9")
+    page.reload()
+    expect(back).to_have_text("Compras")
+    back.click()
+    expect(title).to_have_text("Compras")
+    last = page.locator("#purchases a.row").last
+    last.scroll_into_view_if_needed()
+    left = page.evaluate("scrollY")
+    assert left > 0
+    last.click()
+    assert page.evaluate("scrollY") == 0
+    back.click()
+    expect(last).to_be_focused()
+    assert page.evaluate("scrollY") == left, "the list lost its place"
+
+
+def case_back_on_computer(page, url):
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(f"{url}#saldo")
+    title, back = page.locator("h1"), shown(page.get_by_role("button", name="Voltar"))
+    page.get_by_role("link", name="Entradas").click()
+    expect(back).to_have_text("Saldo e metas")
+    trail, name = back.bounding_box(), title.bounding_box()
+    assert trail["x"] + trail["width"] < name["x"] and abs(trail["y"] + trail["height"] / 2 - name["y"] - name["height"] / 2) <= 1, "the way back and the title share a line"
+    back.click()
+    page.locator("#page").get_by_role("link", name="Contas 5 contas").click()
+    assert back.bounding_box()["y"] < title.bounding_box()["y"]
+    back.click()
+    expect(title).to_have_text("Saldo e metas")
+    menu = page.locator("#side")
+    assert menu.get_by_role("heading").all_inner_texts() == ["Casa", "Dinheiro"]
+    menu.get_by_role("link", name="Moonlight Finanças").click()
+    expect(page.locator(".limits")).to_be_visible()
+    page.goto(f"{url}#item/coffee")
+    page.reload()
+    expect(back).to_have_text("Compras")
+
+
+def case_keyboard(page, url):
+    page.goto(f"{url}#estoque")
+    page.get_by_role("button", name="Acabou: Café").press("Enter")
+    expect(page.get_by_role("button", name="Comprei: Café")).to_be_focused()
+    page.keyboard.press("Control+z")
+    expect(page.get_by_role("button", name="Acabou: Café")).to_be_focused()
+    page.goto(f"{url}#contas")
+    assert page.title() == "Contas"
+    page.get_by_role("button", name="Paguei: Energia").press("Enter")
+    expect(page.get_by_role("link", name="Energia")).to_be_focused()
+    page.goto(f"{url}#conta")
+    day = page.get_by_label("Vence todo dia")
+    day.fill("30")
+    day.blur()
+    page.get_by_role("button", name="Aumentar").press("Enter")
+    expect(day).to_be_focused()
+    page.goto(f"{url}#gasto")
+    expect(page.locator(".value")).to_have_css("outline-style", "solid")
+    page.get_by_role("button", name="Abrir calendário").press("Enter")
+    page.locator("#popup").get_by_role("button", name="Hoje").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#popup")).to_be_hidden()
+    assert page.evaluate("document.activeElement !== document.body"), "Tab left the form"
+    expect(page.get_by_role("button", name="Categoria")).to_have_accessible_description("Mercado")
+
+
+def case_toast_waits(page, url):
+    page.clock.install()
+    page.goto(f"{url}#contas")
+    page.reload()
+    page.get_by_role("button", name="Paguei: Energia").click()
+    undo = page.get_by_role("button", name="Desfazer")
+    undo.focus()
+    page.clock.run_for(12000)
+    expect(undo).to_be_focused()
+    page.locator("#page").focus()
+    page.clock.run_for(6000)
+    expect(undo).to_have_count(0)
+
+
+def case_typed_wrong(page, url):
+    page.goto(f"{url}#conta")
+    page.get_by_label("Valor em reais").fill("1.000,00")
+    page.get_by_label("Nome").fill("   ")
+    page.get_by_role("button", name="Salvar").click()
+    expect(page.get_by_role("alert")).to_have_text("Preencha este campo")
+    page.goto(f"{url}#compra/visit-9")
+    page.locator("#page .row").first.click()
+    page.get_by_label("Produto", exact=True).fill("")
+    page.get_by_role("button", name="Trocar produto").click()
+    expect(page.get_by_role("alert")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.locator("#page .row").first.click()
+    expect(page.get_by_label("Produto", exact=True)).to_be_visible()
+    expect(page.get_by_role("alert")).to_have_count(0)
+
+
+def case_narrow(page, url):
+    page.add_init_script(SLOW_CAMERA)
+    page.set_viewport_size({"width": 320, "height": 640})
+    fits = "document.documentElement.scrollWidth <= innerWidth"
+    page.goto(f"{url}#entrada")
+    page.get_by_label("Valor em reais").fill("999.999,99")
+    page.get_by_label("Nome").fill("Pneumoultramicroscopicossilicovulcanocon")
+    assert page.evaluate(fits), "a large value scrolls the page sideways"
+    page.get_by_role("button", name="Salvar").click()
+    page.get_by_role("link", name="Pneumo").click()
+    assert page.evaluate(fits), "a long name scrolls its page sideways"
+    page.goto(f"{url}#meta")
+    page.get_by_label("Valor em reais").fill("100,00")
+    page.get_by_label("Nome").fill("Pneumoultramicroscopicossilicovulcanocon")
+    page.get_by_role("button", name="Salvar").click()
+    expect(page.locator("h1")).to_have_text("Saldo e metas")
+    assert page.evaluate(fits), "a long goal scrolls the page sideways"
+    page.set_viewport_size({"width": 640, "height": 360})
+    page.goto(f"{url}#ler")
+    page.reload()
+    for name in ("Escolher foto", "Digitar chave"):
+        assert inside(page, shown(page.get_by_role("button", name=name))), (name, "is cut on a short screen")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{url}#tetos")
+    page.evaluate("document.querySelector('#toast').innerHTML = '<span>x</span>'; document.querySelector('#toast').classList.add('on')")
+    toast, save = page.locator("#toast").bounding_box(), page.get_by_role("button", name="Salvar tetos").bounding_box()
+    assert toast["y"] + toast["height"] <= save["y"], "the notice covers Salvar tetos"
+
+
+def case_cannot_start(page, url):
+    broken = "export const connect = () => new Promise((_, fail) => setTimeout(fail, 300, new TypeError('Failed to fetch dynamically imported module')));"
+    page.context.route("**/src/firebase.js", lambda route: route.fulfill(body=broken, content_type="text/javascript"))
+    page.reload(wait_until="commit")
+    expect(page.get_by_label("Abrindo")).to_be_visible()
+    expect(page.locator("h1")).to_have_text("O app não carregou. Confira a internet")
+    page.context.unroute("**/src/firebase.js")
+    page.get_by_role("button", name="Tentar de novo").click()
+    expect(page.locator("#bar")).to_be_visible()
 
 
 SIZES = ((360, 640), (390, 844), (1024, 768), (1280, 800), (1920, 1080))

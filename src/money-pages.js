@@ -85,15 +85,15 @@ export function reportsPage(store, today) {
 }
 
 const field = (picture, name, input, target) => html`<label class="row" ${target && html`for="${target}"`}>${icon(picture)}<span>${name}</span>${input}</label>`;
-const nameField = (value) => field("pen", "Nome", html`<input name="name" autocomplete="off" required maxlength="40" value="${value}">`);
+const nameField = (value) => field("pen", "Nome", html`<input name="name" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${value}">`);
 
 function moneyForm({ kind, id, title, cents, fields, remove, extra }) {
   return html`${head(title)}
     <form id="${kind}" class="stack money" data-id="${id}">
       <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="${money(cents ?? 0)}" style="width:${money(cents ?? 0).length}ch" aria-label="Valor em reais"></label>
       <div class="card">${fields}</div>
-      ${extra}${id && html`<button type="button" class="btn" data-remove-money="${kind} ${id}">${icon("trash")}${remove}</button>`}
       <div class="foot"><button class="btn go" ${!cents && "disabled"}>Salvar</button></div>
+      ${extra}${id && html`<button type="button" class="btn" data-remove-money="${kind} ${id}">${icon("trash")}${remove}</button>`}
     </form>`;
 }
 

@@ -13,8 +13,10 @@ const GROUPS = [
 const SETTINGS = { id: "ajustes", picture: "sliders", name: "Ajustes" };
 const PARENT = { compra: "compras", item: "compras", conta: "contas", entrada: "saldo", meta: "saldo" };
 
-export const parentOf = (page) => PARENT[page];
-export const inBar = (page) => page === "item" || GROUPS.some(({ pages }) => pages.some(({ id }) => id === page));
+export const parentOf = (page) => PARENT[page] ?? "inicio";
+// Only the pages of the menu have a fixed name; the others are named by what they show.
+export const nameOf = (page) => GROUPS.flatMap(({ pages }) => pages).find(({ id }) => id === page)?.name;
+export const inBar = (page) => page === "item" || nameOf(page) !== undefined;
 
 const addButton = html`<button type="button" class="go" data-add>${icon("plus")}Adicionar</button>`;
 const link = (id, current, content) => html`<a href="#${id}" ${current && `aria-current=${current}`}>${content}</a>`;
@@ -30,5 +32,8 @@ export function tabs(page) {
   return html`${pages.length > 1 && html`<nav class="tabs" aria-label="${groupOf(page).name}">${pages.map(({ id, name, tab }) => link(id, id === page && "page", tab ?? name))}</nav>`}`;
 }
 
-export const side = (page) => html`<b>Moonlight Finanças</b>${[...GROUPS.flatMap(({ pages }) => pages), SETTINGS].map(({ id, picture, name }) =>
-  link(id, id === (PARENT[page] ?? page) && "page", html`${icon(picture)}${name}`))}${addButton}`;
+export function side(page) {
+  const entry = ({ id, picture, name }) => link(id, id === (PARENT[page] ?? page) && "page", html`${icon(picture)}${name}`);
+  return html`<a class="brand" href="#inicio"><img src="assets/icon.svg" alt="" width="24" height="24">Moonlight Finanças</a>
+    ${GROUPS.map(({ name, pages }) => html`${pages.length > 1 && html`<h2>${name}</h2>`}${pages.map(entry)}`)}<hr>${entry(SETTINGS)}${addButton}`;
+}
