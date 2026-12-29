@@ -25,6 +25,16 @@ const PATHS = {
   back: "M15 5l-7 7 7 7",
   next: "M9 5l7 7-7 7",
   pin: "M12 21s7-6 7-12a7 7 0 00-14 0c0 6 7 12 7 12zM12 11a2 2 0 100-4 2 2 0 000 4",
-  date: "M4 6h16v15H4zM4 11h16M8 3v5M16 3v5"
+  date: "M4 6h16v15H4zM4 11h16M8 3v5M16 3v5",
+  wallet: "M4 7h15v12H4zM4 7l11-3v3M15 13h1",
+  cap: "M4 17a8 8 0 1116 0M12 17l4-5",
+  sliders: "M4 7h10M18 7h2M16 5v4M4 17h2M10 17h10M8 15v4",
+  Mercado: "M6 8h12l1 13H5zM9 8V6a3 3 0 016 0v2",
+  Lanches: "M5 8h12v6a5 5 0 01-5 5h-2a5 5 0 01-5-5zM17 9h2a2 2 0 010 5h-2M9 2v3M13 2v3",
+  Limpeza: "M8 10h7v11H8zM9 10V6h5v4M9 6V3h6l2 2",
+  Higiene: "M12 3s7 7 7 12a7 7 0 01-14 0c0-5 7-12 7-12z",
+  Casa: "M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6",
+  Outros: "M4 4h8l8 8-8 8-8-8zM8 8h0"
 };
 export const icon = (name) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
+export const tile = (name) => html`<span class="tile">${icon(name)}</span>`;

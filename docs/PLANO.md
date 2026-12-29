@@ -19,7 +19,7 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 | Lista de compras | Quanto deve custar no topo, campo para adicionar e itens por categoria | Por motivo, por loja |
 | Preço do item | Último preço por quilo, litro ou unidade, linha no tempo por loja e onde se pagou menos | Uma barra por loja, tabela |
 | Compra aberta | Página própria com total, desconto, a conta de cada item e Apagar compra. Tocar no item abre o Trocar | Painel sobre a lista |
-| Início | Gasto do mês em destaque com o que resta embaixo, tetos e as duas últimas compras. Cada teto mostra nome, o que resta e uma barra fina | Só avisos, compras dentro de cada teto, tetos sem barra |
+| Início | Gasto do mês em destaque com o que resta ao lado, a linha do mês, os três tetos mais apertados e as três últimas compras. Cada teto mostra nome, o que resta e uma barra fina | Só avisos, compras dentro de cada teto, tetos sem barra |
 | Gasto manual | Teclado já aberto no valor, com lugar, categoria e data preenchidos | Formulário comum, câmera e valor juntos |
 | Conferir a nota | Dúvidas no topo, os outros itens em linhas juntas, com a soma de cada categoria | Uma dúvida por vez, salvar sem conferir |
 | Tela do estoque | Por urgência: acabou, acaba esta semana, tem em casa. Botão Acabou em toda linha | Por categoria, lista de compras primeiro, quantidade com mais e menos |

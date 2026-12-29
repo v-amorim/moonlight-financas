@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guessCategory } from "../src/categories.js";
-import { sampleData, sampleReceipt } from "../src/sample.js";
+import { daysInMonth, runningTotals } from "../src/charts.js";
+import { sampleData,sampleReceipt } from "../src/sample.js";
 import { readStock } from "../src/stock.js";
 import { createStore } from "../src/store.js";
 
@@ -76,6 +77,12 @@ test("a store that reuses a code for another name asks again", () => {
   const receipt = sampleReceipt(TODAY);
   receipt.items[2].name = "CHA MATE 250G";
   assert.equal(store.draftReceipt(receipt).lines[2].isNew, true);
+});
+
+test("the running total grows day by day and ends at today, without other months", () => {
+  const purchases = [["2026-11-30", 900], ["2026-12-01", 100], ["2026-12-03", 50], ["2026-12-03", 25]].map(([date, totalCents]) => ({ date, totalCents }));
+  assert.deepEqual(runningTotals(purchases, "2026-12-04"), [100, 100, 175, 175]);
+  assert.deepEqual(["2026-12", "2027-02", "2028-02"].map(daysInMonth), [31, 28, 29]);
 });
 
 test("guesses the category from the clean name", () => {

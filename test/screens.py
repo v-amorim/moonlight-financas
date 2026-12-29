@@ -1,9 +1,10 @@
-"""Use the app in a headless browser at phone sizes and check what each tap does. Usage: screens.py [case]"""
+"""Use the app in a headless browser, at phone and computer sizes, and check what each tap does. Usage: screens.py [case]"""
 import functools
 import http.server
 import re
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -12,8 +13,8 @@ ROOT = Path(__file__).parent.parent
 FIT = """() => [...document.querySelectorAll("body *")].filter(e => { const r = e.getBoundingClientRect();
   return r.width && !e.closest(".hidden, svg, datalist") && (r.right > innerWidth + 1 || r.left < -1) }).map(e => e.className || e.tagName)"""
 COVERED = """() => { scrollTo(0, 1e6); const last = [...document.querySelectorAll("#page > *:not(form), #page form > *:not(.foot)")].filter(e => !e.matches(".foot, datalist")).at(-1);
-  const under = [...document.querySelectorAll("#bar:not([hidden]), .foot")].map(e => e.getBoundingClientRect().top);
-  return last.getBoundingClientRect().bottom <= Math.min(...under) }"""
+  const under = [...document.querySelectorAll("#bar, .foot")].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => r.top);
+  return last.getBoundingClientRect().bottom <= Math.min(innerHeight, ...under) }"""
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -39,20 +40,70 @@ def section(page, title):
 
 
 def case_fit(page, url):
-    for size in ({"width": 360, "height": 640}, {"width": 390, "height": 844}, {"width": 1280, "height": 800}):
-        page.set_viewport_size(size)
-        for name in ("inicio", "compras", "estoque", "nota", "gasto", "tetos"):
+    for width, height in ((360, 640), (390, 844), (1024, 768), (1280, 800), (1920, 1080)):
+        page.set_viewport_size({"width": width, "height": height})
+        for name in ("inicio", "compras", "estoque", "nota", "gasto", "tetos", "dinheiro", "ajustes"):
             page.goto(f"{url}#{name}")
             page.reload()
-            assert page.evaluate(FIT) == [], (size, name, page.evaluate(FIT))
-            assert page.evaluate(COVERED), (size, name, "content ends under the bottom bar")
+            assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
+            assert page.evaluate(COVERED), (width, name, "content ends under the bottom bar")
+
+
+def shown(locator):
+    return locator.filter(visible=True)
 
 
 def case_home(page, url):
-    expect(section(page, "Tetos").locator(".cap")).to_have_count(4)
-    expect(section(page, "Últimas compras").locator(".row")).to_have_count(2)
-    page.locator("a.card").click()
+    expect(shown(page.locator(".caps .cap"))).to_have_count(3)
+    expect(shown(section(page, "Últimas compras").locator(".row"))).to_have_count(3)
+    expect(shown(page.get_by_role("img", name="Gasto acumulado"))).to_have_count(1)
+    expect(page.get_by_role("heading", name="Para comprar")).to_be_hidden()
+    expect(page.locator("#side")).to_be_hidden()
+    assert page.locator("#bar > *").all_inner_texts() == ["Início", "Compras", "Adicionar", "Casa", "Dinheiro"]
+    page.locator("a.caps").click()
     expect(page.get_by_role("heading", name="Tetos")).to_be_visible()
+
+
+def case_desktop(page, url):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(page.locator("#bar")).to_be_hidden()
+    expect(shown(page.locator(".caps .cap"))).to_have_count(4)
+    expect(shown(section(page, "Últimas compras").locator(".row"))).to_have_count(6)
+    shopping = section(page, "Para comprar")
+    chart, side, listed = (box.bounding_box() for box in (shown(page.locator(".chart")), page.locator("#side"), shopping))
+    assert side["x"] + side["width"] <= chart["x"] and chart["x"] + chart["width"] <= listed["x"], "menu, chart and lists must sit side by side"
+    shopping.get_by_role("button", name="Comprei: Sabão em pó").click()
+    expect(shopping).not_to_contain_text("Sabão em pó")
+    menu = page.locator("#side")
+    for name in ("Compras", "Estoque", "Tetos", "Ajustes"):
+        menu.get_by_role("link", name=name).click()
+        expect(page.get_by_role("heading", level=1)).to_have_text(name)
+        expect(menu.locator("[aria-current=page]")).to_have_text(name)
+    menu.get_by_role("button", name="Adicionar").click()
+    page.locator("#add").get_by_role("button", name="Lançar gasto").click()
+    expect(page.get_by_label("Valor em reais")).to_be_focused()
+
+
+def case_moon(page, url):
+    expect(page.locator(".moon")).to_have_count(0)
+    tab(page, "Dinheiro")
+    page.get_by_role("link", name="Ajustes").click()
+    page.get_by_role("switch", name="Lua no Início").check()
+    page.goto(url)
+    page.reload()
+    expect(page.locator(".moon")).to_be_visible()
+    expect(page.locator(".sky")).to_contain_text("ainda cabem no teto")
+    expect(page.locator(".chart")).to_have_count(0)
+    expect(shown(page.locator(".caps .cap"))).to_have_count(4)
+    page.goto(f"{url}#tetos")
+    for name in ("Mercado", "Lanches", "Limpeza", "Higiene"):
+        page.get_by_label(f"Teto de {name}").fill("1")
+    page.get_by_role("button", name="Salvar tetos").click()
+    expect(page.locator(".sky")).to_contain_text("acima do teto")
+    page.goto(f"{url}#ajustes")
+    page.get_by_role("switch", name="Lua no Início").uncheck()
+    page.goto(f"{url}#inicio")
+    expect(shown(page.locator(".chart"))).to_have_count(1)
 
 
 def case_receipt(page, url):
@@ -68,7 +119,7 @@ def case_receipt(page, url):
     page.get_by_role("button", name="Salvar R$ 180,00").click()
     expect(page.locator("#toast")).to_contain_text("Compra salva")
     assert abs(month_total(page) - before - 180) <= 1
-    tab(page, "Estoque")
+    tab(page, "Casa")
     expect(section(page, "Tem em casa")).to_contain_text("Pão")
     expect(page.locator("main")).not_to_contain_text("Lâmpada")
     add(page, "Ler nota")
@@ -114,7 +165,7 @@ def case_purchases(page, url):
 
 
 def case_stock(page, url):
-    tab(page, "Estoque")
+    tab(page, "Casa")
     out = section(page, "Acabou")
     page.get_by_role("button", name="Acabou: Café").click()
     expect(out).to_contain_text("Café")
@@ -131,7 +182,7 @@ def case_caps(page, url):
     page.get_by_label("Teto de Lanches").fill("")
     page.get_by_label("Teto de Casa").fill("80")
     page.get_by_role("button", name="Salvar tetos").click()
-    caps = section(page, "Tetos")
+    caps = page.locator(".caps")
     expect(caps).to_contain_text("Casa")
     expect(caps).not_to_contain_text("Lanches")
     expect(caps).not_to_contain_text("Passou")
@@ -150,35 +201,42 @@ def case_navigation(page, url):
 CASES = {name[5:]: check for name, check in list(globals().items()) if name.startswith("case_")}
 
 
-def main():
-    chosen = {name: check for name, check in CASES.items() if len(sys.argv) < 2 or name == sys.argv[1]}
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_port}/"
-    failed = 0
+class Server(http.server.ThreadingHTTPServer):
+    # A page asks for all its modules at once, and the default queue of 5 refuses some of them.
+    request_queue_size = 128
+
+
+def run_case(name, url):
+    errors = []
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge" if sys.platform == "win32" else "chrome", headless=True, args=["--headless=new"])
-        for name, check in chosen.items():
-            page = browser.new_page(viewport={"width": 390, "height": 844})
-            page.set_default_timeout(4000)
-            errors = []
-            page.on("pageerror", lambda error, errors=errors: errors.append(str(error)))
-            page.on("response", lambda response, errors=errors: response.status >= 400 and "favicon" not in response.url and errors.append(f"{response.status} {response.url}"))
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.set_default_timeout(4000)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("requestfailed", lambda request: "ERR_ABORTED" not in request.failure and errors.append(f"{request.failure} {request.url}"))
+        page.on("response", lambda response: response.status >= 400 and "favicon" not in response.url and errors.append(f"{response.status} {response.url}"))
+        try:
             page.goto(url)
-            try:
-                check(page, url)
-                assert not errors, errors
-                print("ok", name)
-            except AssertionError as error:
-                failed += 1
-                print("FAIL", name, str(error)[:600], errors)
-            except Exception as error:
-                failed += 1
-                print("FAIL", name, type(error).__name__, str(error)[:600], errors)
-            page.close()
-        browser.close()
-    print(f"{len(chosen) - failed}/{len(chosen)} screen cases passed")
-    return 1 if failed else 0
+            CASES[name](page, url)
+            assert not errors, errors
+            return f"ok {name}"
+        except Exception as error:
+            return f"FAIL {name} {type(error).__name__} {str(error)[:600]} {errors}"
+        finally:
+            browser.close()
+
+
+def main():
+    chosen = [name for name in CASES if len(sys.argv) < 2 or name == sys.argv[1]]
+    server = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/"
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda name: run_case(name, url), chosen))
+    print(*results, sep="\n")
+    passed = sum(result.startswith("ok") for result in results)
+    print(f"{passed}/{len(chosen)} screen cases passed")
+    return 0 if chosen and passed == len(chosen) else 1
 
 
 if __name__ == "__main__":

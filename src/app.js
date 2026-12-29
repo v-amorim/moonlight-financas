@@ -1,8 +1,9 @@
 import { localToday, money } from "./format.js";
 import { html, icon } from "./html.js";
 import { sampleData, sampleReceipt } from "./sample.js";
+import { setMoon, showsMoon } from "./settings.js";
 import { createStore } from "./store.js";
-import { bar, capsPage, categoryOptions, expensePage, homePage, purchaseList, purchasesPage, receiptPage, stockPage } from "./views.js";
+import { bar, capsPage, categoryOptions, expensePage, homePage, moneyPage, purchaseList, purchasesPage, receiptPage, settingsPage, side, stockPage } from "./views.js";
 
 const TOAST_TIME = 5000;
 const $ = (selector) => document.querySelector(selector);
@@ -15,14 +16,16 @@ let undo = null;
 let toastTimer = 0;
 
 const PAGES = {
-  inicio: () => homePage(store, today),
+  inicio: () => homePage(store, today, showsMoon()),
   compras: () => purchasesPage(store, today, query),
   estoque: () => stockPage(store, today),
   nota: () => receiptPage(draft ??= store.draftReceipt(sampleReceipt(today)), today),
   gasto: () => expensePage(store, today),
-  tetos: () => capsPage(store, today)
+  tetos: () => capsPage(store, today),
+  dinheiro: () => moneyPage(),
+  ajustes: () => settingsPage(showsMoon())
 };
-const IN_BAR = new Set(["inicio", "compras", "estoque"]);
+const IN_BAR = new Set(["inicio", "compras", "estoque", "dinheiro"]);
 const currentPage = () => (location.hash.slice(1) in PAGES ? location.hash.slice(1) : "inicio");
 
 function render() {
@@ -30,6 +33,7 @@ function render() {
   $("#page").innerHTML = PAGES[page]();
   $("#bar").hidden = !IN_BAR.has(page);
   $("#bar").innerHTML = bar(page);
+  $("#side").innerHTML = side(page);
 }
 
 function showPage() {
@@ -154,6 +158,10 @@ document.addEventListener("input", ({ target }) => {
     const value = digitsOf(target.value);
     target.value = value ? value.toLocaleString("pt-BR") : "";
   }
+});
+
+document.addEventListener("change", ({ target }) => {
+  if (target.name === "moon") setMoon(target.checked);
 });
 
 document.addEventListener("submit", (event) => {
