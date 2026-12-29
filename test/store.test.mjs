@@ -61,6 +61,7 @@ test("saving a receipt spends what was paid, discount included, and remembers th
   const before = sum();
   store.saveReceipt(store.draftReceipt(sampleReceipt(TODAY)));
   assert.equal(sum() - before, 18000);
+  assert.deepEqual(store.purchase("sample-receipt").payments, [{ method: "Cartão de Crédito", cents: 18000 }]);
   assert.equal(store.draftReceipt(sampleReceipt(TODAY)).lines.some((line) => line.isNew), false);
   assert.equal(daysOf(store, "Lâmpada led 9w"), undefined);
 });
@@ -165,7 +166,7 @@ test("an online note spreads the freight over its items, and keeps the item's ow
   const note = onlineNote([["SSD Exemplo, 1TB", 30000], ["Teclado Exemplo", 10000]], { totalCents: 42000, freightCents: 3000, discountCents: 1000 });
   store.saveReceipt(store.draftReceipt(note));
   const { lines, totalCents, freightCents, ...rest } = store.purchase(note.key);
-  assert.deepEqual([totalCents, freightCents, "taxCents" in rest], [42000, 3000, false]);
+  assert.deepEqual([totalCents, freightCents, "taxCents" in rest, "payments" in rest], [42000, 3000, false, false]);
   assert.deepEqual(lines.map(({ cents, fullCents }) => [cents, fullCents]), [[31500, 30000], [10500, 10000]]);
   assert.equal(store.spent(MONTH)["Eletrônicos"], 42000);
   assert.equal(daysOf(store, "SSD Exemplo"), undefined);

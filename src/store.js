@@ -189,10 +189,10 @@ export function createStore(house) {
           quantity: item.quantity, soldBy: item.unit, unitPrice: item.unitPrice, ...stockAmount(item, size)
         };
       });
-      const { freightCents, taxCents } = receipt;
+      const { freightCents, taxCents, payments } = receipt;
       data.purchases.push({
         id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10), totalCents: receipt.totalCents,
-        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), lines: spreadTotal(saved, receipt.totalCents)
+        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), lines: spreadTotal(saved, receipt.totalCents)
       });
       dropEndings(saved.map((line) => line.productId), receipt.issuedAt.slice(0, 10));
       // What is ticked in the list is in a shop's cart, which an online note says nothing about.

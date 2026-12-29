@@ -5,6 +5,11 @@ const LIBRARY = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/";
 // The authorized states of a note. Any other one was canceled or denied.
 const AUTHORIZED = new Set(["100", "150"]);
 const RETURN = "4";
+// Code 90, no payment, is what most shops write, and it stays out.
+const PAYMENTS = {
+  "01": "Dinheiro", "02": "Cheque", "03": "Cartão de Crédito", "04": "Cartão de Débito", "05": "Crédito Loja", 10: "Vale Alimentação", 11: "Vale Refeição",
+  12: "Vale Presente", 13: "Vale Combustível", 15: "Boleto", 16: "Depósito", 17: "Pix", 18: "Transferência", 20: "Pix", 99: "Outros"
+};
 
 let opening = null;
 
@@ -68,7 +73,8 @@ export function parseXml(text) {
     totalCents: valueIn(note, "vNFTot") ? cents(note, "vNFTot") : cents(totals, "vNF"),
     freightCents: cents(totals, "vFrete"),
     discountCents: cents(totals, "vDesc"),
-    taxCents: ["vSeg", "vOutro", "vIPI", "vST", "vFCPST"].reduce((sum, name) => sum + cents(totals, name), 0)
+    taxCents: ["vSeg", "vOutro", "vIPI", "vST", "vFCPST"].reduce((sum, name) => sum + cents(totals, name), 0),
+    payments: all("detPag", note).map((paid) => ({ method: PAYMENTS[valueIn(paid, "tPag")], cents: cents(paid, "vPag") })).filter(({ method }) => method)
   };
 }
 
