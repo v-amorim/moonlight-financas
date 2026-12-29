@@ -4,6 +4,14 @@ set windows-shell := ["pwsh", "-NoLogo", "-NoProfile", "-Command"]
 verify:
     node --test
 
+# Use the screens in a headless browser, all cases or one: just screens receipt
+screens case="":
+    uv run --with playwright python -X utf8 test/screens.py {{case}}
+
+# Serve the app on this machine only, at http://127.0.0.1:8766.
+serve:
+    npx --yes http-server -a 127.0.0.1 -p 8766 -c-1
+
 # Run the Worker on this machine, at http://127.0.0.1:8787.
 worker:
     npx --yes wrangler@4 dev --config worker/wrangler.toml --ip 127.0.0.1 --port 8787

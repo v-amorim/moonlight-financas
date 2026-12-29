@@ -30,7 +30,7 @@ const WORDS = {
   cafe: "café", carret: "carreteiro", choc: "chocolate", conc: "concentrado", cong: "congelado", classico: "clássico",
   desid: "desidratado", det: "detergente", essencia: "essência", feijao: "feijão", fg: "frango", fgo: "frango", file: "filé",
   guard: "guardanapo", hamb: "hambúrguer", hamburguer: "hambúrguer", int: "integral", integ: "integral", iog: "iogurte",
-  laran: "laranja", lav: "lavada", limao: "limão", ling: "linguiça", lte: "leite", maca: "maçã", manjericao: "manjericão", maracuja: "maracujá",
+  laran: "laranja", lamp: "lâmpada", lav: "lavada",limao: "limão", ling: "linguiça", lte: "leite", maca: "maçã", manjericao: "manjericão", maracuja: "maracujá",
   mist: "mistura", mor: "morango", mara: "maracujá", nac: "nacional", nat: "natural", oleo: "óleo", oregano: "orégano",
   pao: "pão", parm: "parmesão", pimentao: "pimentão", polp: "polpa", pres: "presunto", qj: "queijo", qjo: "queijo", ref: "refil", req: "requeijão",
   sab: "sabonete", sals: "salsicha", salg: "salgadinho", sbt: "sabonete", scox: "sobrecoxa", sobrecox: "sobrecoxa", tayti: "taiti", tom: "tomate",
@@ -49,7 +49,7 @@ const NOISE = new Set(["bdj", "flv", "kg", "lt", "pai", "pc", "pct", "pet", "sac
 const BASE = { kg: ["g", 1000], g: ["g", 1], gr: ["g", 1], l: ["ml", 1000], lt: ["ml", 1000], ml: ["ml", 1], un: ["un", 1], fls: ["un", 1] };
 const SIZE = /(?:(\d+) ?x ?)?(\d+(?:,\d+)?) ?(kg|gr|g|ml|lt|l|un|fls)\b/g;
 
-const plain = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+export const plain = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
 function toSize([, packs = "1", number, label]) {
   const [unit, factor] = BASE[label];

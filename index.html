@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0D0E17">
+<title>Moonlight Finanças</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/v-amorim/portfolio@type-v1.0.0/docs/stylesheets/moonlight-type.css">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/app.css">
+</head>
+<body>
+<main id="page" tabindex="-1"></main>
+<nav id="bar" aria-label="Páginas"></nav>
+<div id="toast" role="status"></div>
+
+<dialog id="add" aria-labelledby="add-title">
+  <h2 id="add-title">Adicionar</h2>
+  <div class="stack">
+    <button type="button" class="btn" data-go="nota"></button>
+    <button type="button" class="btn" data-go="gasto"></button>
+  </div>
+</dialog>
+
+<dialog id="product" aria-labelledby="product-title">
+  <h2 id="product-title"></h2>
+  <form method="dialog" class="stack">
+    <label for="product-name">Produto</label>
+    <input id="product-name" class="field" list="product-names" autocomplete="off" required>
+    <datalist id="product-names"></datalist>
+    <label for="product-category">Categoria</label>
+    <select id="product-category" class="field"></select>
+    <button class="btn go" value="change">Trocar produto</button>
+  </form>
+</dialog>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

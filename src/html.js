@@ -1,0 +1,30 @@
+class Markup {
+  constructor(text) { this.text = text; }
+  toString() { return this.text; }
+}
+
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+function draw(value) {
+  if (value instanceof Markup) return value.text;
+  if (Array.isArray(value)) return value.map(draw).join("");
+  if (value === null || value === undefined || value === false) return "";
+  return String(value).replace(/[&<>"']/g, (character) => ESCAPES[character]);
+}
+
+// Receipts and typed names reach the page, so every value is escaped unless it is markup made here.
+export const html = (strings, ...values) => new Markup(strings.reduce((text, part, i) => text + draw(values[i - 1]) + part));
+
+const PATHS = {
+  home: "M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6",
+  bag: "M6 8h12l1 13H5zM9 8V6a3 3 0 016 0v2",
+  box: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
+  scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM13 13h1M16 16h0M16 13v0M13 16h0",
+  plus: "M12 5v14M5 12h14",
+  pen: "M4 20l1-4L16 5l3 3L8 19z",
+  back: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
+  pin: "M12 21s7-6 7-12a7 7 0 00-14 0c0 6 7 12 7 12zM12 11a2 2 0 100-4 2 2 0 000 4",
+  date: "M4 6h16v15H4zM4 11h16M8 3v5M16 3v5"
+};
+export const icon = (name) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;

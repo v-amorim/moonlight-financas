@@ -1,0 +1,76 @@
+:root {
+  --bg: #0d0e17;
+  --surface-1: #141726;
+  --surface-2: #1c2033;
+  --surface-3: #252a42;
+  --surface-4: #2f3654;
+  --on-surface: #eeeefa;
+  --on-surface-muted: #9ba3c4;
+  --on-surface-dim: #7e86a4;
+  --primary: #7386d0;
+  --primary-60: #8a9be0;
+  --primary-70: #a2b0ea;
+  --secondary: #b9c6f5;
+  --on-primary: #0d0e17;
+  --border: #9ba3c41f;
+  --border-strong: #ffffff26;
+  --success: #49ef95;
+  --warning: #ffcb6b;
+  --error: #ca5f71;
+
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --font-sans: "Allo Moonlight", Inter, system-ui, sans-serif;
+  --font-mono: "Fira Code", "FiraCode Nerd Font Mono", ui-monospace, monospace;
+  --leading-tight: 1.15;
+  --leading-body: 1.6;
+
+  /* Space: --space-N is N x 4 px, the 8/4 grid. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+
+  --card-inset: var(--space-3);
+  --surface-inset: var(--space-2);
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 40px;
+  --row: 28px;
+  --row-page: 32px;
+  --icon-row: 15px;
+  --icon-tile: 18px;
+
+  --edge: var(--space-6);
+  --gutter: var(--space-4);
+  --content-max: 1200px;
+
+  /* TV mode draws in units of the LG's page size, so it looks the same on any screen; a wide window fits by height. */
+  --tv-unit: min(calc(100vw / 1536), calc(100vh / 856));
+  --tv-edge: calc(64 * var(--tv-unit));
+
+  --elevation-floating: 0 12px 32px #000a;
+
+  --motion-instant: 0ms;
+  --motion-quick: 100ms;
+  --motion-base: 150ms;
+  --motion-open: 200ms;
+  --motion-slow: 250ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+@media (min-width: 600px) {
+  :root { --edge: var(--space-12); --gutter: var(--space-6); }
+}
+
+@media (min-width: 1024px) {
+  :root { --edge: var(--space-16); --gutter: var(--space-6); }
+}
