@@ -179,17 +179,15 @@ function saveMoney(form, fields) {
     const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents }, today);
     finishMoney(from > monthOf(today) ? `Conta salva: vence ${longDate(dateIn(from, day), today)}` : "Conta salva");
   } else if (form.id === "income") {
-    store.saveIncome(id, { name, cents, date: fields.get("date"), monthly: fields.has("monthly") });
-    finishMoney("Entrada salva");
+    finishMoney("Entrada salva", store.saveIncome(id, { name, cents, date: fields.get("date"), monthly: fields.has("monthly") }, today));
   } else {
-    store.saveGoal(id, { name, targetCents: cents, savedCents: digitsOf(fields.get("saved")), until: fields.get("until") });
-    finishMoney("Meta salva");
+    finishMoney("Meta salva", store.saveGoal(id, { name, targetCents: cents, savedCents: digitsOf(fields.get("saved")), until: fields.get("until") }));
   }
 }
 
-function finishMoney(message) {
+function finishMoney(message, onUndo) {
   go(parentOf(route().page), { replace: true });
-  toast(message);
+  toast(message, onUndo);
 }
 
 function saveReceipt() {

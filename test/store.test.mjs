@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guessCategory } from "../src/categories.js";
 import { runningTotals } from "../src/charts.js";
-import { daysInMonth, dueName } from "../src/format.js";
-import { goalPlan, listBills, monthBalance, spendingReport } from "../src/money.js";
+import { daysInMonth, dueName, longDate } from "../src/format.js";
+import { balancePage, billForm } from "../src/money-pages.js";
+import { dueSoon, goalPlan,listBills, monthBalance, spendingReport } from "../src/money.js";
 import { sampleData,sampleReceipt } from "../src/sample.js";
 import { readStock } from "../src/stock.js";
 import { createStore } from "../src/store.js";
@@ -211,6 +212,63 @@ test("the report compares both months up to the same day and shows only months w
 test("a due bill is named by how close it is", () => {
   assert.deepEqual(["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-20", "2026-12-28", "2026-11-05"].map((date) => dueName(date, TODAY)),
     ["Hoje", "Amanhã", "Quinta", "Dia 20", "Venceu ontem", "Venceu 5 de novembro"]);
+});
+
+test("a late bill paid this month stays with the paid ones, where it can be unmarked", () => {
+  const store = open();
+  store.bill("power").from = "2026-11";
+  assert.equal(billsOn(store, TODAY)[0], "Energia 2026-11");
+  store.payBill("power", "2026-11", TODAY);
+  assert.ok(billsOn(store, TODAY).includes("Energia 2026-11 paid"));
+  assert.equal(billsOn(store, "2027-01-02").includes("Energia 2026-11 paid"), false);
+  assert.match(String(billForm(store.bill("power"), TODAY)), /data-unpay="power 2026-11"/);
+});
+
+test("bills due in a week include next month's and leave when paid", () => {
+  const store = open();
+  const soon = () => dueSoon(store.bills(), TODAY).map(({ bill, month }) => `${bill.name} ${month}`);
+  assert.deepEqual(soon(), ["Energia 2026-12", "Internet 2026-12", "Aluguel 2027-01"]);
+  store.payBill("rent", "2027-01", TODAY);
+  assert.deepEqual(soon(), ["Energia 2026-12", "Internet 2026-12"]);
+  assert.ok(billsOn(store, TODAY).includes("Aluguel 2027-01 paid"));
+  store.saveBill("", { name: "Gás", day: 3, cents: 9000 }, TODAY);
+  assert.deepEqual(soon().at(-1), "Gás 2027-01");
+});
+
+test("an income stays within reach: a later one is listed, and one that stops repeating counts a last time", () => {
+  const store = open();
+  store.saveIncome("", { name: "Bônus", cents: 50000, date: "2027-01-05", monthly: false }, TODAY);
+  assert.match(String(balancePage(store, TODAY)), /Bônus/);
+  assert.equal(monthBalance({ bills: [], incomes: store.incomes(), spentCents: 0, month: MONTH }).incomeCents, 650000);
+  const undo = store.saveIncome("salary", { name: "Salário", cents: 650000, date: "2026-12-05", monthly: false }, "2027-01-20");
+  assert.equal(store.income("salary").date, "2027-01-05");
+  undo();
+  assert.deepEqual([store.income("salary").date, store.income("salary").monthly], ["2026-12-05", true]);
+});
+
+test("undoing an added item keeps the ticks made after it", () => {
+  const store = open();
+  const undo = store.addToList("Pão", TODAY);
+  store.tick("Sabão em pó", true, TODAY);
+  undo();
+  assert.equal(listed(store)[0], "Sabão em pó x");
+  assert.equal(listed(store).includes("Pão"), false);
+});
+
+test("buying on the day an item ran out brings it back, by Comprei or by receipt", () => {
+  const store = open();
+  store.markOut("coffee", TODAY);
+  const undo = store.markBought("coffee", TODAY);
+  assert.equal(names(store.stock(TODAY).out).includes("Café"), false);
+  undo();
+  assert.equal(names(store.stock(TODAY).out).includes("Café"), true);
+  store.saveReceipt(store.draftReceipt({ ...sampleReceipt(TODAY), issuedAt: `${TODAY}T10:00:00-03:00` }));
+  assert.equal(names(store.stock(TODAY).out).includes("Café"), false);
+});
+
+test("a later date is written with its month", () => {
+  assert.deepEqual(["2027-01-05", "2026-12-30", "2026-12-29", "2026-12-28", "2026-12-01"].map((date) => longDate(date, TODAY)),
+    ["5 de janeiro de 2027", "30 de dezembro", "Hoje", "Ontem", "1 de dezembro"]);
 });
 
 test("the running total grows day by day and ends at today, without other months", () => {

@@ -1,4 +1,4 @@
-import { addMonths, dateIn, monthOf, monthsBetween } from "./format.js";
+import { addDays, addMonths, dateIn, monthOf, monthsBetween } from "./format.js";
 
 const isPaid = (bill, month) => bill.paid.some((payment) => payment.month === month);
 const due = (bill, month) => ({ bill, month, date: dateIn(month, bill.day), cents: bill.cents, paidOn: null });
@@ -16,12 +16,22 @@ export function listBills(bills, today) {
   const month = monthOf(today);
   const late = bills.filter((bill) => !bill.ended).flatMap((bill) => Array.from({ length: Math.max(0, monthsBetween(bill.from, month)) }, (_, i) => addMonths(bill.from, i))
     .filter((past) => !isPaid(bill, past)).map((past) => due(bill, past)));
-  const all = [...late, ...monthBills(bills, month)];
+  const otherPaid = bills.flatMap((bill) => bill.paid.filter((payment) => payment.month !== month && monthOf(payment.on) === month)
+    .map((payment) => ({ ...due(bill, payment.month), cents: payment.cents, paidOn: payment.on })));
+  const all = [...late, ...otherPaid, ...monthBills(bills, month)];
   return [
     ...all.filter((entry) => !entry.paidOn).sort((a, b) => a.date.localeCompare(b.date)),
     ...all.filter((entry) => entry.paidOn).sort((a, b) => a.paidOn.localeCompare(b.paidOn)),
-    ...bills.filter((bill) => !bill.ended && bill.from > month).map((bill) => due(bill, bill.from)).sort((a, b) => a.date.localeCompare(b.date))
+    ...bills.filter((bill) => !bill.ended && bill.from > month && !isPaid(bill, bill.from)).map((bill) => due(bill, bill.from)).sort((a, b) => a.date.localeCompare(b.date))
   ];
+}
+
+// Unpaid bills that are late or due within a week, which can reach into next month.
+export function dueSoon(bills, today) {
+  const month = monthOf(today);
+  const next = monthBills(bills, addMonths(month, 1));
+  return [...listBills(bills, today).filter((entry) => entry.month <= month), ...next]
+    .filter((entry) => !entry.paidOn && entry.date <= addDays(today, 7));
 }
 
 export const monthIncomes = (incomes, month) => incomes.filter(({ date, monthly }) => (monthly ? monthOf(date) <= month : monthOf(date) === month));

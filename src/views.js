@@ -2,6 +2,7 @@ import { CATEGORIES } from "./categories.js";
 import { monthChart, moon, runningTotals, stars } from "./charts.js";
 import { dayName, daysLeft, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
 import { html, icon, tile } from "./html.js";
+import { duePanel } from "./money-pages.js";
 import { plain } from "./names.js";
 import { amount, card, head, linkRow, panel, plural, row, section, sum } from "./parts.js";
 import { BASES } from "./purchase.js";
@@ -54,6 +55,7 @@ export function homePage(store, today, withMoon) {
         ? tightest.map(([name, cap]) => capRow(name, spent[name] ?? 0, cap))
         : row("Definir tetos", icon("next"))}</a>
     </div><div class="stack">
+      ${duePanel(store, today)}
       ${out.length + soon.length > 0 && panel("Para comprar", [
         ...out.map(({ product }) => row(product.name, boughtButton(product), "Acabou", product.category)),
         ...soon.map(({ product, daysLeft: days }) => row(product.name, outButton(product), `Acaba: ${daysLeft(days).toLowerCase()}`, product.category))

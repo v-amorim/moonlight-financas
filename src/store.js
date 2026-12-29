@@ -83,9 +83,17 @@ export function createStore({ products, purchases, links, endings, restocks, add
   }
 
   function saveIn(kind, id, fields) {
-    const existing = sealed[kind].find((entry) => entry.id === id);
-    if (existing) Object.assign(existing, fields);
-    else sealed[kind].push({ id: crypto.randomUUID(), ...fields });
+    const before = sealed[kind];
+    const isNew = !before.some((entry) => entry.id === id);
+    sealed[kind] = isNew ? [...before, { id: crypto.randomUUID(), ...fields }] : before.map((entry) => (entry.id === id ? { ...entry, ...fields } : entry));
+    return () => { sealed[kind] = before; };
+  }
+
+  // Running out and buying on one day means the purchase came after.
+  function dropEndings(productIds, date) {
+    const before = data.endings;
+    data.endings = before.filter((ending) => !(ending.date === date && productIds.includes(ending.productId)));
+    return before.filter((ending) => !data.endings.includes(ending));
   }
 
   function removeFrom(kind, id) {
@@ -144,6 +152,7 @@ export function createStore({ products, purchases, links, endings, restocks, add
         id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10),
         totalCents: receipt.totalCents, lines: spreadDiscount(saved, receipt.totalCents)
       });
+      dropEndings(saved.map((line) => line.productId), receipt.issuedAt.slice(0, 10));
       const bought = [...saved, ...data.cart];
       data.added = data.added.filter((name) => !bought.some((entry) => sameName(entry.name, name)));
       data.cart = [];
@@ -152,10 +161,9 @@ export function createStore({ products, purchases, links, endings, restocks, add
     addToList(name, today) {
       const typed = name.trim();
       if (shoppingList(today).some((item) => sameName(item.name, typed))) return null;
-      const before = { added: data.added, cart: data.cart };
       data.added = [...data.added.filter((other) => !sameName(other, typed)), typed];
       data.cart = data.cart.filter((entry) => !sameName(entry.name, typed));
-      return () => Object.assign(data, before);
+      return () => { data.added = data.added.filter((other) => other !== typed); };
     },
 
     tick(name, on, today) {
@@ -226,14 +234,14 @@ export function createStore({ products, purchases, links, endings, restocks, add
       return () => { bill.ended = false; };
     },
 
-    saveIncome(id, fields) {
-      saveIn("incomes", id, fields);
+    // An income that stops repeating counts for the last time in the current month.
+    saveIncome(id, fields, today) {
+      const repeated = sealed.incomes.find((income) => income.id === id)?.monthly;
+      const stops = repeated && !fields.monthly && monthOf(fields.date) < monthOf(today);
+      return saveIn("incomes", id, stops ? { ...fields, date: dateIn(monthOf(today), Number(fields.date.slice(8))) } : fields);
     },
 
-    saveGoal(id, fields) {
-      saveIn("goals", id, fields);
-    },
-
+    saveGoal: (id, fields) => saveIn("goals", id, fields),
     removeIncome: (id) => removeFrom("incomes", id),
     removeGoal: (id) => removeFrom("goals", id),
 
@@ -248,7 +256,11 @@ export function createStore({ products, purchases, links, endings, restocks, add
         .filter((entry) => entry.productId === productId).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
       const restock = { productId, date, amount: last.amount, unit: last.unit };
       data.restocks.push(restock);
-      return () => { data.restocks = data.restocks.filter((other) => other !== restock); };
+      const dropped = dropEndings([productId], date);
+      return () => {
+        data.restocks = data.restocks.filter((other) => other !== restock);
+        data.endings.push(...dropped);
+      };
     }
   };
 }

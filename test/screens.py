@@ -305,6 +305,19 @@ def case_bills(page, url):
     expect(row).to_have_count(1)
 
 
+def case_due(page, url):
+    boxes = [shown(page.locator(name)).first.bounding_box()["y"] for name in (".chart", ".due", ".caps", ".latest")]
+    assert boxes == sorted(boxes), "the notice sits between the chart and the caps"
+    row = page.locator(".due .row", has_text="Energia")
+    row.get_by_role("button", name="Paguei").click()
+    expect(row).to_have_count(0)
+    page.get_by_role("button", name="Desfazer").click()
+    expect(row).to_have_count(1)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    due, shopping, caps = (page.locator(name).bounding_box() for name in (".due", ".panel.wide", ".caps"))
+    assert due["x"] == shopping["x"] > caps["x"] and due["y"] < shopping["y"], "the notice opens the right column"
+
+
 def case_balance(page, url):
     page.goto(f"{url}#saldo")
     left = page.locator(".big")

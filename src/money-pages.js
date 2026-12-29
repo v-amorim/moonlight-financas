@@ -2,7 +2,7 @@ import { CATEGORIES } from "./categories.js";
 import { monthBars } from "./charts.js";
 import { addMonths, dueName, longDate, money, monthName, monthOf, reais } from "./format.js";
 import { html, icon, tile } from "./html.js";
-import { goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
+import { dueSoon, goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
 import { plain } from "./names.js";
 import { amount, big, card, head, linkRow, panel, plural, row, section } from "./parts.js";
 
@@ -15,11 +15,19 @@ const track = (share) => html`<div class="track"><i style="width:${Math.min(100,
 const lower = (month, today) => monthName(month, today).toLowerCase();
 const total = (entries) => entries.reduce((all, entry) => all + entry.cents, 0);
 
-function billRow({ bill, month, date, cents, paidOn }, today) {
-  const sub = paidOn ? `Paga ${monthOf(paidOn) === month ? `dia ${Number(paidOn.slice(8))}` : longDate(paidOn, today).toLowerCase()}` : month > monthOf(today) ? longDate(date, today) : dueName(date, today);
+function billRow({ bill, month, date, cents, paidOn }, today, payable = month <= monthOf(today)) {
+  const paidDay = paidOn && `dia ${Number(paidOn.slice(8))}`;
+  const paidText = month === monthOf(today) ? `Paga ${paidDay}` : `Conta de ${lower(month, today)}, paga ${paidDay}`;
+  const dueText = payable ? dueName(date, today) : longDate(date, today);
+  const sub = paidOn ? paidText : dueText;
   const text = html`${bill.name}<small>${sub}</small>`;
   return html`<div class="row">${tile(pictureOf(bill.name, "bill"))}${bill.ended ? html`<span>${text}</span>` : html`<a href="#conta/${bill.id}">${text}</a>`}${amount(cents)}
-    ${!paidOn && month <= monthOf(today) && html`<button type="button" class="btn small" data-pay="${bill.id} ${month}" aria-label="Paguei: ${bill.name}">Paguei</button>`}</div>`;
+    ${!paidOn && payable && html`<button type="button" class="btn small" data-pay="${bill.id} ${month}" aria-label="Paguei: ${bill.name}">Paguei</button>`}</div>`;
+}
+
+export function duePanel(store, today) {
+  const entries = dueSoon(store.bills(), today);
+  return entries.length > 0 && panel("Vence esta semana", entries.map((entry) => billRow(entry, today, true)), "due");
 }
 
 export function billsPage(store, today) {
@@ -48,6 +56,7 @@ export function balancePage(store, today) {
   const month = monthOf(today);
   const spentCents = Object.values(store.spent(month)).reduce((all, cents) => all + cents, 0);
   const { incomes, billCount, billCents, leftCents } = monthBalance({ bills: store.bills(), incomes: store.incomes(), spentCents, month });
+  const later = store.incomes().filter((income) => monthOf(income.date) > month);
   const minus = (cents) => html`<span class="num">− ${money(cents)}</span>`;
   const day = ({ date }) => `dia ${Number(date.slice(8))}`;
   const earned = incomes.length > 1
@@ -56,6 +65,7 @@ export function balancePage(store, today) {
   return html`<h1>Saldo e metas</h1><div class="split"><div class="stack">
       ${big(`${leftCents < 0 ? "Falta" : "Sobra"} em ${lower(month, today)}`, reais(Math.abs(leftCents)))}
       ${card([earned.length ? earned : linkRow("entrada", "Entradas", amount(0), "Nenhuma ainda", "wallet"),
+        later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, `Entra ${longDate(income.date, today)}`, "wallet")),
         linkRow("contas", "Contas", minus(billCents), plural(billCount, "conta", "contas"), "bill"), linkRow("compras", "Compras", minus(spentCents), "", "bag")])}
     </div>${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div>`;
 }
@@ -88,11 +98,11 @@ function moneyForm({ kind, id, title, cents, fields, remove, extra }) {
 
 export function billForm(bill, today) {
   const month = monthOf(today);
-  const paid = bill?.paid.some((payment) => payment.month === month);
+  const paid = bill?.paid.filter((payment) => payment.month === month || monthOf(payment.on) === month);
   return moneyForm({
     kind: "bill", id: bill?.id, title: bill ? bill.name : "Nova conta", cents: bill?.cents, remove: "Apagar conta",
     fields: [nameField(bill?.name), field("date", "Vence todo dia", html`<input name="day" type="number" inputmode="numeric" min="1" max="31" required value="${bill?.day ?? Number(today.slice(8))}">`)],
-    extra: paid && html`<button type="button" class="btn" data-unpay="${bill.id} ${month}">Desmarcar pagamento</button>`
+    extra: paid?.map((payment) => html`<button type="button" class="btn" data-unpay="${bill.id} ${payment.month}">Desmarcar pagamento de ${lower(payment.month, today)}</button>`)
   });
 }
 

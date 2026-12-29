@@ -37,7 +37,8 @@ export function dayName(date, today) {
 }
 
 export function longDate(date, today) {
-  if (daysBetween(date, today) <= 1) return dayName(date, today);
+  const ago = daysBetween(date, today);
+  if (ago === 0 || ago === 1) return dayName(date, today);
   return `${Number(date.slice(8))} de ${monthName(monthOf(date), today).toLowerCase()}`;
 }
 
