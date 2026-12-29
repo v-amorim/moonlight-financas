@@ -73,6 +73,29 @@ test("adds insurance, other charges and taxes that the buyer paid", () => {
   assert.equal(parseDanfe(pieces.map((piece) => (piece === value ? { ...piece, text: "12,34" } : piece))).taxCents, 1234);
 });
 
+test("never puts the buyer's name, CPF or address in the shop's name or in an item", () => {
+  const pieces = piecesOf(CODE_COLUMN);
+  const foot = (text, page = 1) => ({ page, x: 12, y: 50, width: 200, text });
+  const buyer = "Pessoa Inventada CPF 000.000.000-00 Rua Que Nao Existe 1";
+  const endLabel = /DADOS ADICIONAIS|COMPLEMENTARES|RESERVADO|ISSQN/i;
+  const renamed = (from, to) => pieces.map((piece) => ({ ...piece, text: piece.text.replace(from, to) }));
+  const secondPage = piecesOf(CODE_COLUMN, 2).filter(({ y, text }) => y < 330 && !endLabel.test(text) && !text.includes("Pedido"));
+  const pages = {
+    "goods instead of products": [...renamed("OS PRODUTOS E/OU SERVIÇOS", "AS MERCADORIAS"), foot("Confira os produtos no ato da entrega")],
+    "no sentence about the shop's products": [...renamed("OS PRODUTOS E/OU SERVIÇOS", "O PEDIDO"), foot("Confira os produtos no ato da entrega")],
+    "another label ends the table": [...pieces.map((piece) => (endLabel.test(piece.text) ? { ...piece, text: "INFORMAÇÕES ADICIONAIS" } : piece)), foot(`Entregar para ${buyer}`)],
+    "nothing ends the table": [...pieces, ...secondPage, foot(`Destinatário: ${buyer}`, 2)],
+    "a note under the item": renamed("Garantia 12 meses", `Cliente ${buyer}`),
+    "a note under the item with no CPF": renamed("Garantia 12 meses", "Cliente PESSOA INVENTADA Rua Que Nao Existe 1")
+  };
+  for (const [name, page] of Object.entries(pages)) {
+    const { storeName, items } = parseDanfe(page);
+    assert.doesNotMatch(JSON.stringify([storeName, items]), /pessoa inventada|000\.000|rua que/i, name);
+    assert.match(items.at(-1).name, /^Organizador de gaveta Exemplo/, name);
+    assert.match(storeName, /^(LOJA EXEMPLO COMERCIO LTDA|Compra online)$/, name);
+  }
+});
+
 test("refuses a file that is not an invoice, and one whose items or total it cannot find", () => {
   assert.throws(() => parseDanfe([{ page: 1, x: 0, y: 0, width: 50, text: "Boleto de energia" }]), { code: "not-invoice" });
   assert.throws(() => parseDanfe(piecesOf(CODE_COLUMN).filter(({ text }) => !text.startsWith("DESCRIÇÃO"))), { code: "unreadable" });

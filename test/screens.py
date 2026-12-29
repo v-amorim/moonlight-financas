@@ -396,7 +396,7 @@ def case_invoice(page, url):
     add(page, "Ler nota")
     send(page, "boleto.pdf", b"%PDF-1.4 broken", "application/pdf")
     expect(page.locator("#toast")).to_contain_text("Nenhuma nota neste arquivo", timeout=15000)
-    send(page, "nota.pdf", draw_pdf(page, "code column", ("389,99", "374,99")), "application/pdf")
+    send(page, "nota.pdf", draw_pdf(page, "code column", ("1.704,89", "1.719,89")), "application/pdf")
     expect(page.get_by_text("Faltam R$ 15,00 nos itens")).to_be_visible(timeout=15000)
     page.goto(f"{url}#ler")
     today = page.evaluate("new Date().toLocaleDateString('sv')")

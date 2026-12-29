@@ -33,7 +33,10 @@ const COLUMNS = {
   code: /^cod/, name: /^(descri|discrimina)/, discount: /desc/, quantity: /^(qtd|qde|quant)/, unit: /^(un(id(ade)?)?|u\.?m)\.?$/,
   unitPrice: /unit/, total: /^(v.*)?total|liquido$/
 };
-const TABLE_END = /^(dados adicionais|calculo do issqn|informacoes complementares|reservado ao fisco)/;
+const TABLE_END = /^(dados adicionais|calculo do issqn|informacoes (complementares|adicionais)|reservado ao fisco|destinatario)/;
+const SHOP = /recebemos de\s+(.{1,80}?),?\s+(?:os|as)\s+(?:produtos|mercadorias|servi[çc]os)/i;
+const BUYER_NAME = /^nome ?\/? ?razao social/;
+const BUYER_DATA = /\bcpf\b|\d{3}\.\d{3}\.\d{3}-\d{2}|\bdestinat[áa]rio\b/i;
 
 const right = ({ x, width }) => x + width;
 const readingOrder = (a, b) => b.y - a.y || a.x - b.x;
@@ -212,6 +215,12 @@ function readTable(pieces) {
   return rows.map((row, i) => readItem(body.filter(({ y }) => row.includes(y)), tops[i], columns));
 }
 
+// Shops print notes about the buyer under an item, and nothing of the buyer may be kept.
+function withoutBuyer(text, buyer) {
+  const starts = [text.search(BUYER_DATA), buyer ? text.toLowerCase().indexOf(buyer.toLowerCase()) : -1].filter((at) => at >= 0);
+  return starts.length ? text.slice(0, Math.min(...starts)).trim() : text;
+}
+
 // The pieces of text of an invoice's PDF, each with its page and place, become the same receipt its XML gives.
 export function parseDanfe(loose) {
   const pieces = joinCents(loose.flatMap(splitAmounts));
@@ -226,11 +235,13 @@ export function parseDanfe(loose) {
   const [, day, month, year] = issued?.match(DATE) ?? inMonth ?? [];
   if (!items.length || amounts.total === null || !day) throw new ReceiptError("unreadable");
 
+  const buyer = below(pieces, pieces.find(isLabel(BUYER_NAME)), /\S \S/);
+  const shop = text.match(SHOP)?.[1];
   return {
     key,
-    storeName: text.match(/recebemos de\s+(.+?),?\s+os\s+produtos/i)?.[1] ?? "Compra online",
+    storeName: shop && withoutBuyer(shop, buyer) === shop ? shop : "Compra online",
     issuedAt: `${year}-${month}-${day}T00:00:00-03:00`,
-    items,
+    items: items.map((item) => ({ ...item, name: withoutBuyer(item.name, buyer), code: withoutBuyer(item.code, buyer) })),
     totalCents: amounts.total,
     freightCents: amounts.freight ?? 0,
     discountCents: amounts.discount ?? 0,
