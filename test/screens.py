@@ -242,6 +242,11 @@ def case_list(page, url):
     page.goto(f"{url}#lista")
     total = page.locator("#list-total")
     expect(total).to_contain_text("0 de 5")
+    for width in (390, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        boxes = page.evaluate("[...document.querySelectorAll('.tick')].map(e => [e.offsetWidth, e.offsetHeight])")
+        assert boxes == [[24, 24]] * 5, (width, boxes)
+    page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("checkbox", name="Café").check()
     expect(total).to_contain_text("1 de 5")
     field = page.get_by_label("Adicionar item")

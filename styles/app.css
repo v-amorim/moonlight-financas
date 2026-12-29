@@ -27,7 +27,7 @@ small { display: block; }
 .card { display: block; padding: 0 var(--card-inset); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 48px; padding: var(--space-1) 0; text-align: left; }
 .row + .row, .cap + .cap { border-top: 1px solid var(--border); }
-.row > :first-child:not(svg, .tile), .row > svg + span, .row > .tile + * { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row > :first-child:not(svg, .tile, .tick), .row > svg + span, .row > .tile + * { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row svg { color: var(--on-surface-muted); }
 .tile { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--radius-sm); background: var(--surface-3); }
 .tile svg { color: var(--primary-70); }
