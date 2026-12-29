@@ -42,9 +42,8 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 
 Cada etapa só avança depois do teste no celular.
 
-1. **Sefaz pela Cloudflare.** Publicar o Worker e ler cupons reais com `just probe`. Se a Sefaz recusar, a leitura do QR Code volta a ser decisão aberta.
-2. **Primeira versão.** Login com a senha da casa e a cifra, QR Code, categorias, lançamento manual, estoque, tetos e as outras funções da tabela. Os CSVs de 2025 do extrator antigo entram como histórico. O Worker passa a exigir o login do app.
-3. **Extrato.** OFX, união com as notas, boletos e comprovante de Pix. Testar também o Nubank para IAs, só com permissão de consulta.
+1. **Sefaz pela Cloudflare.** Publicar o Worker e ler cupons reais com `just probe`, com o login de uma pessoa da casa, porque o Worker recusa quem não entrou. Se a Sefaz recusar, a leitura do QR Code volta a ser decisão aberta.
+2. **Primeira versão.** Login com a senha da casa e a cifra, QR Code, categorias, lançamento manual, estoque, tetos e as outras funções da tabela. Os CSVs de 2025 do extrator antigo entram como histórico.3. **Extrato.** OFX, união com as notas, boletos e comprovante de Pix. Testar também o Nubank para IAs, só com permissão de consulta.
 4. **Databricks.** Previsão, agente de sugestões e comparação com a média.
 
 As telas passam por um board do `pick` antes de serem construídas.

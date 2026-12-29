@@ -1,3 +1,7 @@
 name = "moonlight-financas"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
+
+[vars]
+# The projectId of the firebaseConfig. While it is empty the Worker refuses everyone.
+FIREBASE_PROJECT = ""

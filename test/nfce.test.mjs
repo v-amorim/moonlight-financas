@@ -94,16 +94,86 @@ test("retries a dropped connection, but not a rejected key", async () => {
   await assert.rejects(fetchReceipt(KEY, { fetcher: reply("", 503), delay: 0 }), { code: "sefaz-unreachable", detail: "HTTP 503" });
 });
 
-test("the Worker answers CORS only for the app and never returns the CPF", async (t) => {
-  t.mock.method(globalThis, "fetch", reply(PAGE));
-  const call = (origin, code) => worker.fetch(new Request("https://worker.test/receipt", {
-    method: "POST", headers: { Origin: origin }, body: JSON.stringify({ code })
-  }));
+const APP = "https://v-amorim.github.io";
+const PROJECT = "casa-teste";
+const RSA = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+const newPair = () => crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ["sign", "verify"]);
+const google = await newPair();
+const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-  const allowed = await call("https://v-amorim.github.io", KEY);
-  assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), "https://v-amorim.github.io");
+async function makeToken({ claims = {}, header = {}, pair = google } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const signed = [{ alg: "RS256", kid: "k1", ...header },
+    { aud: PROJECT, iss: `https://securetoken.google.com/${PROJECT}`, sub: "ana", iat: now - 60, auth_time: now - 60, exp: now + 3600, ...claims }].map(encode).join(".");
+  return `${signed}.${Buffer.from(await crypto.subtle.sign(RSA, pair.privateKey, Buffer.from(signed))).toString("base64url")}`;
+}
+
+// Answers for Google's keys and for Sefaz, and counts how many times Sefaz was asked.
+async function mockNetwork(t, keysStatus = 200) {
+  const keys = [{ ...await crypto.subtle.exportKey("jwk", google.publicKey), kid: "k1" }];
+  const asked = { sefaz: 0 };
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (String(url).startsWith("https://www.googleapis.com/")) return Response.json({ keys }, { status: keysStatus });
+    asked.sefaz++;
+    return new Response(PAGE);
+  });
+  return asked;
+}
+
+const ask = (token, { origin = APP, code = KEY, env = { FIREBASE_PROJECT: PROJECT } } = {}) => worker.fetch(new Request("https://worker.test/receipt", {
+  method: "POST", headers: { Origin: origin, ...token && { Authorization: `Bearer ${token}` } }, body: JSON.stringify({ code })
+}), env);
+
+test("the Worker answers CORS only for the app and never returns the CPF", async (t) => {
+  await mockNetwork(t);
+  const token = await makeToken();
+
+  const allowed = await ask(token);
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), APP);
   assert.doesNotMatch(await allowed.text(), /000\.000\.000-00/);
 
-  assert.equal((await call("https://example.com", KEY)).headers.get("Access-Control-Allow-Origin"), null);
-  assert.equal((await call("https://v-amorim.github.io", "123")).status, 400);
+  assert.equal((await ask(token, { origin: "https://example.com" })).headers.get("Access-Control-Allow-Origin"), null);
+  assert.equal((await ask(token, { code: "123" })).status, 400);
+
+  const preflight = await worker.fetch(new Request("https://worker.test/receipt", { method: "OPTIONS", headers: { Origin: APP } }), {});
+  assert.match(preflight.headers.get("Access-Control-Allow-Headers"), /Authorization/);
+});
+
+test("the Worker refuses whoever has no valid login, before asking Sefaz", async (t) => {
+  const asked = await mockNetwork(t);
+  const now = Math.floor(Date.now() / 1000);
+  const good = await makeToken();
+  const [header, , signature] = good.split(".");
+  const refused = {
+    "no token": null,
+    "not a token": "abc",
+    "three broken parts": "a.b.c",
+    "null parts": `${encode(null)}.${encode(null)}.`,
+    expired: await makeToken({ claims: { exp: now - 1 } }),
+    "issued in the future": await makeToken({ claims: { iat: now + 600 } }),
+    "signed in in the future": await makeToken({ claims: { auth_time: now + 600 } }),
+    "another project": await makeToken({ claims: { aud: "outro" } }),
+    "another issuer": await makeToken({ claims: { iss: "https://example.com" } }),
+    "no person": await makeToken({ claims: { sub: "" } }),
+    "no signature algorithm": await makeToken({ header: { alg: "none" } }),
+    "unknown key": await makeToken({ header: { kid: "k2" } }),
+    "signed by someone else": await makeToken({ pair: await newPair() }),
+    "changed after signing": `${header}.${(await makeToken({ claims: { sub: "bia" } })).split(".")[1]}.${signature}`
+  };
+  for (const [reason, token] of Object.entries(refused)) {
+    const response = await ask(token);
+    assert.equal(response.status, 401, reason);
+    assert.equal((await response.json()).error, "login-required", reason);
+  }
+  assert.equal((await ask(good, { env: {} })).status, 401, "Worker with no project set");
+  assert.equal(asked.sefaz, 0);
+});
+
+test("the Worker tells a login it could not check from a refused one", async (t) => {
+  const asked = await mockNetwork(t, 503);
+  const response = await ask(await makeToken());
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: "login-unavailable", detail: "HTTP 503" });
+  assert.equal(asked.sefaz, 0);
 });
