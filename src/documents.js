@@ -8,6 +8,7 @@ const LISTS = {
   cart: { id: ({ name }) => name }
 };
 const MAPS = { links: "link", caps: "cents" };
+export const KINDS = [...Object.keys(LISTS), ...Object.keys(MAPS)];
 const SEALED = new Set(["caps", "bills", "incomes", "goals"]);
 
 const kindOf = (path) => path.split("/")[0];

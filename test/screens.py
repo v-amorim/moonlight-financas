@@ -498,6 +498,117 @@ def case_money_fields(page, url):
     expect(page.locator("a.cap", has_text="Viagem")).to_contain_text(f"março de {year}")
 
 
+HOUSE = "lua cheia de abril"
+
+
+def with_login(page, url):
+    page.context.route("**/src/firebase.js", lambda route: route.fulfill(path=ROOT / "scripts" / "fake-firebase.js", content_type="text/javascript"))
+    page.goto(url)
+    page.reload()
+
+
+def sign_in(page, name):
+    page.get_by_label("Nome").fill(name)
+    page.get_by_label("Senha", exact=True).fill(f"senha-da-{name}")
+    page.get_by_role("button", name="Entrar").click()
+
+
+def case_login(page, url):
+    with_login(page, url)
+    alert = page.get_by_role("alert")
+    expect(page.locator("#bar")).to_be_hidden()
+    page.get_by_label("Nome").fill("ana")
+    page.get_by_label("Senha", exact=True).fill("errada")
+    page.get_by_role("button", name="Entrar").click()
+    expect(alert).to_have_text("Nome ou senha errados")
+    expect(page.get_by_label("Nome")).to_have_value("ana")
+    sign_in(page, "ana")
+    house = page.get_by_label("Senha da casa")
+    expect(page.locator("h1")).to_have_text("Crie a senha da casa")
+    expect(house).to_have_value("")
+    expect(house).to_have_attribute("type", "text")
+    page.get_by_role("button", name="Esconder").click()
+    expect(house).to_have_attribute("type", "password")
+    house.fill("curta")
+    page.get_by_role("button", name="Criar senha").click()
+    expect(alert).to_have_text("Use pelo menos 12 letras")
+    house.fill(HOUSE)
+    page.get_by_role("button", name="Criar senha").click()
+    expect(page.locator("#bar")).to_be_visible()
+    expect(page.locator(".big")).to_have_text("R$ 0")
+    page.reload()
+    expect(page.locator("#bar")).to_be_visible()
+    page.goto(f"{url}#ajustes")
+    page.get_by_role("button", name="Sair da conta").click()
+    expect(page.get_by_role("button", name="Entrar")).to_be_visible()
+    sign_in(page, "ana")
+    expect(page.locator("h1")).to_have_text("Senha da casa")
+    house.fill("outra senha qualquer")
+    page.get_by_role("button", name="Abrir").click()
+    expect(alert).to_have_text("Senha errada")
+    house.fill(HOUSE)
+    page.get_by_role("button", name="Abrir").click()
+    expect(page.locator("#bar")).to_be_visible()
+
+
+def case_two_devices(page, url):
+    with_login(page, url)
+    sign_in(page, "ana")
+    page.get_by_label("Senha da casa").fill(HOUSE)
+    page.get_by_role("button", name="Criar senha").click()
+    add(page, "Nova entrada")
+    page.keyboard.type("500000")
+    page.get_by_label("Nome").fill("Salário")
+    page.get_by_role("button", name="Salvar").click()
+    other = page.context.new_page()
+    other.set_default_timeout(4000)
+    other.goto(url)
+    sign_in(other, "bia")
+    other.get_by_label("Senha da casa").fill(HOUSE)
+    other.get_by_role("button", name="Abrir").click()
+    other.goto(f"{url}#saldo")
+    expect(other.locator("main")).to_contain_text("Salário")
+    add(page, "Lançar gasto")
+    page.keyboard.type("4500")
+    page.get_by_label("Onde").fill("Feira")
+    page.get_by_role("button", name="Salvar gasto").click()
+    other.goto(f"{url}#compras")
+    expect(other.locator("#purchases")).to_contain_text("Feira")
+    page.goto(f"{url}#gasto")
+    page.get_by_label("Onde").fill("Escrevendo")
+    add(other, "Lançar gasto")
+    other.keyboard.type("1000")
+    other.get_by_role("button", name="Salvar gasto").click()
+    expect(page.get_by_label("Onde")).to_have_value("Escrevendo")
+    stored = page.evaluate("localStorage.getItem('cloud')")
+    assert "Salário" not in stored and "500000" not in stored, "the cloud can read the income"
+    assert "Feira" in stored
+
+
+def case_offline(page, url):
+    with_login(page, url)
+    page.evaluate("localStorage.setItem('offline', '1')")
+    sign_in(page, "ana")
+    expect(page.get_by_role("alert")).to_have_text("Sem internet")
+    page.evaluate("sessionStorage.setItem('user', 'ana')")
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Sem internet")
+    page.evaluate("localStorage.removeItem('offline')")
+    page.get_by_role("button", name="Tentar de novo").click()
+    expect(page.locator("h1")).to_have_text("Crie a senha da casa")
+
+
+def check_gate_fit(width, height, page, url):
+    page.set_viewport_size({"width": width, "height": height})
+    with_login(page, url)
+    assert page.evaluate(FIT) == [], page.evaluate(FIT)
+    page.evaluate("sessionStorage.setItem('user', 'ana')")
+    page.reload()
+    expect(page.get_by_role("button", name="Criar senha")).to_be_visible()
+    assert page.evaluate(FIT) == [], page.evaluate(FIT)
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1"), "the screen scrolls"
+
+
 def case_navigation(page, url):
     tab(page, "Compras")
     add(page, "Lançar gasto")
@@ -510,6 +621,7 @@ def case_navigation(page, url):
 
 SIZES = ((360, 640), (390, 844), (1024, 768), (1280, 800), (1920, 1080))
 CASES = {f"fit-{width}": functools.partial(check_fit, width, height) for width, height in SIZES}
+CASES |= {f"gate-{width}": functools.partial(check_gate_fit, width, height) for width, height in SIZES}
 CASES |= {name[5:]: check for name, check in list(globals().items()) if name.startswith("case_")}
 
 
@@ -525,7 +637,7 @@ def run_case(name, url):
     errors = []
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge" if sys.platform == "win32" else "chrome", headless=True, args=["--headless=new"])
-        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
         page.set_default_timeout(4000)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("requestfailed", lambda request: "ERR_ABORTED" not in request.failure and errors.append(f"{request.failure} {request.url}"))

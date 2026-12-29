@@ -1,6 +1,9 @@
 import { closePopup, setValue, startControls } from "./controls.js";
+import { fromDocuments } from "./documents.js";
 import { categoryField } from "./fields.js";
+import { connect } from "./firebase.js";
 import { dateIn, localToday, longDate, money, monthOf } from "./format.js";
+import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
 import { bar, inBar, parentOf, side, tabs } from "./nav.js";
@@ -8,6 +11,7 @@ import { pricePage,purchasePage } from "./purchase.js";
 import { sampleData, sampleReceipt } from "./sample.js";
 import { setMoon, showsMoon } from "./settings.js";
 import { listPage, listTotal } from "./shopping.js";
+import { startSession } from "./session.js";
 import { createStore } from "./store.js";
 import { capsPage, expensePage, homePage, purchaseList, purchasesPage, receiptPage, settingsPage, stockPage } from "./views.js";
 
@@ -15,7 +19,12 @@ const TOAST_TIME = 5000;
 const $ = (selector) => document.querySelector(selector);
 
 let today = localToday();
-const store = createStore(sampleData(today));
+const account = await connect();
+const store = createStore(account ? fromDocuments(new Map()) : sampleData(today));
+let session = null;
+// Until it is "open", the login or the house password takes the whole screen.
+let stage = account ? "starting" : "open";
+let gate = { error: null, typed: {} };
 let draft = null;
 let query = "";
 let undo = null;
@@ -28,7 +37,7 @@ const PAGES = {
   nota: () => receiptPage(draft ??= store.draftReceipt(sampleReceipt(today)), today),
   gasto: () => expensePage(store, today),
   tetos: () => capsPage(store, today),
-  ajustes: () => settingsPage(showsMoon()),
+  ajustes: () => settingsPage(showsMoon(), Boolean(account)),
   compra: (id) => purchasePage(store.purchase(id), today),
   item: (id) => pricePage(store.prices(id), today),
   lista: () => listPage(store, today),
@@ -50,6 +59,12 @@ function route() {
 }
 
 function render() {
+  document.body.classList.toggle("locked", stage !== "open");
+  if (stage !== "open") {
+    $("#page").innerHTML = gatePage(stage, gate.error, gate.typed);
+    return;
+  }
+  session?.push();
   const { page, id } = route();
   closePopup();
   $("#page").innerHTML = html`${tabs(page)}${PAGES[page](id)}`;
@@ -61,6 +76,7 @@ function render() {
 function showPage() {
   today = localToday();
   render();
+  if (stage !== "open") return;
   scrollTo(0, 0);
   const { page, id } = route();
   if (page === "gasto" || (FORMS.has(page) && !id)) focusValue();
@@ -95,6 +111,25 @@ function focusValue() {
   const input = $("#page [name=value]");
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
+}
+
+function showStage(next, error = null) {
+  // The login's password must not show up as the house's.
+  gate = { error, typed: next === stage ? gate.typed : {} };
+  stage = next;
+  showPage();
+  const fields = document.querySelectorAll("#gate .field");
+  fields[error ? fields.length - 1 : 0]?.focus();
+}
+
+// What another device sent waits for the next drawing while something is being typed here.
+function showNews() {
+  if (!document.querySelector("#page form:not(#list), #page input:focus, dialog[open]")) render();
+}
+
+async function signOut() {
+  if (await session.leave()) location.replace(location.pathname);
+  else toast("Sem internet: ainda há mudanças para enviar");
 }
 
 const digitsOf = (text) => Number(text.replace(/\D/g, ""));
@@ -215,7 +250,10 @@ const ACTIONS = {
   saveReceipt,
   pay: payBill,
   unpay: unpayBill,
-  removeMoney
+  removeMoney,
+  eye: (_, button) => toggleEye(button),
+  retry: () => location.reload(),
+  signOut
 };
 
 document.addEventListener("click", (event) => {
@@ -234,7 +272,7 @@ document.addEventListener("click", (event) => {
     return go(link.slice(1));
   }
   const [action, value] = Object.entries(target.dataset)[0] ?? [];
-  ACTIONS[action]?.(value);
+  ACTIONS[action]?.(value, target);
 });
 
 document.addEventListener("input", ({ target }) => {
@@ -264,6 +302,7 @@ document.addEventListener("change", ({ target }) => {
   if (target.name === "moon") setMoon(target.checked);
   if (target.name === "tick") {
     store.tick(target.value, target.checked, today);
+    session?.push();
     $("#list-total").innerHTML = listTotal(store.shoppingList(today));
   }
 });
@@ -272,7 +311,11 @@ document.addEventListener("submit", (event) => {
   if (event.target.method === "dialog") return;
   event.preventDefault();
   const fields = new FormData(event.target);
-  if (event.target.id === "expense") {
+  if (event.target.id === "gate") {
+    gate.typed = Object.fromEntries(fields);
+    setBusy(event.target);
+    session.submit(stage, gate.typed);
+  } else if (event.target.id === "expense") {
     const cents = digitsOf(fields.get("value"));
     if (!cents) return;
     store.saveExpense({ store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents });
@@ -304,3 +347,4 @@ startControls({
 $("#add .stack").innerHTML = html`${[["nota", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]].map(([page, picture, name]) =>
   html`<button type="button" class="btn" data-go="${page}">${icon(picture)}${name}</button>`)}`;
 showPage();
+if (account) session = startSession({ account, store, show: showStage, onChange: showNews, onProblem: (message) => toast(message) });

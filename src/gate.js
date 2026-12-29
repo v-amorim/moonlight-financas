@@ -1,0 +1,40 @@
+import { moon, stars } from "./charts.js";
+import { html } from "./html.js";
+
+const input = (name, label, error, { value = "", type = "password", autocomplete = "off" } = {}) => html`<input class="field" name="${name}" type="${type}" value="${value}" aria-label="${label}"
+  autocomplete="${autocomplete}" autocapitalize="none" spellcheck="false" required ${error && html`aria-invalid="true" aria-describedby="gate-error"`}>`;
+const labeled = (label, field) => html`<label class="labeled"><span>${label}</span>${field}</label>`;
+const go = (label) => html`<button class="btn go"><span>${label}</span></button>`;
+const night = (stage, sky, bottom) => html`<form class="gate" id="gate" data-stage="${stage}"><div class="sky">${stars}${sky}</div>
+  <div class="bottom">${bottom}</div></form>`;
+const line = (error) => error && html`<small class="missing" id="gate-error" role="alert">${error}</small>`;
+const LEAVE = html`<button type="button" class="btn quiet" data-sign-out>Sair da conta</button>`;
+
+const STAGES = {
+  starting: () => night("starting", html`${moon(0)}<span class="dots" role="status" aria-label="Abrindo"><i></i><i></i><i></i></span>`, ""),
+  signIn: (error, { name = "", password = "" }) => night("signIn", html`${moon(0.7)}<h1>Moonlight Finanças</h1>`,
+    html`${labeled("Nome", input("name", "Nome", error, { value: name, type: "text", autocomplete: "username" }))}
+      ${labeled("Senha", input("password", "Senha", error, { value: password, autocomplete: "current-password" }))}${line(error)}${go("Entrar")}`),
+  openHouse: (error) => night("openHouse", html`${moon(0)}<h1>Senha da casa</h1>`, html`${input("password", "Senha da casa", error)}${line(error)}${go("Abrir")}${LEAVE}`),
+  createHouse: (error, { password = "" }) => night("createHouse", html`${moon(0)}<h1>Crie a senha da casa</h1>`,
+    html`<div class="eye">${input("password", "Senha da casa", error, { value: password, type: "text" })}<button type="button" class="btn" data-eye>Esconder</button></div>${line(error)}
+      <p class="loss">Sem esta senha, contas, saldo, metas e tetos se perdem. Ninguém consegue recuperar.</p>${go("Criar senha")}${LEAVE}`),
+  stuck: (error) => night("stuck", html`${moon(0)}<h1>${error}</h1>`, html`<button type="button" class="btn go" data-retry>Tentar de novo</button>${LEAVE}`)
+};
+
+export const gatePage = (stage, error, typed = {}) => STAGES[stage](error, typed);
+
+export function toggleEye(button) {
+  const field = button.parentElement.querySelector("input");
+  const hide = field.type === "text";
+  field.type = hide ? "password" : "text";
+  button.textContent = hide ? "Mostrar" : "Esconder";
+}
+
+// The button keeps its width while the work runs.
+export function setBusy(form) {
+  const button = form.querySelector(".go");
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  button.insertAdjacentHTML("beforeend", html`<span class="dots"><i></i><i></i><i></i></span>`);
+}

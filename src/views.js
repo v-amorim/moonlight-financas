@@ -147,5 +147,6 @@ export function capsPage(store, today) {
     </form>`;
 }
 
-export const settingsPage = (withMoon) => html`${head("Ajustes")}
-  ${card(html`<label class="row"><span>Lua no Início<small>Míngua conforme o teto é gasto</small></span><input type="checkbox" role="switch" name="moon" class="switch" ${withMoon && "checked"}></label>`)}`;
+export const settingsPage = (withMoon, signedIn) => html`${head("Ajustes")}
+  ${card(html`<label class="row"><span>Lua no Início<small>Míngua conforme o teto é gasto</small></span><input type="checkbox" role="switch" name="moon" class="switch" ${withMoon && "checked"}></label>`)}
+  ${signedIn && html`<button type="button" class="btn" data-sign-out>Sair da conta</button>`}`;

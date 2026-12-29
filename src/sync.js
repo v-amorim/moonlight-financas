@@ -39,6 +39,8 @@ export function startSync({ store, cloud, key, onChange, onUnreadable }) {
     }
   }
 
+  let becomeReady;
+  const ready = new Promise((done) => { becomeReady = done; });
   cloud.listen((arrived) => {
     const fresh = arrived.filter(([path]) => !waiting.has(path));
     enqueue(async () => {
@@ -51,8 +53,9 @@ export function startSync({ store, cloud, key, onChange, onUnreadable }) {
         else sent.delete(path);
       }
       if (changes(before, now).length) onChange();
+      becomeReady();
     });
   });
 
-  return { push };
+  return { push, ready };
 }
