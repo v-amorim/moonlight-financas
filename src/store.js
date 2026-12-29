@@ -1,4 +1,5 @@
 import { guessCategory, STOCKED } from "./categories.js";
+import { changes, fromDocuments, toDocuments } from "./documents.js";
 import { addMonths, dateIn, monthOf } from "./format.js";
 import { cleanName, plain, stockAmount } from "./names.js";
 import { readStock } from "./stock.js";
@@ -18,11 +19,29 @@ function spreadDiscount(lines, totalCents) {
   });
 }
 
-// The only file that knows where the data lives. Today it is memory, so a reload brings the sample back.
-// `sealed` holds only what the house password will encrypt before it leaves the device; `data` stays readable.
-export function createStore({ products, purchases, links, endings, restocks, added, cart, sealed: { caps, bills, incomes, goals } }) {
-  const data = structuredClone({ products, purchases, links, endings, restocks, added, cart });
-  const sealed = structuredClone({ caps, bills, incomes, goals });
+// The house in memory. `sealed` holds only what the house password encrypts before it leaves the device; `data` stays readable.
+export function createStore(house) {
+  let { sealed, ...data } = structuredClone(house);
+
+  // A copy, because the actions change records in place.
+  const documents = () => toDocuments(structuredClone({ ...data, sealed }));
+
+  function receive(list) {
+    const next = documents();
+    for (const [path, value] of list) {
+      if (value === null) next.delete(path);
+      else next.set(path, structuredClone(value));
+    }
+    ({ sealed, ...data } = fromDocuments(next));
+  }
+
+  // Undoing touches only the records the action changed, so what another device sent meanwhile stays.
+  function undoable(act) {
+    const before = documents();
+    act();
+    const back = changes(documents(), before);
+    return () => receive(back);
+  }
 
   const sameName = (a, b) => plain(a) === plain(b);
   const findProduct = (name) => data.products.find((product) => sameName(product.name, name));
@@ -93,26 +112,23 @@ export function createStore({ products, purchases, links, endings, restocks, add
   }
 
   function saveIn(kind, id, fields) {
-    const before = sealed[kind];
-    const isNew = !before.some((entry) => entry.id === id);
-    sealed[kind] = isNew ? [...before, { id: crypto.randomUUID(), ...fields }] : before.map((entry) => (entry.id === id ? { ...entry, ...fields } : entry));
-    return () => { sealed[kind] = before; };
+    return undoable(() => {
+      const known = sealed[kind].find((entry) => entry.id === id);
+      if (known) Object.assign(known, fields);
+      else sealed[kind].push({ id: crypto.randomUUID(), ...fields });
+    });
   }
 
   // Running out and buying on one day means the purchase came after.
   function dropEndings(productIds, date) {
-    const before = data.endings;
-    data.endings = before.filter((ending) => !(ending.date === date && productIds.includes(ending.productId)));
-    return before.filter((ending) => !data.endings.includes(ending));
+    data.endings = data.endings.filter((ending) => !(ending.date === date && productIds.includes(ending.productId)));
   }
 
-  function removeFrom(kind, id) {
-    const before = sealed[kind];
-    sealed[kind] = before.filter((entry) => entry.id !== id);
-    return () => { sealed[kind] = before; };
-  }
+  const removeFrom = (kind, id) => undoable(() => { sealed[kind] = sealed[kind].filter((entry) => entry.id !== id); });
 
   return {
+    documents,
+    receive,
     stock,
     shoppingList,
     products: () => data.products,
@@ -172,9 +188,10 @@ export function createStore({ products, purchases, links, endings, restocks, add
     addToList(name, today) {
       const typed = name.trim();
       if (shoppingList(today).some((item) => sameName(item.name, typed))) return null;
-      data.added = [...data.added.filter((other) => !sameName(other, typed)), typed];
-      data.cart = data.cart.filter((entry) => !sameName(entry.name, typed));
-      return () => { data.added = data.added.filter((other) => other !== typed); };
+      return undoable(() => {
+        data.added = [...data.added.filter((other) => !sameName(other, typed)), typed];
+        data.cart = data.cart.filter((entry) => !sameName(entry.name, typed));
+      });
     },
 
     tick(name, on, today) {
@@ -192,11 +209,7 @@ export function createStore({ products, purchases, links, endings, restocks, add
       else line.category = category;
     },
 
-    removePurchase(id) {
-      const purchase = purchaseById(id);
-      data.purchases = data.purchases.filter((other) => other !== purchase);
-      return () => { data.purchases.push(purchase); };
-    },
+    removePurchase: (id) => undoable(() => { data.purchases = data.purchases.filter((purchase) => purchase.id !== id); }),
 
     // What each purchase of the product cost per kilo, litre or unit, before the receipt's discount.
     prices(productId) {
@@ -226,12 +239,10 @@ export function createStore({ products, purchases, links, endings, restocks, add
       return added;
     },
 
-    payBill(id, month, today) {
+    payBill: (id, month, today) => undoable(() => {
       const bill = sealed.bills.find((other) => other.id === id);
-      const payment = { month, cents: bill.cents, on: today };
-      bill.paid.push(payment);
-      return () => { bill.paid = bill.paid.filter((other) => other !== payment); };
-    },
+      bill.paid.push({ month, cents: bill.cents, on: today });
+    }),
 
     unpayBill(id, month) {
       const bill = sealed.bills.find((other) => other.id === id);
@@ -239,11 +250,7 @@ export function createStore({ products, purchases, links, endings, restocks, add
     },
 
     // What was already paid stays in the balance, so the bill ends instead of leaving.
-    endBill(id) {
-      const bill = sealed.bills.find((other) => other.id === id);
-      bill.ended = true;
-      return () => { bill.ended = false; };
-    },
+    endBill: (id) => undoable(() => { sealed.bills.find((other) => other.id === id).ended = true; }),
 
     // An income that stops repeating counts for the last time in the current month.
     saveIncome(id, fields, today) {
@@ -256,22 +263,13 @@ export function createStore({ products, purchases, links, endings, restocks, add
     removeIncome: (id) => removeFrom("incomes", id),
     removeGoal: (id) => removeFrom("goals", id),
 
-    markOut(productId, date) {
-      const ending = { productId, date };
-      data.endings.push(ending);
-      return () => { data.endings = data.endings.filter((other) => other !== ending); };
-    },
+    markOut: (productId, date) => undoable(() => { data.endings.push({ productId, date }); }),
 
-    markBought(productId, date) {
+    markBought: (productId, date) => undoable(() => {
       const last = [...data.purchases.flatMap((purchase) => purchase.lines.map((line) => ({ ...line, date: purchase.date }))), ...data.restocks]
         .filter((entry) => entry.productId === productId).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
-      const restock = { id: crypto.randomUUID(), productId, date, amount: last.amount, unit: last.unit };
-      data.restocks.push(restock);
-      const dropped = dropEndings([productId], date);
-      return () => {
-        data.restocks = data.restocks.filter((other) => other !== restock);
-        data.endings.push(...dropped);
-      };
-    }
+      data.restocks.push({ id: crypto.randomUUID(), productId, date, amount: last.amount, unit: last.unit });
+      dropEndings([productId], date);
+    })
   };
 }

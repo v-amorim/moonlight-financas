@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { changes, fromDocuments, isSealed, toDocuments } from "../src/documents.js";
 import { sampleData } from "../src/sample.js";
 import { createLock, openLock, seal, unseal } from "../src/seal.js";
+import { createStore } from "../src/store.js";
+import { startSync } from "../src/sync.js";
 
 const TODAY = "2026-12-29";
 const SALARY = { id: "salary", name: "Salário", cents: 650000 };
@@ -64,6 +66,99 @@ test("only the records that changed are written", () => {
   next.added.push("Sal");
   assert.deepEqual(changes(before, toDocuments(next)).map(([path, value]) => [path, value && (value.cents ?? value.name)]),
     [["bills/rent", 190000], ["added/Sal", "Sal"], ["goals/reserve", null]]);
+});
+
+// Every device hears each write, its own included, as Firestore does.
+function fakeCloud() {
+  const stored = new Map();
+  const devices = [];
+  return {
+    stored,
+    listen(hear) {
+      devices.push(hear);
+      hear([...stored]);
+    },
+    write(list) {
+      for (const [path, value] of list) {
+        if (value === null) stored.delete(path);
+        else stored.set(path, value);
+      }
+      for (const hear of devices) hear(structuredClone(list));
+    }
+  };
+}
+
+const EMPTY = fromDocuments(new Map());
+
+function device(cloud, key, start = EMPTY) {
+  const store = createStore(start);
+  const seen = { drawn: 0, unreadable: [] };
+  const { push } = startSync({ store, cloud, key, onChange: () => { seen.drawn += 1; }, onUnreadable: (path) => seen.unreadable.push(path) });
+  return { store, push, seen };
+}
+
+const settle = () => new Promise((done) => setTimeout(done, 50));
+
+test("a second device receives the house, and the cloud never holds money it can read", async () => {
+  const cloud = fakeCloud();
+  const { key } = await createLock("lua");
+  const phone = device(cloud, key);
+  phone.store.receive([...toDocuments(house())]);
+  phone.push();
+  await settle();
+  const computer = device(cloud, key);
+  await settle();
+  assert.deepEqual(changes(phone.store.documents(), computer.store.documents()), []);
+  assert.equal(computer.seen.drawn, 1);
+  assert.equal(phone.seen.drawn, 0);
+  for (const [path, value] of cloud.stored) if (isSealed(path)) assert.deepEqual(Object.keys(value), ["iv", "text"]);
+  assert.equal(cloud.stored.get("products/milk").name, "Leite integral");
+});
+
+test("undoing here keeps what the other device sent meanwhile", async () => {
+  const cloud = fakeCloud();
+  const { key } = await createLock("lua");
+  const phone = device(cloud, key);
+  phone.store.receive([...toDocuments(house())]);
+  phone.push();
+  const computer = device(cloud, key);
+  await settle();
+  const undo = phone.store.removeGoal("trip");
+  phone.push();
+  computer.store.saveGoal(undefined, { name: "Bicicleta", targetCents: 90000, savedCents: 0, until: "2027-06" });
+  computer.push();
+  await settle();
+  undo();
+  phone.push();
+  await settle();
+  for (const { store } of [phone, computer]) assert.deepEqual(store.goals().map((goal) => goal.name).sort(), ["Bicicleta", "Reserva", "Viagem"]);
+});
+
+test("quick changes to one record end in the last one, on both devices", async () => {
+  const cloud = fakeCloud();
+  const { key } = await createLock("lua");
+  const [phone, computer] = [device(cloud, key), device(cloud, key)];
+  for (const cents of [100, 200, 300]) {
+    phone.store.saveCaps({ Mercado: cents });
+    phone.push();
+    assert.equal(phone.store.caps().Mercado, cents);
+  }
+  await settle();
+  for (const { store } of [phone, computer]) assert.deepEqual(store.caps(), { Mercado: 300 });
+});
+
+test("a record sealed with another password is reported, stays in the cloud, and does not stop the rest", async () => {
+  const cloud = fakeCloud();
+  const [{ key }, other] = [await createLock("lua"), await createLock("sol")];
+  cloud.stored.set("goals/trip", await seal(other.key, "goals/trip", { id: "trip" }));
+  cloud.stored.set("caps/Mercado", await seal(key, "caps/Mercado", { key: "Mercado", cents: 100 }));
+  const phone = device(cloud, key);
+  await settle();
+  phone.push();
+  await settle();
+  assert.deepEqual(phone.seen.unreadable, ["goals/trip"]);
+  assert.deepEqual(phone.store.caps(), { Mercado: 100 });
+  assert.ok(cloud.stored.has("goals/trip"));
 });
 
 test("a record read back with its fields in another order is not a change", () => {
