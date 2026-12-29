@@ -6,6 +6,8 @@ import { readStock } from "./stock.js";
 // Branches of one chain share the first 8 digits of the CNPJ and the item codes.
 const linkKey = (cnpj, code) => `${cnpj.replace(/\D/g, "").slice(0, 8)}:${code}`;
 
+const shopOf = (link) => link.split(":")[0];
+
 function spreadDiscount(lines, totalCents) {
   const gross = lines.reduce((sum, line) => sum + line.cents, 0);
   let left = totalCents;
@@ -37,17 +39,25 @@ export function createStore({ products, purchases, links, endings, restocks, add
 
   const allLines = () => data.purchases.flatMap((purchase) => purchase.lines);
 
-  // The product of a store's item, also corrected in every purchase saved before.
-  function linkProduct(link, raw, choice) {
+  // Stores change item codes, so an unknown code falls back to the item's text in the same store.
+  function linkedProduct(link, raw) {
+    if (data.links[link]) return data.links[link].raw === raw ? data.links[link].productId : null;
+    const found = new Set(Object.entries(data.links).filter(([other, entry]) => shopOf(other) === shopOf(link) && entry.raw === raw).map(([, entry]) => entry.productId));
+    return found.size === 1 ? [...found][0] : null;
+  }
+
+  // The product of a store's item. Correcting it also corrects what this store sold before with the same text and product.
+  function linkProduct(link, raw, choice, previous) {
     const product = saveProduct(choice);
-    const previous = data.links[link]?.raw === raw ? data.links[link].productId : product.id;
+    const isSame = (key, entry) => entry.raw === raw && entry.productId === previous && shopOf(key) === shopOf(link);
+    for (const [key, entry] of Object.entries(data.links)) if (isSame(key, entry)) entry.productId = product.id;
     data.links[link] = { raw, productId: product.id };
     for (const line of allLines()) {
-      if (line.productId === product.id || (line.link === link && line.raw === raw)) {
+      if (line.productId && (line.productId === product.id || isSame(line.link, line))) {
         Object.assign(line, { productId: product.id, name: product.name, category: product.category });
       }
     }
-    if (previous !== product.id && !allLines().some((line) => line.productId === previous)) {
+    if (previous && previous !== product.id && !allLines().some((line) => line.productId === previous)) {
       for (const entry of [...data.endings, ...data.restocks]) if (entry.productId === previous) entry.productId = product.id;
       const linked = Object.values(data.links).some((other) => other.productId === previous);
       if (!linked) data.products = data.products.filter((other) => other.id !== previous);
@@ -130,9 +140,8 @@ export function createStore({ products, purchases, links, endings, restocks, add
       return {
         receipt,
         lines: receipt.items.map((item) => {
-          const link = data.links[linkKey(receipt.store.cnpj, item.code)];
           const cleaned = cleanName(item.name);
-          const known = link?.raw === item.name ? productById(link.productId) : null;
+          const known = productById(linkedProduct(linkKey(receipt.store.cnpj, item.code), item.name));
           const product = known ?? findProduct(cleaned.name) ?? { name: cleaned.name, category: guessCategory(cleaned.name) };
           return { item, isNew: !known, size: cleaned.size, name: product.name, category: product.category };
         })
@@ -140,9 +149,11 @@ export function createStore({ products, purchases, links, endings, restocks, add
     },
 
     saveReceipt({ receipt, lines }) {
-      const saved = lines.map(({ item, size, name, category }) => {
-        const link = linkKey(receipt.store.cnpj, item.code);
-        const product = linkProduct(link, item.name, { name, category });
+      const links = lines.map(({ item }) => linkKey(receipt.store.cnpj, item.code));
+      const previous = lines.map(({ item }, i) => linkedProduct(links[i], item.name));
+      const saved = lines.map(({ item, size, name, category }, i) => {
+        const link = links[i];
+        const product = linkProduct(link, item.name, { name, category }, previous[i]);
         return {
           link, productId: product.id, name: product.name, raw: item.name, category, cents: item.totalCents, fullCents: item.totalCents,
           quantity: item.quantity, soldBy: item.unit, unitPrice: item.unitPrice, ...stockAmount(item, size)
@@ -177,7 +188,7 @@ export function createStore({ products, purchases, links, endings, restocks, add
 
     changeLine(purchaseId, index, { name, category }) {
       const line = purchaseById(purchaseId).lines[index];
-      if (line.productId) linkProduct(line.link, line.raw, { name, category });
+      if (line.productId) linkProduct(line.link, line.raw, { name, category }, line.productId);
       else line.category = category;
     },
 

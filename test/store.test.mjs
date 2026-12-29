@@ -277,6 +277,43 @@ test("the running total grows day by day and ends at today, without other months
   assert.deepEqual(["2026-12", "2027-02", "2028-02"].map(daysInMonth), [31, 28, 29]);
 });
 
+const withCode = (code, key) => {
+  const receipt = { ...sampleReceipt(TODAY), key };
+  return { ...receipt, items: receipt.items.map((item) => (item.name === "SALG ASSADO" ? { ...item, code } : item)) };
+};
+const snackOf = (draft) => draft.lines.find((line) => line.item.name === "SALG ASSADO");
+const snackLines = (store) => store.purchases().flatMap((purchase) => purchase.lines).filter((line) => line.raw === "SALG ASSADO").map((line) => line.name);
+
+test("a store that changes an item's code still finds the product by the text, and a correction reaches both codes", () => {
+  const store = open();
+  const first = store.draftReceipt(withCode("202", "first"));
+  Object.assign(snackOf(first), { name: "Pão", category: "Mercado" });
+  store.saveReceipt(first);
+  const second = store.draftReceipt(withCode("999", "second"));
+  assert.deepEqual([snackOf(second).isNew, snackOf(second).name], [false, "Pão"]);
+  Object.assign(snackOf(second), { name: "Esfiha", category: "Lanches" });
+  store.saveReceipt(second);
+  assert.deepEqual(snackLines(store), ["Esfiha", "Esfiha"]);
+  assert.equal(snackOf(store.draftReceipt(withCode("202", "third"))).name, "Esfiha");
+  const elsewhere = withCode("999", "fourth");
+  elsewhere.store = { name: "Outro", cnpj: "22.222.222/0001-00" };
+  assert.equal(snackOf(store.draftReceipt(elsewhere)).isNew, true);
+});
+
+test("one text under two codes can be two products, and then a third code asks", () => {
+  const store = open();
+  const receipt = withCode("202", "first");
+  receipt.items.push({ ...receipt.items.find((item) => item.code === "202"), code: "203" });
+  const draft = store.draftReceipt(receipt);
+  draft.lines.filter((line) => line.item.name === "SALG ASSADO").forEach((line, i) => Object.assign(line, { name: ["Pão", "Esfiha"][i] }));
+  store.saveReceipt(draft);
+  assert.deepEqual(snackLines(store), ["Pão", "Esfiha"]);
+  assert.equal(snackOf(store.draftReceipt(withCode("203", "x"))).name, "Esfiha");
+  assert.equal(snackOf(store.draftReceipt(withCode("204", "y"))).isNew, true);
+  store.changeLine("first", draft.lines.length - 1, { name: "Coxinha", category: "Lanches" });
+  assert.deepEqual(snackLines(store), ["Pão", "Coxinha"]);
+});
+
 test("guesses the category from the clean name", () => {
   assert.deepEqual(["Detergente maçã", "Papel higiênico", "Lâmpada led", "Refrigerante", "Panqueca", "Feijão"].map(guessCategory),
     ["Limpeza", "Higiene", "Casa", "Lanches", "Mercado", "Mercado"]);
