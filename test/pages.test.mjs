@@ -4,16 +4,22 @@ import { test } from "node:test";
 import { calendar, readTyped, slashed, written } from "../src/fields.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "../src/money-pages.js";
 import { pricePage, purchasePage } from "../src/purchase.js";
-import { sampleData } from "../src/sample.js";
+import { sampleData, sampleReceipt } from "../src/sample.js";
+import { keyPage, scanPage } from "../src/scan-pages.js";
 import { listPage } from "../src/shopping.js";
 import { createStore } from "../src/store.js";
 import { capsPage, expensePage, homePage, purchasesPage, stockPage } from "../src/views.js";
 
 const EMPTY = { products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], sealed: { caps: {}, bills: [], incomes: [], goals: [] } };
+const NOTES = [
+  { status: "waiting" }, { status: "waiting", error: "offline" }, { status: "waiting", error: "login-required" },
+  { status: "refused", error: "rejected", detail: "Nota inexistente" }, { status: "refused", error: "canceled" }, { status: "ready", receipt: sampleReceipt("2026-12-29") }
+].map((note, i) => ({ key: `k${i}`, readAt: "2026-12-29T21:42:00.000Z", ...note }));
 
 function drawAll(store, today) {
   return [
-    ...[true, false].map((moon) => homePage(store, today, moon)), purchasesPage(store, today, "a"), stockPage(store, today), listPage(store, today),
+    ...[true, false].map((moon) => homePage(store, today, moon, NOTES)), keyPage(), scanPage(), scanPage(undefined, "NotAllowedError"),
+    scanPage(undefined, "OtherError"), ...NOTES.map((note) => scanPage(note)), purchasesPage(store, today, "a"), stockPage(store, today), listPage(store, today),
     capsPage(store, today), expensePage(store, today), billsPage(store, today), balancePage(store, today), reportsPage(store, today),
     billForm(undefined, today), incomeForm(undefined, today), goalForm(undefined, today),
     ...store.purchases().map((purchase) => purchasePage(purchase, today)), ...store.products().map((product) => pricePage(store.prices(product.id), today)),

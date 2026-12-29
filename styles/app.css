@@ -174,6 +174,23 @@ small { display: block; }
 @keyframes vanish { to { opacity: 0; } }
 @keyframes pulse { from { opacity: .3; } }
 
+.scan { position: fixed; inset: 0; display: grid; grid-template-rows: 4fr auto auto 3fr auto; justify-items: center; overflow: hidden; background: var(--bg); }
+.scan > :is(video, canvas) { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.finder { position: relative; grid-row: 2; display: grid; place-items: center; width: 264px; height: 264px; border-radius: 24px; }
+.finder > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Dark enough for the text to read over a white receipt. */
+:is(video, canvas) ~ .finder { box-shadow: 0 0 0 100vmax #0d0e17c7; }
+canvas ~ .finder { background: #0d0e17c7; }
+.finder > .btn { background: var(--surface-3); }
+.said { position: relative; grid-row: 3; display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-6) var(--space-6) 0; text-align: center; }
+.said p:first-child, .drop p:first-child { font-size: 15px; font-weight: 600; }
+.ways { position: relative; grid-row: 5; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); width: min(100%, 480px); padding: var(--space-4) var(--space-6) calc(var(--space-8) + env(safe-area-inset-bottom)); }
+.ways .btn { padding: 0 var(--space-2); }
+.round { position: absolute; top: calc(var(--space-4) + env(safe-area-inset-top)); left: var(--space-6); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 50%; background: var(--surface-2); }
+.desk { display: none; }
+.groups { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
+.groups .field { padding: 0; font-size: 18px; text-align: center; font-feature-settings: "tnum" 1; }
+
 #side { display: none; }
 #bar { position: fixed; bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); left: 50%; translate: -50%; display: flex; gap: var(--space-1); width: calc(min(100vw, 480px) - 48px); padding: var(--space-1); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--elevation-floating); }
 #bar > * { flex: 1; display: grid; justify-items: center; align-content: center; gap: var(--space-1); height: 48px; padding: 0; border-radius: var(--radius-xs); font-size: 12px; line-height: 1.15; }
@@ -215,9 +232,15 @@ dialog .stack { gap: var(--space-2); }
   .overview { padding: var(--space-4); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: 0 2px 8px #0004; }
   .overview .panel { padding: 0; border: 0; background: none; box-shadow: none; }
   .sky { margin: 0; }
+  .scan { display: none; }
+  .desk { display: grid; gap: var(--space-4); max-width: 640px; }
+  .drop { display: grid; justify-items: center; align-content: center; gap: var(--space-3); height: 320px; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--surface-1); font-size: 15px; text-align: center; }
+  .drop > svg { width: 32px; height: 32px; color: var(--on-surface-muted); }
+  .joined { display: flex; gap: var(--space-2); }
+  .joined .field { flex: 1; min-width: 0; }
   .columns { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: var(--space-6); }
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--space-6); }
-  #expense, #caps, .money, #search, #list, #list-total, .head ~ .card, .head ~ .panel, .head ~ section { max-width: 640px; }
+  #expense, #caps, #key, .money, #search, #list, #list-total, .head ~ .card, .head ~ .panel, .head ~ section { max-width: 640px; }
   .foot { position: static; translate: none; width: auto; max-width: 640px; padding: 0; }
   dialog { width: 480px; margin: auto; padding: var(--space-6); border-radius: var(--radius-lg); }
 }

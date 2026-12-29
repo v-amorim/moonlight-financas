@@ -18,6 +18,8 @@ export async function connect() {
       sessionStorage.setItem("user", name);
       react(name);
     },
+    worker: "https://worker.test/receipt",
+    token: async () => `token-${sessionStorage.getItem("user")}`,
     async signOut() {
       if (localStorage.getItem("offline")) return false;
       sessionStorage.removeItem("user");

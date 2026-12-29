@@ -8,7 +8,10 @@ import { html, icon } from "./html.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
 import { bar, inBar, parentOf, side, tabs } from "./nav.js";
 import { pricePage,purchasePage } from "./purchase.js";
+import { startReader } from "./reader.js";
+import { askWorker, createReceipts } from "./receipts.js";
 import { sampleData, sampleReceipt } from "./sample.js";
+import { keyPage, scanPage } from "./scan-pages.js";
 import { setMoon, showsMoon } from "./settings.js";
 import { listPage, listTotal } from "./shopping.js";
 import { startSession } from "./session.js";
@@ -30,11 +33,20 @@ let query = "";
 let undo = null;
 let toastTimer = 0;
 
+const notes = createReceipts({
+  request: account ? askWorker(account.worker, account.token) : async (key) => ({ status: "ready", receipt: { ...sampleReceipt(today), key } }),
+  onChange: noteAnswered
+});
+const reader = startReader({ take: takeNote, redraw: render, toast });
+const readyNote = (key) => notes.find(key)?.status === "ready";
+
 const PAGES = {
-  inicio: () => homePage(store, today, showsMoon()),
+  inicio: () => homePage(store, today, showsMoon(), notes.list()),
   compras: () => purchasesPage(store, today, query),
   estoque: () => stockPage(store, today),
-  nota: () => receiptPage(draft ??= store.draftReceipt(sampleReceipt(today)), today),
+  ler: (key) => scanPage(notes.find(key), reader.problem()),
+  chave: keyPage,
+  nota: (key) => receiptPage(draftOf(key), today),
   gasto: () => expensePage(store, today),
   tetos: () => capsPage(store, today),
   ajustes: () => settingsPage(showsMoon(), Boolean(account)),
@@ -48,20 +60,22 @@ const PAGES = {
   entrada: (id) => incomeForm(store.income(id), today),
   meta: (id) => goalForm(store.goal(id), today)
 };
-const FIND = { compra: store.purchase, item: store.prices, conta: store.bill, entrada: store.income, meta: store.goal };
+const FIND = { compra: store.purchase, item: store.prices, conta: store.bill, entrada: store.income, meta: store.goal, ler: notes.find, nota: readyNote };
 const FORMS = new Set(["conta", "entrada", "meta"]);
+const NEEDS_NO_ID = new Set([...FORMS, "ler"]);
 
 function route() {
   const [page, id] = location.hash.slice(1).split("/");
   if (!(page in PAGES)) return { page: "inicio" };
-  const isNew = FORMS.has(page) && !id;
-  return FIND[page] && !isNew && !FIND[page](id) ? { page: parentOf(page) } : { page, id };
+  const isNew = NEEDS_NO_ID.has(page) && !id;
+  return FIND[page] && !isNew && !FIND[page](id) ? { page: parentOf(page) ?? "inicio" } : { page, id };
 }
 
 function render() {
   document.body.classList.toggle("locked", stage !== "open");
   if (stage !== "open") {
     $("#page").innerHTML = gatePage(stage, gate.error, gate.typed);
+    reader.watch();
     return;
   }
   session?.push();
@@ -71,6 +85,7 @@ function render() {
   $("#bar").hidden = !inBar(page);
   $("#bar").innerHTML = bar(page);
   $("#side").innerHTML = side(page);
+  reader.watch();
 }
 
 function showPage() {
@@ -80,6 +95,7 @@ function showPage() {
   scrollTo(0, 0);
   const { page, id } = route();
   if (page === "gasto" || (FORMS.has(page) && !id)) focusValue();
+  else if (page === "chave") $("#key .field").focus();
   else $("#page").focus({ preventScroll: true });
 }
 
@@ -118,6 +134,7 @@ function showStage(next, error = null) {
   gate = { error, typed: next === stage ? gate.typed : {} };
   stage = next;
   showPage();
+  retryNotes();
   const fields = document.querySelectorAll("#gate .field");
   fields[error ? fields.length - 1 : 0]?.focus();
 }
@@ -128,8 +145,53 @@ function showNews() {
 }
 
 async function signOut() {
-  if (await session.leave()) location.replace(location.pathname);
-  else toast("Sem internet: ainda há mudanças para enviar");
+  if (!await session.leave()) return toast("Sem internet: ainda há mudanças para enviar");
+  notes.forgetAnswers();
+  location.replace(location.pathname);
+}
+
+function takeNote(key) {
+  if (store.purchase(key)) {
+    go("inicio", { replace: true });
+    return toast("Esta nota já estava salva");
+  }
+  if (readyNote(key)) return go(`nota/${key}`, { replace: true });
+  notes.read(key);
+  go(`ler/${key}`, { replace: true });
+}
+
+function noteAnswered(key) {
+  const here = route();
+  if (stage !== "open" || here.page !== "ler" || here.id !== key) return showNews();
+  const { status, error } = notes.find(key);
+  if (status === "refused") return render();
+  if (status === "ready") return go(`nota/${key}`, { replace: true });
+  go("inicio", { replace: true });
+  toast(error === "offline" ? "Nota guardada até a internet voltar" : "Nota guardada até a Sefaz responder");
+}
+
+function retryNotes() {
+  if (stage === "open" && !document.hidden) notes.retry();
+}
+
+function askAgain() {
+  notes.read(route().id);
+  render();
+}
+
+// A refused note seen by the person has nothing left to wait for.
+function leaveNote() {
+  const note = notes.find(route().id);
+  if (note?.status === "refused") {
+    notes.drop(note.key);
+    toast("Nota descartada", () => notes.putBack(note));
+  }
+  goBack();
+}
+
+function draftOf(key) {
+  if (draft?.receipt.key !== key) draft = store.draftReceipt(notes.find(key).receipt);
+  return draft;
 }
 
 const digitsOf = (text) => Number(text.replace(/\D/g, ""));
@@ -231,13 +293,14 @@ function saveReceipt() {
   const { receipt } = draft;
   const repeated = store.purchase(receipt.key);
   if (!repeated) store.saveReceipt(draft);
+  notes.drop(receipt.key);
   draft = null;
   go("inicio", { replace: true });
   toast(repeated ? "Esta nota já estava salva" : `Compra salva: R$ ${money(receipt.totalCents)}`);
 }
 
 const ACTIONS = {
-  go: (page) => { $("#add").close(); if (page === "nota") draft = null; go(page); },
+  go: (page) => { $("#add").close(); go(page); },
   back: goBack,
   add: () => $("#add").showModal(),
   undo: () => { undo?.(); hideToast(); render(); },
@@ -248,6 +311,10 @@ const ACTIONS = {
   fix: fixLine,
   removePurchase,
   saveReceipt,
+  camera: reader.retry,
+  photo: reader.pickPhoto,
+  askAgain,
+  leaveNote,
   pay: payBill,
   unpay: unpayBill,
   removeMoney,
@@ -315,6 +382,8 @@ document.addEventListener("submit", (event) => {
     gate.typed = Object.fromEntries(fields);
     setBusy(event.target);
     session.submit(stage, gate.typed);
+  } else if (event.target.id === "key" || event.target.id === "link") {
+    reader.submit(event.target);
   } else if (event.target.id === "expense") {
     const cents = digitsOf(fields.get("value"));
     if (!cents) return;
@@ -338,13 +407,18 @@ document.addEventListener("submit", (event) => {
 });
 
 addEventListener("popstate", showPage);
+addEventListener("online", retryNotes);
+document.addEventListener("visibilitychange", retryNotes);
 
 startControls({
   products: () => store.products().map((product) => product.name),
   places: () => [...new Set(store.purchases().map((purchase) => purchase.store))]
 });
 
-$("#add .stack").innerHTML = html`${[["nota", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]].map(([page, picture, name]) =>
+$("#add .stack").innerHTML = html`${[["ler", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]].map(([page, picture, name]) =>
   html`<button type="button" class="btn" data-go="${page}">${icon(picture)}${name}</button>`)}`;
+// Never on the development address, where a kept copy would hide the newest edit.
+if (location.protocol === "https:") navigator.serviceWorker.register("sw.js");
 showPage();
+retryNotes();
 if (account) session = startSession({ account, store, show: showStage, onChange: showNews, onProblem: (message) => toast(message) });

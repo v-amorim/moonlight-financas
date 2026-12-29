@@ -1,0 +1,135 @@
+import { readKey } from "../worker/src/nfce.js";
+import { html } from "./html.js";
+import { readCamera, readImage } from "./scan.js";
+
+const KEY_LENGTH = 44;
+const COMPUTER = matchMedia("(min-width: 1024px)");
+const $ = (selector) => document.querySelector(selector);
+
+// Turns the camera, a picture, a pasted link or typed digits into a receipt key and hands it to `take`.
+export function startReader({ take, redraw, toast }) {
+  let watching = null;
+  let problem = null;
+  let still = null;
+  let picker = null;
+
+  function watch() {
+    watching?.abort();
+    watching = null;
+    const scan = $(".scan");
+    if (!scan) problem = still = null;
+    if (still && "busy" in (scan?.dataset ?? {})) scan.prepend(still);
+    const video = scan?.querySelector("video");
+    if (!video || COMPUTER.matches || document.hidden) return;
+    const stop = new AbortController();
+    watching = stop;
+    readCamera(video, stop.signal).then((found) => {
+      if (!found) return;
+      still = found.still;
+      take(found.key);
+    }).catch((error) => {
+      if (stop.signal.aborted) return;
+      console.error(error);
+      problem = error.name;
+      redraw();
+    });
+  }
+
+  async function readPhoto(image) {
+    try {
+      const key = await readImage(image);
+      if (key) take(key);
+      else toast("Nenhuma nota encontrada na imagem");
+    } catch (error) {
+      console.error(error);
+      toast(error.name === "ReaderError" ? "O leitor de QR Code não carregou. Confira a internet" : "Não deu para abrir a imagem");
+    }
+  }
+
+  function clearError(form) {
+    $("#page .missing")?.remove();
+    for (const field of form.querySelectorAll("[aria-invalid]")) field.removeAttribute("aria-invalid");
+  }
+
+  function checkGroups(form) {
+    clearError(form);
+    form.querySelector(".go").disabled = digitsIn(form).length !== KEY_LENGTH;
+  }
+
+  const digitsIn = (form) => [...form.querySelectorAll(".field")].map((field) => field.value).join("");
+
+  function fillGroups(form, text) {
+    let digits = text.replace(/\D/g, "").slice(0, KEY_LENGTH);
+    try {
+      digits = readKey(text);
+    } catch { /* part of a key */ }
+    const fields = [...form.querySelectorAll(".field")];
+    fields.forEach((field, i) => { field.value = digits.slice(i * 4, i * 4 + 4); });
+    checkGroups(form);
+    (fields.find((field) => field.value.length < 4) ?? form.querySelector(".go")).focus();
+  }
+
+  document.addEventListener("input", ({ target }) => {
+    if (target.form?.id === "link") clearError(target.form);
+    if (target.form?.id !== "key") return;
+    target.value = target.value.replace(/\D/g, "");
+    checkGroups(target.form);
+    if (target.value.length === 4) (target.nextElementSibling ?? target.form.querySelector(".go")).focus();
+  });
+
+  document.addEventListener("keydown", ({ key, target }) => {
+    if (key === "Backspace" && target.form?.id === "key" && !target.value) target.previousElementSibling?.focus();
+  });
+
+  document.addEventListener("paste", (event) => {
+    const [file] = event.clipboardData.files;
+    if ($("#key")) {
+      event.preventDefault();
+      fillGroups($("#key"), event.clipboardData.getData("text"));
+    } else if (file && $(".scan")) {
+      event.preventDefault();
+      readPhoto(file);
+    }
+  });
+
+  for (const name of ["dragover", "drop"]) {
+    document.addEventListener(name, (event) => {
+      if (!$(".scan") || !event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      if (name === "drop") readPhoto(event.dataTransfer.files[0]);
+    });
+  }
+
+  // A camera left on behind another app or tab would keep its light on.
+  document.addEventListener("visibilitychange", watch);
+  COMPUTER.addEventListener("change", watch);
+
+  return {
+    watch,
+    problem: () => problem,
+    retry() {
+      problem = null;
+      redraw();
+    },
+
+    pickPhoto() {
+      picker = Object.assign(document.createElement("input"), { type: "file", accept: "image/*" });
+      picker.onchange = () => readPhoto(picker.files[0]);
+      picker.click();
+    },
+
+    submit(form) {
+      let key;
+      try {
+        key = readKey(form.id === "key" ? digitsIn(form) : form.elements.code.value);
+      } catch {
+        clearError(form);
+        const [text, place] = form.id === "key" ? ["Algum número não confere", form.querySelector(".groups")] : ["Nenhuma nota neste texto", form];
+        place.insertAdjacentHTML("afterend", html`<small class="missing" role="alert">${text}</small>`);
+        for (const field of form.querySelectorAll(".field")) field.setAttribute("aria-invalid", "true");
+        return form.querySelector(".field").focus();
+      }
+      take(key);
+    }
+  };
+}

@@ -7,6 +7,7 @@ import { duePanel } from "./money-pages.js";
 import { plain } from "./names.js";
 import { amount, card, head, linkRow, panel, plural, row, section, sum } from "./parts.js";
 import { BASES } from "./purchase.js";
+import { notesPanel } from "./scan-pages.js";
 
 function capRow(name, spent, cap) {
   const left = cap - spent;
@@ -36,7 +37,7 @@ function monthOverview({ total, left, capTotal, month, today, purchases }) {
 const moonOverview = ({ left, capTotal, month, today }) => html`<div class="sky">${stars}${moon(left / capTotal)}
   <div class="big">${reais(Math.abs(left))}</div><div class="mute">${left < 0 ? "acima do" : "ainda cabem no"} teto de ${monthName(month, today).toLowerCase()}</div></div>`;
 
-export function homePage(store, today, withMoon) {
+export function homePage(store, today, withMoon, notes) {
   const month = monthOf(today);
   const spent = store.spent(month);
   const caps = Object.entries(store.caps());
@@ -56,6 +57,7 @@ export function homePage(store, today, withMoon) {
         ? tightest.map(([name, cap]) => capRow(name, spent[name] ?? 0, cap))
         : row("Definir tetos", icon("next"))}</a>
     </div><div class="stack">
+      ${notesPanel(notes, today)}
       ${duePanel(store, today)}
       ${out.length + soon.length > 0 && panel("Para comprar", [
         ...out.map(({ product }) => row(product.name, boughtButton(product), "Acabou", product.category)),
@@ -98,7 +100,7 @@ export function purchasesPage(store, today, query) {
 export function stockPage(store, today) {
   const { out, soon, home } = store.stock(today);
   if (!out.length && !soon.length && !home.length) {
-    return html`<h1>Estoque</h1><div class="empty"><p>Os itens das notas aparecem aqui</p><button type="button" class="btn" data-go="nota">Ler nota</button></div>`;
+    return html`<h1>Estoque</h1><div class="empty"><p>Os itens das notas aparecem aqui</p><button type="button" class="btn" data-go="ler">Ler nota</button></div>`;
   }
   const part = (title, items, draw) => items.length > 0 && section(title, card(items.map(draw)));
   return html`<h1>Estoque</h1>

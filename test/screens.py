@@ -1,10 +1,10 @@
-"""Use the app in a headless browser, at phone and computer sizes, and check what each tap does. Usage: screens.py [case]"""
+"""Use the app in a headless browser, at phone and computer sizes, and check what each tap does. Usage: screens.py [case ...]"""
 import functools
 import http.server
 import re
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -15,6 +15,21 @@ FIT = """() => [...document.querySelectorAll("body *")].filter(e => { const r = 
 COVERED = """() => { scrollTo(0, 1e6); const last = [...document.querySelectorAll("#page > *:not(form), #page form > *:not(.foot)")].filter(e => !e.matches(".foot")).at(-1);
   const under = [...document.querySelectorAll("#bar, .foot")].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => r.top);
   return last.getBoundingClientRect().bottom <= Math.min(innerHeight, ...under) }"""
+
+
+def make_key(number):
+    base = f"35260100000000000191650010000000{number:011d}"
+    total = sum(int(digit) * (2 + i % 8) for i, digit in enumerate(reversed(base)))
+    return base + str(0 if total % 11 < 2 else 11 - total % 11)
+
+
+# What the fake camera shows, and what "Escolher foto" picks: the QR Code of KEY, tilted, on a table.
+# A single JPEG, named .mjpeg because the browser opens no other name as a camera.
+PICTURE = ROOT / "test" / "receipt.mjpeg"
+KEY, OTHER_KEY = make_key(1100000001), make_key(2200000002)
+NO_CAMERA = "navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError'); }"
+SLOW_CAMERA = "navigator.mediaDevices.getUserMedia = () => new Promise(() => {})"
+WORKER = "https://worker.test/receipt"
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -51,11 +66,21 @@ def inside(page, locator):
 
 def check_fit(width, height, page, url):
     page.set_viewport_size({"width": width, "height": height})
-    for name in ("inicio", "compras", "estoque", "nota", "gasto", "tetos", "ajustes", "lista", "contas", "saldo", "relatorios", "conta", "conta/rent", "entrada", "meta/trip", "compra/visit-9", "item/coffee", "item/rice"):
+    page.add_init_script(SLOW_CAMERA)
+    page.goto(f"{url}#chave")
+    page.keyboard.type(KEY)
+    page.get_by_role("button", name="Ler nota").click()
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible()
+    page.evaluate("""key => { const notes = JSON.parse(localStorage.getItem("moonlight-financas:notes"));
+      localStorage.setItem("moonlight-financas:notes", JSON.stringify([...notes, { key, readAt: "2026-01-15T21:42:00Z", status: "refused", error: "rejected", detail: "QR Code inválido ou nota inexistente na base de dados" }])); }""", OTHER_KEY)
+    for name in ("inicio", "compras", "estoque", "ler", f"ler/{OTHER_KEY}", "chave", f"nota/{KEY}", "gasto", "tetos", "ajustes", "lista", "contas", "saldo", "relatorios", "conta", "conta/rent", "entrada", "meta/trip", "compra/visit-9", "item/coffee", "item/rice"):
         page.goto(f"{url}#{name}")
         page.reload()
         assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
         assert page.evaluate(COVERED), (width, name, "content ends under the bottom bar")
+        if name.startswith("ler"):
+            for control in shown(page.locator("#page").get_by_role("button")).all():
+                assert inside(page, control), (width, name, control.inner_text(), "is cut")
 
 
 def shown(locator):
@@ -146,14 +171,188 @@ def case_receipt(page, url):
     expect(section(page, "Tem em casa")).to_contain_text("Pão")
     expect(page.locator("main")).not_to_contain_text("Lâmpada")
     add(page, "Ler nota")
+    expect(page.locator("#toast")).to_contain_text("já estava salva")
+    assert abs(month_total(page) - before - 180) <= 1, "the same receipt counted twice"
+    page.goto(f"{url}#chave")
+    page.keyboard.type(OTHER_KEY)
+    page.get_by_role("button", name="Ler nota").click()
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible()
     expect(section(page, "Nomes novos nesta loja")).to_have_count(0)
     page.get_by_role("button", name="Pão").click()
     expect(page.get_by_label("Produto", exact=True)).to_have_value("Pão")
-    page.keyboard.press("Escape")
-    saved = before + 180
-    page.get_by_role("button", name="Salvar R$").click()
-    expect(page.locator("#toast")).to_contain_text("já estava salva")
-    assert abs(month_total(page) - saved) <= 1, "the same receipt counted twice"
+
+
+def enter(page, url):
+    with_login(page, url)
+    sign_in(page, "ana")
+    page.get_by_label("Senha da casa").fill(HOUSE)
+    page.get_by_role("button", name="Criar senha").click()
+
+
+def sefaz_page(key=KEY):
+    item = {"name": "CAFE 500G", "code": "101", "quantity": 2, "unit": "UN", "unitPrice": 18.9, "totalCents": 3780}
+    return {"key": key, "store": {"name": "Bom Preço", "cnpj": "00.000.000/0001-91"}, "issuedAt": "2026-01-15T21:30:28-03:00", "canceled": False,
+            "items": [item], "totalCents": 3780, "discountCents": 0, "payments": []}
+
+
+def answer(page, body):
+    def fulfill(route):
+        headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization"}
+        route.fulfill(headers=headers) if route.request.method == "OPTIONS" else route.fulfill(json=body, headers=headers)
+    page.unroute(WORKER)
+    page.route(WORKER, fulfill)
+
+
+def case_note_waits(page, url):
+    page.route(WORKER, lambda route: route.abort("aborted"))
+    enter(page, url)
+    add(page, "Ler nota")
+    expect(page.locator("#toast")).to_contain_text("Nota guardada até a internet voltar")
+    notes = section(page, "Notas para conferir")
+    expect(notes.locator(".row")).to_contain_text("Nota de hoje")
+    expect(notes.locator(".row")).to_contain_text("Esperando internet")
+    page.reload()
+    expect(notes.locator(".row")).to_contain_text("Esperando internet")
+    answer(page, sefaz_page())
+    with page.expect_request(lambda request: request.url == WORKER and request.method == "POST") as asked:
+        page.evaluate("dispatchEvent(new Event('online'))")
+    assert asked.value.headers["authorization"] == "Bearer token-ana"
+    notes.get_by_role("button", name="Conferir: Bom Preço").click()
+    page.get_by_role("button", name="Salvar R$ 37,80").click()
+    expect(page.locator("#toast")).to_contain_text("Compra salva")
+    expect(notes).to_have_count(0)
+
+
+def case_note_asking(page, url):
+    held = []
+    page.route(WORKER, lambda route: held.append(route))
+    enter(page, url)
+    add(page, "Ler nota")
+    expect(page.get_by_role("status").filter(has_text="Buscando os itens na Sefaz").filter(visible=True)).to_be_visible()
+    expect(page.locator(".scan canvas")).to_be_visible()
+    expect(page.locator(".finder .dots")).to_be_visible()
+    expect(page.locator(".ways")).to_have_count(0)
+    assert page.locator(".scan canvas").evaluate("e => e.width") > 0
+    page.get_by_role("button", name="Fechar").click()
+    expect(section(page, "Notas para conferir")).to_contain_text("Buscando os itens")
+    for route in held:
+        route.abort("aborted")
+
+
+def case_note_refused(page, url):
+    answer(page, {**sefaz_page(), "canceled": True})
+    enter(page, url)
+    add(page, "Ler nota")
+    said = shown(page.get_by_text("Esta nota foi cancelada"))
+    expect(said).to_be_visible()
+    expect(page.locator(".scan canvas")).to_have_count(0)
+    shown(page.get_by_role("button", name="Tentar de novo")).click()
+    expect(said).to_be_visible()
+    page.get_by_role("button", name="Fechar").click()
+    notes = section(page, "Notas para conferir")
+    expect(notes).to_have_count(0)
+    page.get_by_role("button", name="Desfazer").click()
+    expect(notes).to_contain_text("Esta nota foi cancelada")
+
+
+def case_no_camera(page, url):
+    page.add_init_script(NO_CAMERA)
+    page.reload()
+    add(page, "Ler nota")
+    expect(shown(page.get_by_text("Câmera bloqueada"))).to_be_visible()
+    page.evaluate(f"void ({SLOW_CAMERA})")
+    shown(page.get_by_role("button", name="Tentar de novo")).click()
+    expect(shown(page.get_by_text("Aponte para o QR Code da nota"))).to_be_visible()
+    page.get_by_role("button", name="Digitar chave").click()
+    groups, read = page.locator(".groups .field"), page.get_by_role("button", name="Ler nota")
+    expect(groups.first).to_be_focused()
+    wrong = KEY[:-1] + str((int(KEY[-1]) + 1) % 10)
+    page.keyboard.type(wrong)
+    assert groups.evaluate_all("all => all.map(e => e.value).join('')") == wrong
+    read.click()
+    expect(page.get_by_role("alert")).to_have_text("Algum número não confere")
+    groups.last.fill("")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    expect(read).to_be_disabled()
+    groups.last.press("Backspace")
+    expect(groups.nth(9)).to_be_focused()
+    page.evaluate("""text => { const clipboardData = new DataTransfer(); clipboardData.setData("text", text);
+      document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true })); }""", f"https://www.nfce.fazenda.sp.gov.br/qrcode?p={KEY}|2|1|1|ABC")
+    read.click()
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible()
+
+
+def case_photo(page, url):
+    page.add_init_script(SLOW_CAMERA)
+    page.reload()
+    add(page, "Ler nota")
+    with page.expect_file_chooser() as chooser:
+        shown(page.get_by_role("button", name="Escolher foto")).click()
+    chooser.value.set_files({"name": "x.jpg", "mimeType": "image/jpeg", "buffer": b"not an image"})
+    expect(page.locator("#toast")).to_contain_text("Não deu para abrir a imagem")
+    with page.expect_file_chooser() as chooser:
+        shown(page.get_by_role("button", name="Escolher foto")).click()
+    chooser.value.set_files({"name": "nota.jpg", "mimeType": "image/jpeg", "buffer": PICTURE.read_bytes()})
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible(timeout=10000)
+    page.get_by_role("button", name="Voltar").click()
+    page.goto(f"{url}#inicio")
+    expect(section(page, "Notas para conferir")).to_contain_text("Conferir")
+
+
+def case_camera_stops(page, url):
+    page.add_init_script("""const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.streams = [];
+      navigator.mediaDevices.getUserMedia = async (wish) => { const stream = await open(wish); streams.push(stream); return stream; };
+      globalThis.BarcodeDetector = class { static getSupportedFormats = async () => ["qr_code"]; detect = async () => []; };""")
+    page.reload()
+    lights = "streams.flatMap(s => s.getTracks()).map(t => t.readyState).join()"
+    add(page, "Ler nota")
+    page.wait_for_function(f"{lights} === 'live' && document.querySelector('video').videoWidth > 0")
+    page.get_by_role("button", name="Fechar").click()
+    page.wait_for_function(f"{lights} === 'ended'")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.locator("#side").get_by_role("button", name="Adicionar").click()
+    page.locator("#add").get_by_role("button", name="Ler nota").click()
+    expect(page.locator(".drop")).to_be_visible()
+    assert page.evaluate("streams.length") == 1, "the computer opened the camera"
+
+
+def case_opens_offline(page, url):
+    server = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    page.evaluate("async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; }")
+    page.wait_for_function("navigator.serviceWorker.controller !== null")
+    page.reload()
+    add(page, "Ler nota")
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible(timeout=10000)
+    page.goto(f"http://127.0.0.1:{server.server_port}/#inicio")
+    page.evaluate("localStorage.clear()")
+    server.shutdown()
+    server.server_close()
+    page.context.set_offline(True)
+    page.reload()
+    expect(page.locator("#bar")).to_be_visible()
+    add(page, "Ler nota")
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible(timeout=10000)
+
+
+def case_computer_note(page, url):
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(f"{url}#ler")
+    code = page.get_by_label("Chave ou link da nota")
+    expect(page.locator(".scan")).to_be_hidden()
+    code.fill("https://example.com")
+    page.get_by_role("button", name="Ler nota").click()
+    expect(page.get_by_role("alert")).to_have_text("Nenhuma nota neste texto")
+    page.evaluate("""async (url) => { const data = new DataTransfer(); data.items.add(new File([await (await fetch(url)).blob()], "nota.jpg", { type: "image/jpeg" }));
+      document.querySelector(".drop").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }""", f"{url}test/receipt.mjpeg")
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible(timeout=10000)
+    assert KEY in page.url
+    page.goto(f"{url}#ler")
+    code.fill(OTHER_KEY)
+    code.press("Enter")
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible()
+    assert OTHER_KEY in page.url
 
 
 def case_expense(page, url):
@@ -636,7 +835,8 @@ class Server(http.server.ThreadingHTTPServer):
 def run_case(name, url):
     errors = []
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="msedge" if sys.platform == "win32" else "chrome", headless=True, args=["--headless=new"])
+        browser = p.chromium.launch(channel="msedge" if sys.platform == "win32" else "chrome", headless=True, args=[
+            "--headless=new", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-video-capture={PICTURE}"])
         page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
         page.set_default_timeout(4000)
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -654,13 +854,15 @@ def run_case(name, url):
 
 
 def main():
-    chosen = [name for name in CASES if len(sys.argv) < 2 or name == sys.argv[1]]
+    chosen = [name for name in CASES if len(sys.argv) < 2 or name in sys.argv[1:]]
     server = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     with ThreadPoolExecutor(4) as pool:
-        results = list(pool.map(lambda name: run_case(name, url), chosen))
-    print(*results, sep="\n")
+        results = []
+        for done in as_completed([pool.submit(run_case, name, url) for name in chosen]):
+            results.append(done.result())
+            print(results[-1], flush=True)
     passed = sum(result.startswith("ok") for result in results)
     print(f"{passed}/{len(chosen)} screen cases passed")
     return 0 if chosen and passed == len(chosen) else 1
