@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { calendar, readTyped, slashed, written } from "../src/fields.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "../src/money-pages.js";
+import { itemCost } from "../src/insights.js";
 import { pricePage, purchasePage } from "../src/purchase.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { keyPage, scanPage } from "../src/scan-pages.js";
@@ -22,7 +23,7 @@ function drawAll(store, today) {
     scanPage(undefined, "OtherError"), ...NOTES.map((note) => scanPage(note)), purchasesPage(store, today, "a"), stockPage(store, today), listPage(store, today),
     capsPage(store, today), expensePage(store, today), billsPage(store, today), balancePage(store, today), reportsPage(store, today),
     billForm(undefined, today), incomeForm(undefined, today), goalForm(undefined, today),
-    ...store.purchases().map((purchase) => purchasePage(purchase, today)), ...store.products().map((product) => pricePage(store.prices(product.id), today)),
+    ...store.purchases().map((purchase) => purchasePage(purchase, today)), ...store.products().map((product) => pricePage(store.prices(product.id), itemCost(product.id, store, today), today)),
     ...store.bills().map((bill) => billForm(bill, today)), ...store.goals().map((goal) => goalForm(goal, today))
   ].map(String);
 }

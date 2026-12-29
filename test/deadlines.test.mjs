@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { awaiting, deadlinesSoon, returnDeadline, warrantyEnd } from "../src/deadlines.js";
+import { awaiting, deadlinesSoon, returnDeadline, returnEvent, warrantyEnd } from "../src/deadlines.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { createStore } from "../src/store.js";
 
@@ -25,6 +25,13 @@ test("the return deadline is 7 days after delivery, only for a delivered online 
   assert.equal(returnDeadline(online({ arrivedOn: "2026-12-29" })), "2027-01-05");
   assert.equal(returnDeadline(online()), null);
   assert.equal(returnDeadline(shop({ arrivedOn: TODAY })), null);
+});
+
+test("the calendar event takes the whole last day, across the turn of the year, and escapes the shop's name", () => {
+  const event = returnEvent(online({ store: "Loja; Exemplo, SA", arrivedOn: "2026-12-24" }), new Date("2026-12-24T12:00:00.123Z"));
+  for (const line of ["DTSTAMP:20261224T120000Z", "DTSTART;VALUE=DATE:20261231", "DTEND;VALUE=DATE:20270101", "SUMMARY:Último dia para devolver: Loja\\; Exemplo\\, SA"]) {
+    assert.ok(event.split("\r\n").includes(line), line);
+  }
 });
 
 test("a warranty counts from delivery online and from the purchase in a store", () => {

@@ -3,6 +3,7 @@ import { monthBars } from "./charts.js";
 import { choiceField, dateField, monthField, numberField, REPEATS } from "./fields.js";
 import { addMonths, dueName, longDate, money, monthName, monthOf, MONTHS, reais } from "./format.js";
 import { html, icon, tile } from "./html.js";
+import { heaviest } from "./insights.js";
 import { balanceSpent, splitIn } from "./installments.js";
 import { billPlan, dueSoon, goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
 import { plain } from "./names.js";
@@ -91,7 +92,9 @@ export function reportsPage(store, today) {
   const { totals, changes } = spendingReport(store.purchases(), today);
   const rows = CATEGORIES.map((name) => changes.find(({ category }) => category === name)).filter(Boolean);
   if (!store.purchases().length) return html`<h1>Relatórios</h1>${empty("Nenhuma compra ainda", "ler", "Ler nota")}`;
-  return html`<h1>Relatórios</h1><div class="split">${panel("Gasto por mês", monthBars(totals))}
+  const heavy = heaviest(store, today, 5).map(({ productId, name, category, days, perMonthCents }) =>
+    linkRow(`item/${productId}`, name, html`<span class="num">${reais(perMonthCents)}</span>`, `Dura ${plural(days, "dia", "dias")}`, category));
+  return html`<h1>Relatórios</h1><div class="split"><div class="stack">${panel("Gasto por mês", monthBars(totals))}${heavy.length > 0 && section("O que mais pesa no mês", card(heavy))}</div>
     ${rows.length > 0 && html`<div>${section(`${monthName(month, today)} contra ${lower(addMonths(month, -1), today)}`, card(rows.map(({ category, cents, beforeCents }) => row(category, change(cents, beforeCents), reais(cents), category))))}
       <div class="mute under">Os dois meses até o dia ${Number(today.slice(8))}</div></div>`}</div>`;
 }

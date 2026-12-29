@@ -32,11 +32,20 @@
     <input id="product-name" class="field" autofocus data-suggest="products" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" required>
     <label for="product-category">Categoria</label>
     <div id="product-choice"></div>
+    <div id="product-warranty"></div>
     <button class="btn go" value="change">Trocar produto</button>
   </form>
 </dialog>
 
-<dialog id="paid" aria-labelledby="paid-title">
+<dialog id="return" aria-labelledby="return-title">
+  <form method="dialog" class="titled"><h2 id="return-title">Prazo para devolver</h2><button class="cross" aria-label="Fechar"></button></form>
+  <div class="stack">
+    <p></p>
+    <button type="button" class="btn go" data-calendar autofocus></button>
+  </div>
+</dialog>
+
+<dialog id="paid"aria-labelledby="paid-title">
   <form method="dialog" class="titled"><h2 id="paid-title"></h2><button class="cross" aria-label="Fechar"></button></form>
   <form method="dialog" class="stack">
     <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" autofocus aria-label="Valor da conta em reais"></label>

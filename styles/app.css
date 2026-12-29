@@ -120,6 +120,9 @@ span.pay { display: grid; flex: none; place-items: center; width: 68px; }
 .choice[aria-expanded="true"] { background: var(--surface-4); }
 .choice svg { color: var(--on-surface-muted); }
 #product-choice .choice { width: 100%; height: 48px; }
+#product-warranty:empty { display: none; }
+.twin { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+.twin .big { font-size: 32px; }
 #bill .choice { width: 152px; }
 #bill:not(:has([name="repeat"][value="Todo ano"])) .yearly, #bill:not(:has([name="repeat"][value="Em vezes"])) .counted { display: none; }
 .row > span.well { display: flex; flex: none; align-items: center; width: 152px; height: 40px; padding: 0 1px; }

@@ -220,7 +220,7 @@ function onChange({ target }) {
     const input = valueOf(target);
     setValue(input, readTyped(target.value, target.dataset.typed, { today: localToday(), max: input.dataset.max }) ?? input.value);
   } else if (target.dataset.min) {
-    setNumber(target, numberIn(target.value) || numberIn(target.defaultValue));
+    setNumber(target, numberIn(/\d/.test(target.value) ? target.value : target.defaultValue));
   }
 }
 

@@ -1,7 +1,8 @@
 import { CATEGORIES } from "./categories.js";
 import { monthChart, moon, runningTotals, stars } from "./charts.js";
+import { awaiting } from "./deadlines.js";
 import { choiceField, dateField, numberField } from "./fields.js";
-import { dayName, daysLeft, endsIn, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
+import { dayName, daysLeft, endsIn, longDate, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { creditCents } from "./installments.js";
 import { duePanel } from "./money-pages.js";
@@ -52,6 +53,7 @@ export function homePage(store, today, withMoon, notes) {
   const tightest = caps.sort(([a, capA], [b, capB]) => (spent[b] ?? 0) / capB - (spent[a] ?? 0) / capA);
   const purchases = store.purchases();
   const { out, soon } = store.stock(today);
+  const onTheWay = awaiting(purchases, today);
   const night = withMoon && capTotal > 0;
   const facts = { total, left, capTotal, month, today, purchases };
   return html`<h1 class="hidden">Início</h1>
@@ -64,6 +66,8 @@ export function homePage(store, today, withMoon, notes) {
     </div><div class="stack">
       ${!purchases.length && firstSteps(store)}
       ${notesPanel(notes, today)}
+      ${onTheWay.length > 0 && panel("A caminho", onTheWay.map(({ id, store: place, date }) =>
+        row(place, html`<button type="button" class="btn small" data-arrived="${id}" aria-label="Chegou: ${place}">Chegou</button>`, `Comprado em ${longDate(date, today).toLowerCase()}`, "bag")), "arriving")}
       ${duePanel(store, today)}
       ${out.length + soon.length > 0 && panel("Para comprar", [
         ...out.map(({ product }) => row(product.name, boughtButton(product), "Acabou", product.category)),

@@ -42,6 +42,8 @@ export function longDate(date, today) {
   return `${Number(date.slice(8))} de ${monthName(monthOf(date), today).toLowerCase()}`;
 }
 
+export const weekdayDate = (date) => `${WEEKDAYS[new Date(toTime(date)).getUTCDay()]}, ${Number(date.slice(8))} de ${monthName(monthOf(date), date).toLowerCase()}`;
+
 export function dueName(date, today) {
   const days = daysBetween(today, date);
   if (days < 0) return `Venceu ${days < -1 ? "em " : ""}${longDate(date, today).toLowerCase()}`;

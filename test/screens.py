@@ -454,6 +454,61 @@ def case_invoice(page, url):
     expect(page.locator("#toast")).to_contain_text("já estava salva", timeout=15000)
 
 
+def case_arrival(page, url):
+    """An online purchase waits on the home page, and its arrival offers the last day to return for the calendar."""
+    page.add_init_script(SLOW_CAMERA)
+    page.reload()
+    today = page.evaluate("new Date().toLocaleDateString('sv')")
+    add(page, "Ler nota")
+    send(page, "nota.xml", INVOICE.read_bytes().replace(b"2026-12-10T", f"{today}T".encode()))
+    page.get_by_role("button", name="Salvar R$ 1.704,89").click()
+    coming = section(page, "A caminho")
+    expect(coming.locator(".row")).to_contain_text("LOJA EXEMPLO")
+    coming.get_by_role("button", name="Chegou").click()
+    offer = page.locator("#return")
+    expect(offer).to_contain_text("Prazo para devolver")
+    expect(coming).to_have_count(0)
+    with page.expect_download() as download:
+        offer.get_by_role("button", name="Pôr no calendário do celular").click()
+    assert download.value.suggested_filename == "prazo-para-devolver.ics"
+    assert "BEGIN:VEVENT" in Path(download.value.path()).read_text(encoding="utf8")
+    expect(offer).to_be_hidden()
+    expect(page.locator("#toast")).to_contain_text("Chegou: LOJA EXEMPLO")
+    page.get_by_role("button", name="Desfazer").click()
+    expect(coming).to_have_count(1)
+    section(page, "Últimas compras").get_by_role("link", name="LOJA EXEMPLO").click()
+    memory = page.locator("#page .row", has_text="Memória RAM")
+    memory.click()
+    months = page.locator("#warranty")
+    expect(months).to_have_value("0 meses")
+    months.fill("12")
+    page.get_by_role("button", name="Trocar produto").click()
+    memory.click()
+    expect(months).to_have_value("12 meses")
+    months.fill("0")
+    page.get_by_role("button", name="Trocar produto").click()
+    memory.click()
+    expect(months).to_have_value("0 meses")
+    page.keyboard.press("Escape")
+    page.locator("#page .row", has_text="Organizador").click()
+    expect(page.locator("#product")).to_be_visible()
+    expect(months).to_have_count(0)
+
+
+def case_item_cost(page, url):
+    page.goto(f"{url}#relatorios")
+    heavy = section(page, "O que mais pesa no mês")
+    rows = heavy.locator(".row")
+    assert 1 <= rows.count() <= 5
+    costs = [reais(num) for num in rows.locator(".num").all()]
+    assert costs == sorted(costs, reverse=True), costs
+    expect(rows.first).to_contain_text(re.compile(r"Dura \d+ dias?"))
+    rows.first.click()
+    numbers = page.locator(".twin .big")
+    expect(numbers).to_have_count(2)
+    assert reais(numbers.last) == costs[0]
+
+
 def case_invoice_refused(page, url):
     """Each change to the invented XML and what the reader answers."""
     xml = INVOICE.read_text(encoding="utf8")
@@ -614,7 +669,7 @@ def case_opened(page, url):
 def case_price(page, url):
     page.goto(f"{url}#item/coffee")
     expect(page.locator("main")).to_contain_text("Último preço por quilo")
-    expect(page.locator(".big")).to_have_text("R$ 33,80")
+    expect(page.locator(".big").first).to_have_text("R$ 33,80")
     expect(page.get_by_role("img", name="Preço em cada compra")).to_be_visible()
     out = page.evaluate("""() => { const box = document.querySelector(".prices").getBoundingClientRect();
       return [...document.querySelectorAll(".prices text, .prices circle")].filter(e => { const r = e.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 }).length }""")

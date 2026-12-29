@@ -1,15 +1,16 @@
 import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
 import { fromDocuments } from "./documents.js";
-import { choiceField, REPEATS } from "./fields.js";
+import { returnDeadline, returnEvent } from "./deadlines.js";
+import { choiceField, numberField, REPEATS } from "./fields.js";
 import { connect } from "./firebase.js";
-import { dateIn, localToday, longDate, money, monthOf, MONTHS } from "./format.js";
+import { dateIn, localToday, longDate, money, monthOf, MONTHS, weekdayDate } from "./format.js";
 import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
-import { priceRises } from "./insights.js";
+import { itemCost, priceRises } from "./insights.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
 import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentOf, side, tabs } from "./nav.js";
-import { backButton } from "./parts.js";
+import { backButton, card } from "./parts.js";
 import { pricePage,purchasePage } from "./purchase.js";
 import { startReader } from "./reader.js";
 import { askWorker, createReceipts } from "./receipts.js";
@@ -63,7 +64,7 @@ const PAGES = {
   tetos: () => capsPage(store, today),
   ajustes: () => settingsPage(showsMoon(), Boolean(account)),
   compra: (id) => purchasePage(store.purchase(id), today),
-  item: (id) => pricePage(store.prices(id), today),
+  item: (id) => pricePage(store.prices(id), itemCost(id, store, today), today),
   lista: () => listPage(store, today),
   contas: () => billsPage(store, today),
   saldo: () => balancePage(store, today),
@@ -287,13 +288,15 @@ function changeStock(mark, id, message) {
 }
 
 // A typed expense has a category and no product, so the panel asks only for the category.
-function openProduct({ title, name = "", category }, save) {
+function openProduct({ title, name = "", category, warrantyMonths = null }, save) {
   const dialog = $("#product");
   const field = $("#product-name");
   $("#product-title").textContent = title;
   field.value = name;
   field.disabled = field.hidden = $("[for=product-name]").hidden = !name;
   $("#product-choice").innerHTML = choiceField("category", category, "product-category");
+  $("#product-warranty").innerHTML = warrantyMonths === null ? "" : card(html`<label class="row"><span>Garantia</span>
+    ${numberField({ id: "warranty", name: "warranty", value: warrantyMonths, min: 0, max: 120, unit: ["mês", "meses"] })}</label>`);
   // Takes the focus when the name is hidden, or the button that closes would.
   $("#product-category").autofocus = true;
   $("#product [value=change]").textContent = name ? "Trocar produto" : "Trocar categoria";
@@ -302,7 +305,7 @@ function openProduct({ title, name = "", category }, save) {
   dialog.onclose = () => {
     const typed = field.value.trim();
     if (dialog.returnValue !== "change" || (name && !typed)) return;
-    save({ name: typed, category: $("#product [name=category]").value });
+    save({ name: typed, category: $("#product [name=category]").value }, digitsOf($("#warranty")?.value ?? ""));
     render();
   };
   dialog.showModal();
@@ -316,8 +319,33 @@ function changeDraft(index) {
 function fixLine(index) {
   const { id } = route();
   const { store: place, lines } = store.purchase(id);
-  const { raw, name, category } = lines[index];
-  openProduct({ title: raw ?? place, name, category }, (choice) => store.changeLine(id, index, choice));
+  const { raw, name, category, warrantyMonths = 0 } = lines[index];
+  const isDevice = Boolean(raw) && (category === "Eletrônicos" || warrantyMonths > 0);
+  openProduct({ title: raw ?? place, name, category, warrantyMonths: isDevice ? warrantyMonths : null }, (choice, months) => {
+    store.changeLine(id, index, choice);
+    if (isDevice) store.setWarranty(id, index, months);
+  });
+}
+
+// The days to return start when the purchase arrives, so that is when the calendar is offered.
+function markArrived(id) {
+  const undoArrival = store.markArrived(id, today);
+  const purchase = store.purchase(id);
+  const dialog = $("#return");
+  render();
+  $("#return p").textContent = weekdayDate(returnDeadline(purchase));
+  $("#return .go").dataset.calendar = id;
+  dialog.onclose = () => toast(`Chegou: ${purchase.store}`, undoArrival);
+  dialog.showModal();
+}
+
+function saveToCalendar(id) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([returnEvent(store.purchase(id))], { type: "text/calendar" }));
+  link.download = "prazo-para-devolver.ics";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), TOAST_TIME);
+  $("#return").close();
 }
 
 function removePurchase() {
@@ -429,6 +457,8 @@ const ACTIONS = {
   bought: (id) => changeStock(store.markBought, id, "Marcado como comprado"),
   change: changeDraft,
   fix: fixLine,
+  arrived: markArrived,
+  calendar: saveToCalendar,
   removePurchase,
   saveReceipt,
   camera: reader.retry,
@@ -548,6 +578,7 @@ startControls({
   places: () => [...new Set(store.purchases().map((purchase) => purchase.store))]
 });
 
+$("#return .go").innerHTML = html`${icon("date")}Pôr no calendário do celular`;
 $("#add .stack").innerHTML = html`${[["ler", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]].map(([page, picture, name], i) =>
   html`<button type="button" class="btn" data-go="${page}" ${i === 0 && "autofocus"}>${icon(picture)}${name}</button>`)}`;
 for (const cross of document.querySelectorAll(".cross")) cross.innerHTML = icon("close");

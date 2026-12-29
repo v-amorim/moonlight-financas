@@ -16,6 +16,18 @@ export const awaiting = (purchases, today) => purchases
 // Holidays can only move the legal last day later, so this date is never too late.
 export const returnDeadline = (purchase) => (isOnline(purchase) && purchase.arrivedOn ? addDays(purchase.arrivedOn, RETURN_DAYS) : null);
 
+const plainText = (text) => text.replace(/[\\;,]/g, "\\$&").replace(/\s+/g, " ");
+const packed = (date) => date.replaceAll("-", "");
+
+// The last day to return, for the phone's calendar, with a reminder at 9 in the morning of the day before.
+export const returnEvent = (purchase, now = new Date()) => [
+  "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Moonlight Financas//PT", "BEGIN:VEVENT",
+  `UID:return-${purchase.id}@moonlight-financas`, `DTSTAMP:${now.toISOString().replace(/[-:]|\.\d+/g, "")}`,
+  `DTSTART;VALUE=DATE:${packed(returnDeadline(purchase))}`, `DTEND;VALUE=DATE:${packed(addDays(returnDeadline(purchase), 1))}`,
+  `SUMMARY:${plainText(`Último dia para devolver: ${purchase.store}`)}`,
+  "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Prazo para devolver", "TRIGGER:-PT15H", "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""
+].join("\r\n");
+
 // By the Civil Code, a month without the starting day ends the term on the next day.
 function monthsAfter(date, months) {
   const month = addMonths(monthOf(date), months);
