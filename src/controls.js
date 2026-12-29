@@ -3,7 +3,8 @@ import { addDays, addMonths, localToday, monthOf } from "./format.js";
 import { html } from "./html.js";
 import { plain } from "./names.js";
 
-const GAP = 8;
+const EDGE = 8;
+const APART = 4;
 const SUGGESTIONS = 4;
 const STEPS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -37,13 +38,14 @@ const isGrid = () => kind === "date" || kind === "month";
 function place() {
   const at = (opener.closest(".pick") ?? opener).getBoundingClientRect();
   popup.style.minWidth = isGrid() ? "" : `${at.width}px`;
-  const { width, height } = popup.getBoundingClientRect();
-  const fitsBelow = at.bottom + GAP + height <= innerHeight - GAP;
-  const fitsAbove = at.top - GAP - height >= GAP;
-  popup.dataset.side = fitsBelow ? "below" : fitsAbove ? "above" : "over";
-  const top = fitsBelow ? at.bottom + GAP : fitsAbove ? at.top - GAP - height : Math.max(GAP, innerHeight - GAP - height);
-  popup.style.top = `${top}px`;
-  popup.style.left = `${Math.max(GAP, at.right - width)}px`;
+  const { top, width, height } = popup.getBoundingClientRect();
+  const chosen = popup.querySelector("[aria-selected=true]")?.getBoundingClientRect();
+  // Suggestions stay off the input, or they would hide what is being typed.
+  const below = at.bottom + APART;
+  const wanted = kind === "suggest" ? (below + height <= innerHeight - EDGE ? below : at.top - APART - height)
+    : chosen ? at.top + at.height / 2 - (chosen.top - top + chosen.height / 2) : at.top;
+  popup.style.top = `${Math.max(EDGE, Math.min(wanted, innerHeight - EDGE - height))}px`;
+  popup.style.left = `${Math.max(EDGE, at.right - width)}px`;
 }
 
 function show(control, nextKind, content) {
@@ -156,6 +158,7 @@ function clearMissing(input) {
 
 function onKey(event) {
   const step = STEPS[event.key];
+  if (step || event.key === "Tab") popup.setAttribute("data-keys", "");
   if (!opener) {
     if (event.key === "ArrowDown" && event.target.dataset.suggest) suggest(event.target);
     return;
@@ -170,10 +173,12 @@ function onKey(event) {
   event.preventDefault();
 }
 
-function onClick({ target }) {
+function onClick({ target, detail }) {
   const button = target.closest("button");
   if (!button) return;
   const { pick, choose: value, turn: count, step } = button.dataset;
+  // A click made by Enter or Space has no pointer behind it.
+  popup.toggleAttribute("data-keys", detail === 0);
   if (pick) {
     if (opener === button) closePopup();
     else openPicker(button);

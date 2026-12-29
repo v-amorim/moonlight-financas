@@ -97,7 +97,10 @@ function device(cloud, key, start = EMPTY) {
   return { store, push, seen };
 }
 
-const settle = () => new Promise((done) => setTimeout(done, 50));
+// With nothing new to send, a push only waits for its device's queue. One device's write reaches the others, so it takes a few turns.
+async function settle(...devices) {
+  for (let turn = 0; turn < 4; turn++) for (const { push } of devices) await push();
+}
 
 test("a second device receives the house, and the cloud never holds money it can read", async () => {
   const cloud = fakeCloud();
@@ -105,9 +108,9 @@ test("a second device receives the house, and the cloud never holds money it can
   const phone = device(cloud, key);
   phone.store.receive([...toDocuments(house())]);
   phone.push();
-  await settle();
+  await settle(phone);
   const computer = device(cloud, key);
-  await settle();
+  await settle(phone, computer);
   assert.deepEqual(changes(phone.store.documents(), computer.store.documents()), []);
   assert.equal(computer.seen.drawn, 1);
   assert.equal(phone.seen.drawn, 0);
@@ -122,15 +125,15 @@ test("undoing here keeps what the other device sent meanwhile", async () => {
   phone.store.receive([...toDocuments(house())]);
   phone.push();
   const computer = device(cloud, key);
-  await settle();
+  await settle(phone, computer);
   const undo = phone.store.removeGoal("trip");
   phone.push();
   computer.store.saveGoal(undefined, { name: "Bicicleta", targetCents: 90000, savedCents: 0, until: "2027-06" });
   computer.push();
-  await settle();
+  await settle(phone, computer);
   undo();
   phone.push();
-  await settle();
+  await settle(phone, computer);
   for (const { store } of [phone, computer]) assert.deepEqual(store.goals().map((goal) => goal.name).sort(), ["Bicicleta", "Reserva", "Viagem"]);
 });
 
@@ -143,7 +146,7 @@ test("quick changes to one record end in the last one, on both devices", async (
     phone.push();
     assert.equal(phone.store.caps().Mercado, cents);
   }
-  await settle();
+  await settle(phone, computer);
   for (const { store } of [phone, computer]) assert.deepEqual(store.caps(), { Mercado: 300 });
 });
 
@@ -153,9 +156,9 @@ test("a record sealed with another password is reported, stays in the cloud, and
   cloud.stored.set("goals/trip", await seal(other.key, "goals/trip", { id: "trip" }));
   cloud.stored.set("caps/Mercado", await seal(key, "caps/Mercado", { key: "Mercado", cents: 100 }));
   const phone = device(cloud, key);
-  await settle();
+  await settle(phone);
   phone.push();
-  await settle();
+  await settle(phone);
   assert.deepEqual(phone.seen.unreadable, ["goals/trip"]);
   assert.deepEqual(phone.store.caps(), { Mercado: 100 });
   assert.ok(cloud.stored.has("goals/trip"));
