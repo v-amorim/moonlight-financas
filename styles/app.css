@@ -64,11 +64,17 @@ small { display: block; }
 .end b { display: block; font-size: 20px; font-weight: 600; }
 .chart { display: block; width: 100%; height: auto; stroke-width: 2; }
 .prices { display: block; width: 100%; max-width: 560px; height: auto; stroke-width: 2; }
-.prices text, .prices rect { stroke: none; }
-.prices text, .bars text, .chart text {fill: var(--on-surface-muted); stroke: none; font: 500 12px var(--font-sans); }
+.prices :is(text, circle) { stroke: none; }
+.panel:has(> :is(.chart, .bars, .prices)) { container-type: inline-size; }
+.chart, .bars, .prices { --drawn: 308; }
+.chart.wide { --drawn: 620; }
+:is(.bars, .prices) { --most: 560px; }
+.prices text, .bars text, .chart text { fill: var(--on-surface-muted); stroke: none; font: 500 12px var(--font-sans); }
+/* Undoes the drawing's own scale, so the text shows at 12 px at any width. The tangent turns a length into a plain number. */
+:is(.prices, .bars, .chart) text { font-size: calc(12px * var(--drawn) / tan(atan2(min(100cqw, var(--most, 100cqw)), 1px))); }
 .chart line { stroke: var(--on-surface-muted); stroke-width: 1; stroke-dasharray: 4 4; }
 .chart path { stroke: var(--primary); }
-.chart rect { fill: var(--primary-70); stroke: none; }
+.chart circle { fill: var(--primary-70); stroke: none; }
 .sky { position: relative; margin: 0 calc(var(--space-6) * -1); padding: var(--space-4) var(--space-6) var(--space-4); text-align: center; }
 .sky > svg { stroke: none; }
 .sky .moon { width: 160px; height: 160px; }
@@ -170,11 +176,11 @@ small { display: block; }
 .dots i:nth-child(2) { animation-delay: .15s; }
 .dots i:nth-child(3) { animation-delay: .3s; }
 .btn[aria-busy] { position: relative; opacity: 1; }
-.btn[aria-busy] > span:first-child { animation: vanish 0s .3s forwards; }
+.btn[aria-busy] { animation: vanish 0s .3s forwards; }
 .btn .dots { position: absolute; }
-.btn .dots i { background: var(--on-primary); }
+.go .dots i { background: var(--on-primary); }
 @keyframes appear { to { opacity: 1; } }
-@keyframes vanish { to { opacity: 0; } }
+@keyframes vanish { to { color: transparent; } }
 @keyframes pulse { from { opacity: .3; } }
 
 .scan { position: fixed; inset: 0; display: grid; grid-template-rows: 4fr auto auto 3fr auto; justify-items: center; overflow: hidden auto; background: var(--bg); }

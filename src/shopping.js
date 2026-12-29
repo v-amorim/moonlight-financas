@@ -18,7 +18,7 @@ export function listPage(store, today) {
   return html`<h1>Lista de compras</h1>
     <div class="hero" id="list-total">${listTotal(items)}</div>
     <form id="list" class="stack">
-      <input class="field" name="item" data-suggest="products" placeholder="Adicionar item" aria-label="Adicionar item" autocomplete="off" enterkeyhint="done">
+      <input class="field" name="item" data-suggest="products" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Adicionar item" aria-label="Adicionar item" autocomplete="off" enterkeyhint="done">
     </form>
     ${items.length
       ? html`<div class="columns">${CATEGORIES.filter((name) => groups.has(name)).map((name) => section(name, card(groups.get(name).map(listRow))))}</div>`

@@ -1,11 +1,11 @@
 import { CATEGORIES } from "./categories.js";
 import { monthChart, moon, runningTotals, stars } from "./charts.js";
 import { categoryField, dateField } from "./fields.js";
-import { dayName, daysLeft, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
+import { dayName, daysLeft, endsIn, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { duePanel } from "./money-pages.js";
 import { plain } from "./names.js";
-import { amount, card, head, linkRow, panel, plural, row, section, sum } from "./parts.js";
+import { amount, card, empty, head, linkRow, panel, plural, row, section, sum } from "./parts.js";
 import { BASES } from "./purchase.js";
 import { notesPanel } from "./scan-pages.js";
 
@@ -61,7 +61,7 @@ export function homePage(store, today, withMoon, notes) {
       ${duePanel(store, today)}
       ${out.length + soon.length > 0 && panel("Para comprar", [
         ...out.map(({ product }) => row(product.name, boughtButton(product), "Acabou", product.category)),
-        ...soon.map(({ product, daysLeft: days }) => row(product.name, outButton(product), `Acaba: ${daysLeft(days).toLowerCase()}`, product.category))
+        ...soon.map(({ product, daysLeft: days }) => row(product.name, outButton(product), endsIn(days), product.category))
       ], "wide")}
       ${purchases.length > 0 && panel("Últimas compras", purchases.slice(0, 6).map((purchase) => purchaseRow(purchase, dayName(purchase.date, today))), "latest")}
     </div></div>`;
@@ -79,20 +79,26 @@ export function purchaseList(store, today, query) {
   if (!found.length) {
     return query.trim()
       ? html`<div class="empty"><p>Nada encontrado para “${query.trim()}”</p><button type="button" class="btn" data-clear>Limpar pesquisa</button></div>`
-      : html`<div class="empty"><p>Nenhuma compra ainda</p></div>`;
+      : empty("Nenhuma compra ainda", "ler", "Ler nota");
   }
   const months = Map.groupBy(found, (purchase) => monthOf(purchase.date));
   const items = query.trim() ? pricedItems(store, plain(query.trim())) : [];
-  return html`${items.length > 0 && section(items.length === 1 ? "Item" : "Itens", card(items))}${[...months].map(([month, purchases]) => html`<div class="month"><span>${monthName(month, today)}</span>
-      <span class="num">${reais(purchases.reduce((all, purchase) => all + purchase.totalCents, 0))}</span></div>
+  return html`${items.length > 0 && section(items.length === 1 ? "Item" : "Itens", card(items))}${[...months].map(([month, purchases]) => html`<h2 class="month"><span>${monthName(month, today)}</span>
+      <span class="num">${reais(purchases.reduce((all, purchase) => all + purchase.totalCents, 0))}</span></h2>
     <div class="columns">${[...Map.groupBy(purchases, (purchase) => purchase.date)].map(([date, day]) => section(dayName(date, today), card(day.map((purchase) => {
       const items = purchase.lines.filter((line) => line.productId).length;
       return purchaseRow(purchase, items > 0 && plural(items, "item", "itens"));
     }))))}</div>`)}`;
 }
 
+// Said by a screen reader while someone types, since the list changes out of its sight.
+export function foundText(store, query) {
+  const text = plain(query.trim());
+  return text && plural(store.purchases().filter((purchase) => matches(purchase, text)).length, "compra encontrada", "compras encontradas");
+}
+
 export function purchasesPage(store, today, query) {
-  return html`<h1>Compras</h1>
+  return html`<h1>Compras</h1><p id="found" class="hidden" role="status"></p>
     <input type="search" id="search" class="field" placeholder="Pesquisar loja ou item" aria-label="Pesquisar loja ou item" value="${query}" autocomplete="off">
     <div id="purchases" class="stack">${purchaseList(store, today, query)}</div>`;
 }
@@ -100,14 +106,14 @@ export function purchasesPage(store, today, query) {
 export function stockPage(store, today) {
   const { out, soon, home } = store.stock(today);
   if (!out.length && !soon.length && !home.length) {
-    return html`<h1>Estoque</h1><div class="empty"><p>Os itens das notas aparecem aqui</p><button type="button" class="btn" data-go="ler">Ler nota</button></div>`;
+    return html`<h1>Estoque</h1>${empty("Os itens das notas aparecem aqui", "ler", "Ler nota")}`;
   }
   const part = (title, items, draw) => items.length > 0 && section(title, card(items.map(draw)));
   return html`<h1>Estoque</h1>
     <div class="columns">${part("Acabou", out, ({ product }) => row(product.name, boughtButton(product), "", product.category))}
     ${part("Acaba esta semana", soon, ({ product, daysLeft: days }) => row(product.name, outButton(product), daysLeft(days), product.category))}
     ${part("Tem em casa", home, ({ product, daysLeft: days, boughtOn }) =>
-      row(product.name, outButton(product), days === null ? `Comprado em ${shortDate(boughtOn)}` : daysLeft(days), product.category))}</div>`;
+      row(product.name, outButton(product), days === null ? `Comprado em ${shortDate(boughtOn)}` : endsIn(days), product.category))}</div>`;
 }
 
 export function receiptPage({ receipt, lines }, today) {
@@ -130,7 +136,7 @@ export function expensePage(store, today) {
     <form id="expense" class="stack">
       <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="0,00" aria-label="Valor em reais"></label>
       <div class="card">
-        <label class="row">${icon("pin")}<span>Onde</span><input name="store" data-suggest="places" autocomplete="off" value="${last?.store}"></label>
+        <label class="row">${icon("pin")}<span>Onde</span><input name="store" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" value="${last?.store}"></label>
         <label class="row">${icon("bag")}<span>Categoria</span>${categoryField(last?.lines[0].category ?? CATEGORIES[0])}</label>
         <label class="row">${icon("date")}<span>Data</span>${dateField("date", today, today)}</label>
       </div>

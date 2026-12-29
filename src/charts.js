@@ -1,7 +1,8 @@
-import { addDays, daysBetween, daysInMonth, monthName, monthOf, reais } from "./format.js";
+import { addDays, daysBetween, daysInMonth, money, monthName, monthOf, reais, shortDate } from "./format.js";
 import { html } from "./html.js";
 
 const MOON = 72;
+const POINT = 4.4;
 
 // One total per day, from day 1 to the given day.
 export function runningTotals(purchases, today) {
@@ -23,7 +24,7 @@ export function monthChart(totals, cap, month, { width, height, kind }) {
   return html`<svg class="chart ${kind}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Gasto acumulado no mês: ${reais(spent)}${cap > 0 && `, teto ${reais(cap)}`}">
     ${cap > 0 && html`<line x1="4" x2="${width - 4}" y1="${y(cap)}" y2="${y(cap)}"/><text x="4" y="${y(cap) - 8}">Teto ${reais(cap)}</text>`}
     <path d="M${totals.map((cents, i) => `${x(i + 1)} ${y(cents)}`).join("L")}"/>
-    <rect x="${x(totals.length) - 4}" y="${y(spent) - 4}" width="8" height="8"/>
+    <circle cx="${x(totals.length)}" cy="${y(spent)}" r="${POINT}"/>
     <text x="4" y="${height - 4}">1/${number}</text><text x="${width - 4}" y="${height - 4}" text-anchor="end">${days}/${number}</text></svg>`;
 }
 
@@ -49,10 +50,11 @@ export function priceChart(entries) {
   const months = [];
   for (let day = first; day <= entries.at(-1).date; day = addDays(day, daysInMonth(monthOf(day)))) months.push(day);
   const step = Math.ceil(months.length / 6);
-  return html`<svg class="prices" viewBox="0 0 ${width} ${height}" role="img" aria-label="Preço em cada compra, por loja">
+  const spoken = lines.map(({ store, own }) => `${store}, ${[...new Set([own[0], own.at(-1)])].map(({ date, cents }) => `R$ ${money(cents)} em ${shortDate(date)}`).join(" e ")}`);
+  return html`<svg class="prices" viewBox="0 0 ${width} ${height}" role="img" aria-label="Preço em cada compra: ${spoken.join("; ")}">
     ${lines.map(({ store, own, color, end, label }) => html`<path d="M${own.map(({ date, cents }) => `${x(date).toFixed(1)} ${y(cents).toFixed(1)}`).join("L")}" stroke="${color}"/>
-      ${own.map(({ date, cents }) => html`<rect x="${(x(date) - 3).toFixed(1)}" y="${(y(cents) - 3).toFixed(1)}" width="6" height="6" fill="${color}"/>`)}
-      <rect x="${width - tail}" y="${(label - 4).toFixed(1)}" width="8" height="8" fill="${color}"/><text x="${width - tail + 12}" y="${(label + 4).toFixed(1)}">${store.length > LABEL_LETTERS ? `${store.slice(0, LABEL_LETTERS - 1)}…` : store}</text>`)}
+      ${own.map(({ date, cents }) => html`<circle cx="${x(date).toFixed(1)}" cy="${y(cents).toFixed(1)}" r="${POINT}" fill="${color}"/>`)}
+      <circle cx="${width - tail + 4}" cy="${label.toFixed(1)}" r="${POINT}" fill="${color}"/><text x="${width - tail + 12}" y="${(label + 4).toFixed(1)}">${store.length > LABEL_LETTERS ? `${store.slice(0, LABEL_LETTERS - 1)}…` : store}</text>`)}
     ${months.map((day, i) => i % step === 0 && html`<text x="${(x(day) + x(addDays(day, 28))) / 2}" y="${height - 4}" text-anchor="middle">${monthName(monthOf(day), day).slice(0, 3).toLowerCase()}</text>`)}</svg>`;
 }
 

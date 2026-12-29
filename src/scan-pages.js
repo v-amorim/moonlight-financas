@@ -21,7 +21,7 @@ const REFUSED = {
 
 // What the page says and holds in the frame, for a note already read or a camera that did not open.
 function readState(note, problem) {
-  if (note?.status === "refused") return { text: REFUSED[note.error] ?? REFUSED.rejected, detail: note.detail, held: again("ask-again") };
+  if (note?.status === "refused") return { text: REFUSED[note.error] ?? REFUSED.rejected, detail: note.detail, held: note.error !== "canceled" && again("ask-again") };
   if (note) return { text: "Buscando os itens na Sefaz", held: dots, busy: true };
   if (!problem) return { text: "Aponte para o QR Code da nota", live: true };
   const [text, detail] = PROBLEMS[problem] ?? ["A câmera não abriu"];
@@ -32,7 +32,7 @@ function readState(note, problem) {
 export function scanPage(note, problem) {
   const { text, detail, held, busy, live } = readState(note, problem);
   const said = (kind) => html`<p class="${kind}">${text}</p>${detail && html`<p class="mute">${detail}</p>`}`;
-  return html`<div class="scan" ${busy && "data-busy"}>${live && html`<video muted playsinline aria-label="Imagem da câmera"></video>`}
+  return html`<div class="scan" ${busy && "data-busy"}><h1 class="hidden">Ler nota</h1>${live && html`<video muted playsinline aria-label="Imagem da câmera"></video>`}
       <div class="finder">${frame}${held}</div>
       <div class="said" role="status">${said("")}</div>
       ${!busy && html`<div class="ways"><button type="button" class="btn" data-photo>${icon("photo")}Escolher foto</button><button type="button" class="btn" data-go="chave">${icon("digits")}Digitar chave</button></div>`}

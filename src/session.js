@@ -7,11 +7,11 @@ const OFFLINE = new Set(["auth/network-request-failed", "unavailable"]);
 
 function explain(error) {
   if (WRONG.has(error.code)) return "Nome ou senha errados";
-  if (OFFLINE.has(error.code)) return "Sem internet";
+  if (OFFLINE.has(error.code)) return "Sem internet. Conecte e tente de novo";
   if (error.code === "auth/too-many-requests") return "Muitas tentativas. Espere alguns minutos";
   if (error.code === "permission-denied") return "Sua conta não faz parte desta casa";
   console.error(error);
-  return "Não deu certo";
+  return "Não deu certo. Tente de novo";
 }
 
 // The browser keeps the key itself, which no script can read back; the password is never stored.
@@ -44,7 +44,7 @@ export function startSession({ account, store, show, onChange, onProblem }) {
     show("starting");
     sync = startSync({
       store, key, onChange, cloud: account.cloud((error) => (sync?.opened ? onProblem(explain(error)) : show("stuck", explain(error)))),
-      onUnreadable: () => onProblem("Um registro foi cifrado com outra senha e ficou de fora")
+      onUnreadable: () => onProblem("Um registro foi salvo com outra senha da casa e não aparece aqui")
     });
     await sync.ready;
     sync.opened = true;
@@ -79,7 +79,7 @@ export function startSession({ account, store, show, onChange, onProblem }) {
       else show("openHouse", "Senha errada");
     },
     async createHouse({ password }) {
-      if (password.length < SHORTEST) return show("createHouse", `Use pelo menos ${SHORTEST} letras`);
+      if (password.length < SHORTEST) return show("createHouse", `Use pelo menos ${SHORTEST} caracteres`);
       const made = await createLock(password);
       const kept = await account.saveLock(made.lock);
       if (kept.salt === made.lock.salt) return keep(made.key);

@@ -1,4 +1,5 @@
 import { readKey } from "../worker/src/nfce.js";
+import { setBusy } from "./gate.js";
 import { html } from "./html.js";
 import { readCamera, readImage } from "./scan.js";
 
@@ -36,19 +37,26 @@ export function startReader({ take, redraw, toast }) {
   }
 
   async function readPhoto(image) {
+    const button = [...document.querySelectorAll("#page [data-photo]")].find((choice) => choice.offsetWidth);
+    const free = button && setBusy(button);
+    let key;
     try {
-      const key = await readImage(image);
-      if (key) take(key);
-      else toast("Nenhuma nota encontrada na imagem");
+      key = await readImage(image);
+      if (!key) toast("Nenhuma nota encontrada na imagem. Tente outra foto ou digite a chave");
     } catch (error) {
       console.error(error);
-      toast(error.name === "ReaderError" ? "O leitor de QR Code não carregou. Confira a internet" : "Não deu para abrir a imagem");
+      toast(error.name === "ReaderError" ? "O leitor de QR Code não carregou. Confira a internet" : "Não deu para abrir a imagem. Escolha outra");
     }
+    free?.();
+    if (key) take(key);
   }
 
   function clearError(form) {
     $("#page .missing")?.remove();
-    for (const field of form.querySelectorAll("[aria-invalid]")) field.removeAttribute("aria-invalid");
+    for (const field of form.querySelectorAll("[aria-invalid]")) {
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+    }
   }
 
   function checkGroups(form) {
@@ -124,9 +132,12 @@ export function startReader({ take, redraw, toast }) {
         key = readKey(form.id === "key" ? digitsIn(form) : form.elements.code.value);
       } catch {
         clearError(form);
-        const [text, place] = form.id === "key" ? ["Algum número não confere", form.querySelector(".groups")] : ["Nenhuma nota neste texto", form];
-        place.insertAdjacentHTML("afterend", html`<small class="missing" role="alert">${text}</small>`);
-        for (const field of form.querySelectorAll(".field")) field.setAttribute("aria-invalid", "true");
+        const [text, place] = form.id === "key" ? ["Algum número não confere", form.querySelector(".groups")] : ["Nenhuma nota neste texto. Cole a chave de 44 números ou o link", form];
+        place.insertAdjacentHTML("afterend", html`<small class="missing" id="code-error" role="alert">${text}</small>`);
+        for (const field of form.querySelectorAll(".field")) {
+          field.setAttribute("aria-invalid", "true");
+          field.setAttribute("aria-describedby", "code-error");
+        }
         return form.querySelector(".field").focus();
       }
       take(key);

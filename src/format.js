@@ -44,7 +44,7 @@ export function longDate(date, today) {
 
 export function dueName(date, today) {
   const days = daysBetween(today, date);
-  if (days < 0) return `Venceu ${longDate(date, today).toLowerCase()}`;
+  if (days < 0) return `Venceu ${days < -1 ? "em " : ""}${longDate(date, today).toLowerCase()}`;
   if (days <= 1) return daysLeft(days);
   return days < 7 ? WEEKDAYS[new Date(toTime(date)).getUTCDay()] : `Dia ${Number(date.slice(8))}`;
 }
@@ -53,6 +53,8 @@ export function daysLeft(days) {
   if (days <= 0) return "Hoje";
   return days === 1 ? "Amanhã" : `${days} dias`;
 }
+
+export const endsIn = (days) => `Acaba ${days > 1 ? "em " : ""}${daysLeft(days).toLowerCase()}`;
 
 export function sizeText(size) {
   if (!size) return "";

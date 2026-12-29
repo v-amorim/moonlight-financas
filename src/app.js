@@ -17,7 +17,7 @@ import { setMoon, showsMoon } from "./settings.js";
 import { listPage, listTotal } from "./shopping.js";
 import { startSession } from "./session.js";
 import { createStore } from "./store.js";
-import { capsPage, expensePage, homePage, purchaseList, purchasesPage, receiptPage, settingsPage, stockPage } from "./views.js";
+import { capsPage, expensePage, foundText, homePage, purchaseList, purchasesPage, receiptPage, settingsPage, stockPage } from "./views.js";
 
 const TOAST_TIME = 5000;
 const $ = (selector) => document.querySelector(selector);
@@ -203,8 +203,12 @@ function showNews() {
   if (!document.querySelector("#page form:not(#list), #page input:focus, dialog[open]")) render();
 }
 
-async function signOut() {
-  if (!await session.leave()) return toast("Sem internet: ainda há mudanças para enviar");
+async function signOut(_, button) {
+  const free = setBusy(button);
+  if (!await session.leave()) {
+    free();
+    return toast("Você continua na conta. Conecte à internet para enviar as mudanças e sair");
+  }
   notes.forgetAnswers();
   location.replace(location.pathname);
 }
@@ -257,7 +261,7 @@ const digitsOf = (text) => Number(text.replace(/\D/g, ""));
 
 function changeStock(mark, id, message) {
   const name = store.products().find((product) => product.id === id).name;
-  toast(`${name}: ${message}`, mark(id, today));
+  toast(`${message}: ${name}`, mark(id, today));
   render();
 }
 
@@ -295,15 +299,15 @@ function fixLine(index) {
 
 function removePurchase() {
   const { id } = route();
-  const { store: place, totalCents } = store.purchase(id);
+  const { store: place, totalCents, lines } = store.purchase(id);
   const restore = store.removePurchase(id);
   goBack();
-  toast(`Compra apagada: ${place}, R$ ${money(totalCents)}`, restore);
+  toast(`${lines[0].productId ? "Compra apagada" : "Gasto apagado"}: ${place}, R$ ${money(totalCents)}`, restore);
 }
 
 function payBill(value) {
   const [id, month] = value.split(" ");
-  toast(`${store.bill(id).name}: paga`, store.payBill(id, month, today));
+  toast(`Conta paga: ${store.bill(id).name}`,store.payBill(id, month, today));
   render();
 }
 
@@ -311,7 +315,7 @@ function unpayBill(value) {
   const [id, month] = value.split(" ");
   store.unpayBill(id, month);
   goBack();
-  toast(`${store.bill(id).name}: pagamento desmarcado`);
+  toast(`Pagamento desmarcado: ${store.bill(id).name}`);
 }
 
 const MONEY = {
@@ -336,7 +340,7 @@ function saveMoney(form, fields) {
   const id = form.dataset.id;
   if (form.id === "bill") {
     const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents }, today);
-    finishMoney(from > monthOf(today) ? `Conta salva: vence ${longDate(dateIn(from, day), today)}` : "Conta salva");
+    finishMoney(from > monthOf(today) ? `Conta salva: vence em ${longDate(dateIn(from, day), today)}` : "Conta salva");
   } else if (form.id === "income") {
     finishMoney("Entrada salva", store.saveIncome(id, { name, cents, date: fields.get("date"), monthly: fields.has("monthly") }, today));
   } else {
@@ -367,8 +371,8 @@ const ACTIONS = {
   add: () => $("#add").showModal(),
   undo: undoLast,
   clear: () => { query = ""; render(); $("#search").focus(); },
-  out: (id) => changeStock(store.markOut, id, "acabou"),
-  bought: (id) => changeStock(store.markBought, id, "comprado"),
+  out: (id) => changeStock(store.markOut, id, "Acabou"),
+  bought: (id) => changeStock(store.markBought, id, "Marcado como comprado"),
   change: changeDraft,
   fix: fixLine,
   removePurchase,
@@ -415,6 +419,7 @@ document.addEventListener("input", ({ target }) => {
   if (target.id === "search") {
     query = target.value;
     $("#purchases").innerHTML = html`${purchaseList(store, today, query)}`;
+    $("#found").textContent = foundText(store, query);
   } else if (target.name === "value") {
     const cents = Math.min(digitsOf(target.value), 99999999);
     target.value = money(cents);
@@ -449,7 +454,7 @@ document.addEventListener("submit", (event) => {
   const fields = new FormData(event.target);
   if (event.target.id === "gate") {
     gate.typed = Object.fromEntries(fields);
-    setBusy(event.target);
+    setBusy(event.target.querySelector(".go"));
     session.submit(stage, gate.typed);
   } else if (event.target.id === "key" || event.target.id === "link") {
     reader.submit(event.target);

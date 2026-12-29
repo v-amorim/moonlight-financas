@@ -4,7 +4,7 @@ import { html } from "./html.js";
 const input = (name, label, error, { value = "", type = "password", autocomplete = "off" } = {}) => html`<input class="field" name="${name}" type="${type}" value="${value}" aria-label="${label}"
   autocomplete="${autocomplete}" autocapitalize="none" spellcheck="false" required ${error && html`aria-invalid="true" aria-describedby="gate-error"`}>`;
 const labeled = (label, field) => html`<label class="labeled"><span>${label}</span>${field}</label>`;
-const go = (label) => html`<button class="btn go"><span>${label}</span></button>`;
+const go = (label) => html`<button class="btn go">${label}</button>`;
 const night = (stage, sky, bottom) => html`<form class="gate" id="gate" data-stage="${stage}"><div class="sky">${stars}${sky}</div>
   <div class="bottom">${bottom}</div></form>`;
 const line = (error) => error && html`<small class="missing" id="gate-error" role="alert">${error}</small>`;
@@ -32,10 +32,14 @@ export function toggleEye(button) {
   button.textContent = hide ? "Mostrar" : "Esconder";
 }
 
-// The button keeps its width while the work runs.
-export function setBusy(form) {
-  const button = form.querySelector(".go");
+// The button keeps its width while the work runs. Returns what puts it back.
+export function setBusy(button) {
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
   button.insertAdjacentHTML("beforeend", html`<span class="dots"><i></i><i></i><i></i></span>`);
+  return () => {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    button.querySelector(".dots").remove();
+  };
 }

@@ -211,7 +211,7 @@ test("the report compares both months up to the same day and shows only months w
 
 test("a due bill is named by how close it is", () => {
   assert.deepEqual(["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-20", "2026-12-28", "2026-11-05"].map((date) => dueName(date, TODAY)),
-    ["Hoje", "Amanhã", "Quinta", "Dia 20", "Venceu ontem", "Venceu 5 de novembro"]);
+    ["Hoje", "Amanhã", "Quinta", "Dia 20", "Venceu ontem", "Venceu em 5 de novembro"]);
 });
 
 test("a late bill paid this month stays with the paid ones, where it can be unmarked", () => {

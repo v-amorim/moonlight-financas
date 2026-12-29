@@ -5,7 +5,7 @@ import { addMonths, dueName, longDate, money, monthName, monthOf, reais } from "
 import { html, icon, tile } from "./html.js";
 import { dueSoon, goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
 import { plain } from "./names.js";
-import { amount, big, card, head, linkRow, panel, plural, row, section } from "./parts.js";
+import { amount, big, card, empty, head, linkRow, panel, plural, row, section } from "./parts.js";
 
 const PICTURES = [
   ["power", ["energia", "luz"]], ["drop", ["agua", "gas"]], ["wifi", ["internet", "wifi", "celular", "telefone"]], ["key", ["aluguel", "condominio"]],
@@ -28,13 +28,13 @@ function billRow({ bill, month, date, cents, paidOn }, today, payable = month <=
 
 export function duePanel(store, today) {
   const entries = dueSoon(store.bills(), today);
-  return entries.length > 0 && panel("Vence esta semana", entries.map((entry) => billRow(entry, today, true)), "due");
+  return entries.length > 0 && panel(entries.some(({ date }) => date < today) ? "Contas a pagar" : "Vence esta semana", entries.map((entry) => billRow(entry, today, true)), "due");
 }
 
 export function billsPage(store, today) {
   const month = monthOf(today);
   const entries = listBills(store.bills(), today);
-  if (!entries.length) return html`<h1>Contas</h1><div class="empty"><p>Nenhuma conta ainda</p><button type="button" class="btn" data-go="conta">Nova conta</button></div>`;
+  if (!entries.length) return html`<h1>Contas</h1>${empty("Nenhuma conta ainda", "conta", "Nova conta")}`;
   const current = entries.filter((entry) => entry.month <= month);
   const [open, paid] = [current.filter((entry) => !entry.paidOn), current.filter((entry) => entry.paidOn)];
   return html`<h1>Contas</h1><div class="split"><div class="stack">
@@ -66,8 +66,8 @@ export function balancePage(store, today) {
   return html`<h1>Saldo e metas</h1><div class="split"><div class="stack">
       ${big(`${leftCents < 0 ? "Falta" : "Sobra"} em ${lower(month, today)}`, reais(Math.abs(leftCents)))}
       ${card([earned.length ? earned : linkRow("entrada", "Entradas", amount(0), "Nenhuma ainda", "wallet"),
-        later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, `Entra ${longDate(income.date, today)}`, "wallet")),
-        linkRow("contas", "Contas", minus(billCents), plural(billCount, "conta", "contas"), "bill"), linkRow("compras", "Compras", minus(spentCents), "", "bag")])}
+        later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, `Entra em ${longDate(income.date, today)}`, "wallet")),
+        linkRow("contas", "Contas", minus(billCents), billCount ? plural(billCount, "conta", "contas") : "Nenhuma conta", "bill"), linkRow("compras", "Compras", minus(spentCents), "", "bag")])}
     </div>${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div>`;
 }
 
@@ -78,7 +78,7 @@ export function reportsPage(store, today) {
   const month = monthOf(today);
   const { totals, changes } = spendingReport(store.purchases(), today);
   const rows = CATEGORIES.map((name) => changes.find(({ category }) => category === name)).filter(Boolean);
-  if (!store.purchases().length) return html`<h1>Relatórios</h1><div class="empty"><p>Nenhuma compra ainda</p></div>`;
+  if (!store.purchases().length) return html`<h1>Relatórios</h1>${empty("Nenhuma compra ainda", "ler", "Ler nota")}`;
   return html`<h1>Relatórios</h1><div class="split">${panel("Gasto por mês", monthBars(totals))}
     ${rows.length > 0 && html`<div>${section(`${monthName(month, today)} contra ${lower(addMonths(month, -1), today)}`, card(rows.map(({ category, cents, beforeCents }) => row(category, change(cents, beforeCents), reais(cents), category))))}
       <div class="mute under">Os dois meses até o dia ${Number(today.slice(8))}</div></div>`}</div>`;

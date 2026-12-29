@@ -19,6 +19,10 @@ COVERED = """() => { scrollTo(0, 1e6); const last = [...document.querySelectorAl
   return last.getBoundingClientRect().bottom <= Math.min(innerHeight, ...under) }"""
 
 
+LETTERS = """() => [...document.querySelectorAll("#page svg text")].filter(e => e.getBoundingClientRect().width).map(e => parseFloat(getComputedStyle(e).fontSize) * e.getScreenCTM().a)
+  .filter(size => Math.abs(size - 12) > .3)"""
+
+
 def make_key(number):
     base = f"35260100000000000191650010000000{number:011d}"
     total = sum(int(digit) * (2 + i % 8) for i, digit in enumerate(reversed(base)))
@@ -85,6 +89,7 @@ def check_fit(width, height, page, url):
         assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
         assert page.evaluate(SHOUTED) == [], (width, name, page.evaluate(SHOUTED))
         assert page.evaluate(COVERED), (width, name, "content ends under the bottom bar")
+        assert page.evaluate(LETTERS) == [], (width, name, "a chart's letters are not 12 px", page.evaluate(LETTERS))
         if name.startswith("ler"):
             for control in shown(page.locator("#page").get_by_role("button")).all():
                 assert inside(page, control), (width, name, control.inner_text(), "is cut")
@@ -206,7 +211,6 @@ def answer(page, body):
     def fulfill(route):
         headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization"}
         route.fulfill(headers=headers) if route.request.method == "OPTIONS" else route.fulfill(json=body, headers=headers)
-    page.unroute(WORKER)
     page.route(WORKER, fulfill)
 
 
@@ -218,7 +222,9 @@ def case_note_waits(page, url):
     notes = section(page, "Notas para conferir")
     expect(notes.locator(".row")).to_contain_text("Nota de hoje")
     expect(notes.locator(".row")).to_contain_text("Esperando internet")
-    page.reload()
+    # Opening asks again by itself, and a note is never asked twice at once.
+    with page.expect_event("requestfailed"):
+        page.reload()
     expect(notes.locator(".row")).to_contain_text("Esperando internet")
     answer(page, sefaz_page())
     with page.expect_request(lambda request: request.url == WORKER and request.method == "POST") as asked:
@@ -253,13 +259,24 @@ def case_note_refused(page, url):
     said = shown(page.get_by_text("Esta nota foi cancelada"))
     expect(said).to_be_visible()
     expect(page.locator(".scan canvas")).to_have_count(0)
-    shown(page.get_by_role("button", name="Tentar de novo")).click()
-    expect(said).to_be_visible()
+    expect(shown(page.get_by_role("button", name="Tentar de novo"))).to_have_count(0)
     page.get_by_role("button", name="Fechar").click()
     notes = section(page, "Notas para conferir")
     expect(notes).to_have_count(0)
     page.get_by_role("button", name="Desfazer").click()
     expect(notes).to_contain_text("Esta nota foi cancelada")
+
+
+def case_note_asked_again(page, url):
+    """The refusal answers with an error status, which the page's error list would count."""
+    page.add_init_script("""const send = fetch; window.fetch = (at, wish) => String(at).startsWith("https://worker.test")
+      ? Promise.resolve(new Response(JSON.stringify(window.sefaz ?? { error: "rejected" }), { status: window.sefaz ? 200 : 422 })) : send(at, wish);""")
+    enter(page, url)
+    add(page, "Ler nota")
+    expect(shown(page.get_by_text("A Sefaz recusou a nota"))).to_be_visible()
+    page.evaluate("note => { window.sefaz = note; }", sefaz_page())
+    shown(page.get_by_role("button", name="Tentar de novo")).click()
+    expect(page.get_by_role("button", name="Salvar R$ 37,80")).to_be_visible()
 
 
 def case_no_camera(page, url):
@@ -350,7 +367,8 @@ def case_computer_note(page, url):
     expect(page.locator(".scan")).to_be_hidden()
     code.fill("https://example.com")
     page.get_by_role("button", name="Ler nota").click()
-    expect(page.get_by_role("alert")).to_have_text("Nenhuma nota neste texto")
+    expect(page.get_by_role("alert")).to_have_text("Nenhuma nota neste texto. Cole a chave de 44 números ou o link")
+    expect(code).to_have_accessible_description("Nenhuma nota neste texto. Cole a chave de 44 números ou o link")
     page.evaluate("""async (url) => { const data = new DataTransfer(); data.items.add(new File([await (await fetch(url)).blob()], "nota.jpg", { type: "image/jpeg" }));
       document.querySelector(".drop").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }""", f"{url}test/receipt.mjpeg")
     expect(page.get_by_role("button", name="Salvar R$")).to_be_visible(timeout=10000)
@@ -387,6 +405,7 @@ def case_purchases(page, url):
     everything = page.locator("#purchases .row").count()
     page.get_by_role("searchbox").fill("cafe")
     expect(page.locator("#purchases .row")).to_have_count(3)
+    expect(page.get_by_role("status").filter(has_text="2 compras encontradas")).to_have_count(1)
     item = section(page, "Item").locator(".row")
     expect(item).to_contain_text("Último preço 33,80 por quilo")
     item.click()
@@ -424,6 +443,8 @@ def case_opened(page, url):
     choose_category(page, "Casa")
     page.get_by_role("button", name="Trocar categoria").click()
     expect(page.locator("#page .row")).to_contain_text("Casa")
+    page.get_by_role("button", name="Apagar gasto").click()
+    expect(page.locator("#toast")).to_contain_text("Gasto apagado: Feira")
     page.goto(f"{url}#compra/nothing")
     expect(page.get_by_role("heading", level=1)).to_have_text("Compras")
 
@@ -434,7 +455,7 @@ def case_price(page, url):
     expect(page.locator(".big")).to_have_text("R$ 33,80")
     expect(page.get_by_role("img", name="Preço em cada compra")).to_be_visible()
     out = page.evaluate("""() => { const box = document.querySelector(".prices").getBoundingClientRect();
-      return [...document.querySelectorAll(".prices text, .prices rect")].filter(e => { const r = e.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 }).length }""")
+      return [...document.querySelectorAll(".prices text, .prices circle")].filter(e => { const r = e.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 }).length }""")
     assert out == 0, "part of the price chart is cut"
     stores = section(page, "Onde você pagou menos").locator(".row")
     expect(stores).to_have_count(2)
@@ -737,7 +758,7 @@ def case_login(page, url):
     expect(house).to_have_attribute("type", "password")
     house.fill("curta")
     page.get_by_role("button", name="Criar senha").click()
-    expect(alert).to_have_text("Use pelo menos 12 letras")
+    expect(alert).to_have_text("Use pelo menos 12 caracteres")
     house.fill(HOUSE)
     page.get_by_role("button", name="Criar senha").click()
     expect(page.locator("#bar")).to_be_visible()
@@ -795,10 +816,10 @@ def case_offline(page, url):
     with_login(page, url)
     page.evaluate("localStorage.setItem('offline', '1')")
     sign_in(page, "ana")
-    expect(page.get_by_role("alert")).to_have_text("Sem internet")
+    expect(page.get_by_role("alert")).to_have_text("Sem internet. Conecte e tente de novo")
     page.evaluate("sessionStorage.setItem('user', 'ana')")
     page.reload()
-    expect(page.locator("h1")).to_have_text("Sem internet")
+    expect(page.locator("h1")).to_have_text("Sem internet. Conecte e tente de novo")
     page.evaluate("localStorage.removeItem('offline')")
     page.get_by_role("button", name="Tentar de novo").click()
     expect(page.locator("h1")).to_have_text("Crie a senha da casa")

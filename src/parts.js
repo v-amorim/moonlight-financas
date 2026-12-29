@@ -10,6 +10,7 @@ export const amount = (cents) => html`<span class="num">${money(cents)}</span>`;
 // The empty span takes the name of the page it leads to, which only the browser's history knows.
 export const backButton = (kind = "") => html`<button type="button" class="back ${kind}" data-back>${icon("back")}<span></span></button>`;
 export const head = (title) => html`<div class="head">${backButton()}<i aria-hidden="true">›</i><h1>${title}</h1></div>`;
+export const empty = (text, page, label) => html`<div class="empty"><p>${text}</p>${page && html`<button type="button" class="btn" data-go="${page}">${label}</button>`}</div>`;
 export const big = (label, value, sub) => html`<div><div class="mute">${label}</div><div class="big">${value}</div>${sub && html`<div class="mute">${sub}</div>`}</div>`;
 export const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 export const sum = (lines) => lines.reduce((total, line) => total + line.cents, 0);
