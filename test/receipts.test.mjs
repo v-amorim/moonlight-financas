@@ -99,6 +99,14 @@ test("a note read from a file is ready at once, is never asked, and leaves the d
   assert.deepEqual([notes.list(), asked.callCount()], [[], 0]);
 });
 
+test("a late answer from Sefaz never replaces the file sent meanwhile", async (t) => {
+  const { notes } = start(t, async () => { throw new TypeError("Failed to fetch"); });
+  const asked = notes.read("k1");
+  notes.keep(RECEIPT);
+  await asked;
+  assert.deepEqual([notes.find("k1").status, notes.find("k1").receipt], ["ready", RECEIPT]);
+});
+
 test("the same paper read twice is one note, asked once at a time", async (t) => {
   const { notes, asked } = start(t, answers(RECEIPT));
   await Promise.all([notes.read("k1"), notes.read("k1"), notes.retry()]);

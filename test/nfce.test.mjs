@@ -61,6 +61,12 @@ test("knows the key of any state, model and lettered CNPJ, and asks for the file
   for (const key of [online, lettered, lettered.toLowerCase(), withDigit(`31${BASE.slice(2)}`)]) assert.throws(() => readKey(key), { code: "needs-file" });
 });
 
+test("reads the QR Code and the CNPJ of a shop whose CNPJ has letters", () => {
+  const key = withDigit("35261212ABC34501DE3565001000001234100005678");
+  assert.equal(readKey(`https://www.nfce.fazenda.sp.gov.br/qrcode?p=${key}|3|1`), key);
+  assert.equal(parseReceipt(PAGE.replace("00.000.000/0001-91", "12.ABC.345/01DE-35"), key).store.cnpj, "12.ABC.345/01DE-35");
+});
+
 test("parses store, date, items, discount and payments", () => {
   assert.deepEqual(parseReceipt(PAGE, KEY), {
     key: KEY,

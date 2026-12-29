@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanName, stockAmount } from "../src/names.js";
+import { advertName, cleanName, stockAmount } from "../src/names.js";
 
 const g = (amount) => ({ amount, unit: "g" });
 const ml = (amount) => ({ amount, unit: "ml" });
@@ -57,6 +57,11 @@ test("reads packs, decimals and kilos printed as grams", () => {
 test("keeps a word it does not know instead of guessing", () => {
   assert.equal(cleanName("TEKITOS SEARA 300G QUEIJO OREGANO").name, "Tekitos queijo orégano");
   assert.equal(cleanName("ARR CARRET SEARA 300").size, null);
+});
+
+test("an advert's name ends at the first mark that leaves more than one word", () => {
+  const adverts = ["SSD Exemplo NV3, 1TB, M.2", "Livro - Dom Casmurro - Capa dura", "Organizador Exemplo", "CABO HDMI EXEMPLO, 2M"];
+  assert.deepEqual(adverts.map(advertName), ["SSD Exemplo NV3", "Livro - Dom Casmurro", "Organizador Exemplo", "Cabo hdmi exemplo"]);
 });
 
 test("adds up what a purchase puts in the stock", () => {

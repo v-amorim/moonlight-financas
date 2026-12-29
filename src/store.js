@@ -1,5 +1,5 @@
 import { isOnlineKey } from "../worker/src/nfce.js";
-import { guessCategory, STOCKED } from "./categories.js";
+import { CATEGORIES, guessCategory, STOCKED } from "./categories.js";
 import { changes, fromDocuments, toDocuments } from "./documents.js";
 import { addMonths, dateIn, monthOf } from "./format.js";
 import { advertName, cleanName, plain, stockAmount, withoutSize } from "./names.js";
@@ -21,12 +21,10 @@ function spreadTotal(lines, totalCents) {
   });
 }
 
-// How an item of a note is called before anyone corrects it. A size matters only for what the stock counts.
+// How an item of a note is called before anyone corrects it.
 function readItem(raw, online) {
   const { name, size } = cleanName(raw);
-  if (!online) return { name, size, category: guessCategory(name) };
-  const category = guessCategory(name, "Outros");
-  return STOCKED.has(category) ? { name: withoutSize(advertName(raw)), size, category } : { name: advertName(raw), size: null, category };
+  return online ? { name: withoutSize(advertName(raw)), size, category: guessCategory(name, "Outros") } : { name, size, category: guessCategory(name) };
 }
 
 // The house in memory. `sealed` holds only what the house password encrypts before it leaves the device; `data` stays readable.
@@ -167,12 +165,10 @@ export function createStore(house) {
         receipt,
         lines: receipt.items.map((item) => {
           const read = readItem(item.name, isOnlineKey(receipt.key));
-          const cleaned = cleanName(item.name);
           const known = productById(linkedProduct(linkKey(receipt.store.cnpj, item.code), item.name));
-          const product = known ?? findProduct(cleaned.name) ?? findProduct(read.name);
+          const product = known ?? findProduct(cleanName(item.name).name) ?? findProduct(read.name);
           return {
-            item, isNew: !known, size: STOCKED.has(product?.category) ? cleaned.size : read.size,
-            name: product?.name ?? read.name, category: product?.category ?? read.category
+            item, isNew: !known, size: read.size, name: product?.name ?? read.name, category: product?.category ?? read.category
           };
         })
       };
@@ -242,8 +238,10 @@ export function createStore(house) {
       return { product, unit, entries, stores: lastByStore.sort((a, b) => a.cents - b.cents) };
     },
 
+    // A category this version does not know keeps the cap another device gave it.
     saveCaps(next) {
-      sealed.caps = next;
+      const unknown = Object.entries(sealed.caps).filter(([name]) => !CATEGORIES.includes(name));
+      sealed.caps = { ...Object.fromEntries(unknown), ...next };
     },
 
     // A new bill whose day already passed starts next month.

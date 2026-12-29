@@ -75,7 +75,9 @@ export function cleanName(raw) {
 
 // An online note brings the whole advert, already well written unless it is all in capitals. Its name ends at the first comma or dash.
 export function advertName(raw) {
-  const [name] = raw.split(/, | - /);
+  const [first, mark = "", second = ""] = raw.split(/(, | - )/);
+  // "Livro - Dom Casmurro" says nothing in its first word.
+  const name = first.includes(" ") ? first : `${first}${mark}${second}`;
   return name === name.toUpperCase() ? cleanName(name).name : name;
 }
 

@@ -14,6 +14,8 @@ const REFUSED = {
   unreadable: "Não deu para ler os itens deste PDF. Envie o XML da nota",
   canceled: "Esta nota foi cancelada ou negada pela Sefaz",
   returned: "Esta nota é de devolução",
+  "not-purchase": "Esta nota não é de uma compra",
+  locked: "Este PDF pede senha. Envie o XML da nota",
   "reader-unavailable": "O leitor de PDF não carregou. Confira a internet"
 };
 

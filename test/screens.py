@@ -420,6 +420,26 @@ def case_invoice(page, url):
     expect(page.locator("#toast")).to_contain_text("já estava salva", timeout=15000)
 
 
+def case_invoice_refused(page, url):
+    """Each change to the invented XML and what the reader answers."""
+    xml = INVOICE.read_text(encoding="utf8")
+    changes = {
+        "canceled": ("<cStat>100", "<cStat>101"), "returned": ("<finNFe>1", "<finNFe>4"), "not-purchase": ("<finNFe>1", "<finNFe>2"),
+        "not-invoice": ("<emit>", "<other>"),
+    }
+    more = [("not-purchase", ("<tpNF>1", "<tpNF>0")), ("not-purchase", ("<tpAmb>1</tpAmb><finNFe>", "<tpAmb>2</tpAmb><finNFe>")), ("not-purchase", ("<indTot>1", "<indTot>0")),
+            ("canceled", ("</nfeProc>", "<evento><tpEvento>110111</tpEvento></evento></nfeProc>"))]
+    read = """async text => { const { parseXml } = await import("/src/invoice.js"); try { return parseXml(text); } catch (error) { return error.code ?? String(error); } }"""
+    for wanted, (old, new) in [*changes.items(), *more]:
+        assert old in xml, old
+        changed = xml.replace(old, new).replace("</emit>", "</other>") if new == "<other>" else xml.replace(old, new)
+        assert page.evaluate(read, changed) == wanted, (wanted, old, new)
+    taxed = page.evaluate(read, xml.replace("<vNF>1704.89</vNF></ICMSTot>", "<vNF>1704.89</vNF></ICMSTot><vNFTot>1875.38</vNFTot>"))
+    assert (taxed["totalCents"], taxed["taxCents"]) == (170489, 0), "the test taxes of 2026 were charged"
+    relieved = page.evaluate(read, xml.replace("<vNF>1704.89", "<vNF>1654.89"))
+    assert (relieved["totalCents"], relieved["discountCents"], relieved["taxCents"]) == (165489, 15000, 0)
+
+
 def case_computer_invoice(page, url):
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto(f"{url}#ler")

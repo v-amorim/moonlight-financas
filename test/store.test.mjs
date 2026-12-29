@@ -180,6 +180,21 @@ test("an online note takes only its own items off the list, and leaves the shop'
   assert.deepEqual(listed(store), ["Sabão em pó", "Café", "Leite integral", "Detergente", "Ovos x"]);
 });
 
+test("an online item corrected to a product of the house keeps its size", () => {
+  const store = open();
+  const draft = store.draftReceipt(onlineNote([["Grãos Torrados Exemplo 1kg", 8000]]));
+  Object.assign(draft.lines[0], { name: "Café", category: "Mercado" });
+  store.saveReceipt(draft);
+  assert.deepEqual([store.prices("coffee").unit, store.prices("coffee").entries.at(-1).cents], ["g", 8000]);
+});
+
+test("saving the caps keeps the one of a category only a newer version knows", () => {
+  const store = open();
+  store.saveCaps({ ...store.caps(), Futura: 5000 });
+  store.saveCaps({ Mercado: 10000 });
+  assert.deepEqual(store.caps(), { Futura: 5000, Mercado: 10000 });
+});
+
 test("two shops whose CNPJ differ only in letters are not the same shop", () => {
   const store = open();
   const note = onlineNote([["Teclado Exemplo", 10000]]);

@@ -34,7 +34,7 @@ export function createReceipts({ request, onChange }) {
     asking.add(key);
     const answer = await request(key);
     asking.delete(key);
-    save(list().map((note) => (note.key === key ? { key, readAt: note.readAt, ...answer } : note)));
+    save(list().map((note) => (note.key === key && note.status === "waiting" ? { key, readAt: note.readAt, ...answer } : note)));
     onChange(key);
   }
 
