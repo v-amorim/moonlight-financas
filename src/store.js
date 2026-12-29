@@ -222,6 +222,14 @@ export function createStore(house) {
       else line.category = category;
     },
 
+    markArrived: (purchaseId, date) => undoable(() => { purchaseById(purchaseId).arrivedOn = date; }),
+
+    setWarranty: (purchaseId, index, months) => undoable(() => {
+      const line = purchaseById(purchaseId).lines[index];
+      if (months) line.warrantyMonths = months;
+      else delete line.warrantyMonths;
+    }),
+
     removePurchase: (id) => undoable(() => { data.purchases = data.purchases.filter((purchase) => purchase.id !== id); }),
 
     // What each purchase of the product cost per kilo, litre or unit, before the receipt's discount.
