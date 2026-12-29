@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agreeOnKey, describeKey } from "../src/key.js";
+import { describeKey, isPlausibleKey } from "../src/key.js";
 import { isKey } from "../worker/src/nfce.js";
 
 const ONLINE = "42261200000000000191550010000012341000056782";
@@ -21,32 +21,17 @@ test("gives no state for a code that names none", () => {
 
 const swap = (key, i, digit) => key.slice(0, i) + digit + key.slice(i + 1);
 
-test("takes a key two readings agree on", () => {
-  assert.equal(agreeOnKey(ONLINE, ONLINE), ONLINE);
+test("takes a key that makes sense as a whole", () => {
+  assert.equal(isPlausibleKey(ONLINE), true);
 });
 
-test("settles a digit the readings differ on by the check digit", () => {
-  assert.equal(agreeOnKey(swap(ONLINE, 41, "5"), ONLINE), ONLINE);
-  assert.equal(agreeOnKey(swap(ONLINE, 41, "5"), swap(ONLINE, 30, "7")), ONLINE);
-});
-
-test("gives no key when both readings share a mistake or lost a digit", () => {
-  const misread = swap(ONLINE, 41, "5");
-  assert.equal(agreeOnKey(misread, misread), null);
-  assert.equal(agreeOnKey(ONLINE.slice(1), ONLINE), null);
-  assert.equal(agreeOnKey("", ""), null);
-});
-
-test("gives no key when more than one mix makes sense", () => {
-  // Weights 2 and 9 of the check digit: two digits that change its sum by a multiple of 11.
-  const other = swap(swap(ONLINE, 42, "9"), 35, "1");
-  assert.equal(agreeOnKey(other, ONLINE), null);
+test("refuses a key with a misread, lost or missing digit", () => {
+  for (const digits of [swap(ONLINE, 41, "5"), ONLINE.slice(1), ""]) assert.equal(isPlausibleKey(digits), false);
 });
 
 test("refuses a key whose check digit is right but whose month or CNPJ is not", () => {
   const withDigit = (base) => [..."0123456789"].map((digit) => base + digit).find((key) => isKey(key));
-  for (const base of [swap(ONLINE, 4, "2"), swap(ONLINE, 19, "2")]) {
-    const key = withDigit(base.slice(0, 43));
-    assert.equal(agreeOnKey(key, key), null);
+  for (const wrong of [swap(ONLINE, 4, "2"), swap(ONLINE, 19, "2")]) {
+    assert.equal(isPlausibleKey(withDigit(wrong.slice(0, 43))), false);
   }
 });

@@ -7,7 +7,6 @@ const STATES = {
   50: "MS", 51: "MT", 52: "GO", 53: "DF"
 };
 const CNPJ_WEIGHTS = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-const MOST_DOUBTS = 4;
 
 export const describeKey = (key) => ({
   state: STATES[key.slice(0, 2)] ?? null,
@@ -26,16 +25,5 @@ function hasValidCnpj(cnpj) {
 }
 
 // One check digit lets 1 misread key in 11 through, so a key read from printed digits has to make sense as a whole.
-const isPlausibleKey = (key) => isKey(key) && key.slice(0, 2) in STATES && /^(0[1-9]|1[0-2])$/.test(key.slice(4, 6))
+export const isPlausibleKey = (key) => isKey(key) && key.slice(0, 2) in STATES && /^(0[1-9]|1[0-2])$/.test(key.slice(4, 6))
   && /^(55|65)$/.test(key.slice(20, 22)) && /[1-9]/.test(key[34]) && hasValidCnpj(key.slice(6, 20));
-
-// Two readings of the same line. Where they differ, one of them is taken only if a single mix of both makes sense.
-export function agreeOnKey(first, second) {
-  if (first.length !== second.length) return null;
-  const doubts = [...first].flatMap((digit, i) => (digit === second[i] ? [] : [i]));
-  if (doubts.length > MOST_DOUBTS) return null;
-  let mixes = [first];
-  for (const i of doubts) mixes = mixes.flatMap((mix) => [mix, mix.slice(0, i) + second[i] + mix.slice(i + 1)]);
-  const keys = mixes.filter(isPlausibleKey);
-  return keys.length === 1 ? keys[0] : null;
-}

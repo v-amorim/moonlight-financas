@@ -1,5 +1,5 @@
 import { isKey, ReceiptError } from "../worker/src/nfce.js";
-import { agreeOnKey } from "./key.js";
+import { isPlausibleKey } from "./key.js";
 
 const CODES = "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/+esm";
 const DIGITS = "https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.esm.min.js";
@@ -205,10 +205,9 @@ async function readDigits(image) {
         const scale = size / Math.max(page.width, page.height);
         for (const line of findKeyLines(resize(page, scale))) {
           for (const upsideDown of [false, true]) {
-            const first = await read(cutLine(page, scale, line, 22, upsideDown));
-            if (first.length !== KEY_LENGTH) continue;
-            const key = agreeOnKey(first, await read(cutLine(page, scale, line, 32, upsideDown)));
-            if (key) return key;
+            const key = await read(cutLine(page, scale, line, 22, upsideDown));
+            // The two sizes rarely share a mistake.
+            if (isPlausibleKey(key) && key === await read(cutLine(page, scale, line, 32, upsideDown))) return key;
           }
         }
       }
@@ -221,10 +220,12 @@ async function readDigits(image) {
 
 // Takes a photo file or any picture a canvas can draw. A wrong key is worse than none, so a doubt gives null.
 export async function readKeyFrom(picture) {
-  const image = await createImageBitmap(picture);
+  const original = await createImageBitmap(picture);
   try {
+    const scale = Math.sqrt(MOST_PIXELS / (original.width * original.height));
+    const image = scale < 1 ? resize(original, scale) : original;
     return await readCodes(image) ?? await readDigits(image);
   } finally {
-    image.close();
+    original.close();
   }
 }
