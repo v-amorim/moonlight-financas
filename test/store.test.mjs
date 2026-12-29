@@ -122,6 +122,38 @@ test("a store that reuses a code for another name asks again", () => {
   assert.equal(store.draftReceipt(receipt).lines[2].isNew, true);
 });
 
+const listed = (store, day = TODAY) => store.shoppingList(day).map(({ name, ticked }) => (ticked ? `${name} x` : name));
+
+test("the shopping list starts from the stock, with the last size and price, plus what was typed", () => {
+  const store = open();
+  assert.deepEqual(listed(store), ["Sabão em pó", "Café", "Leite integral", "Detergente", "Ovos"]);
+  const [powder] = store.shoppingList(TODAY);
+  assert.deepEqual([powder.size, powder.cents, powder.category], [{ amount: 1600, unit: "g" }, 2490, "Limpeza"]);
+  assert.equal(store.addToList("cafe", TODAY), null);
+  const undo = store.addToList(" Vela ", TODAY);
+  assert.deepEqual([store.shoppingList(TODAY).at(-1).name, store.shoppingList(TODAY).at(-1).category, store.shoppingList(TODAY).at(-1).cents], ["Vela", "Casa", null]);
+  undo();
+  assert.equal(listed(store).includes("Vela"), false);
+});
+
+test("a tick on the shopping list lasts one day: a typed item leaves, a missing one comes back", () => {
+  const store = open();
+  for (const name of ["Ovos", "Café"]) store.tick(name, true, TODAY);
+  assert.deepEqual(listed(store), ["Sabão em pó", "Café x", "Leite integral", "Detergente", "Ovos x"]);
+  assert.deepEqual(listed(store, "2026-12-30").filter((name) => /Ovos|Café/.test(name)), ["Café"]);
+  store.addToList("Ovos", "2026-12-30");
+  assert.ok(listed(store, "2026-12-30").includes("Ovos"));
+});
+
+test("saving a receipt takes what was bought off the shopping list and empties the cart", () => {
+  const store = open();
+  store.addToList("Salgadinho assado", TODAY);
+  store.addToList("Vela", TODAY);
+  for (const name of ["Ovos", "Sabão em pó"]) store.tick(name, true, TODAY);
+  store.saveReceipt(store.draftReceipt(sampleReceipt(TODAY)));
+  assert.deepEqual(listed(store), ["Sabão em pó", "Arroz", "Vela"]);
+});
+
 test("the running total grows day by day and ends at today, without other months", () => {
   const purchases = [["2026-11-30", 900], ["2026-12-01", 100], ["2026-12-03", 50], ["2026-12-03", 25]].map(([date, totalCents]) => ({ date, totalCents }));
   assert.deepEqual(runningTotals(purchases, "2026-12-04"), [100, 100, 175, 175]);

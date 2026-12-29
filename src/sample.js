@@ -48,7 +48,9 @@ export function sampleData(today) {
     links: Object.fromEntries(Object.values(STORES).flatMap((cnpj) => PRODUCTS.map(({ id, raw, code }) => [`${cnpj}:${code}`, { raw, productId: id }]))),
     caps: { Mercado: 140000, Lanches: 25000, Limpeza: 15000, Higiene: 14000 },
     endings: [{ productId: "washing-powder", date: addDays(today, -2) }],
-    restocks: []
+    restocks: [],
+    added: ["Ovos"],
+    cart: []
   };
 }
 

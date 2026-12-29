@@ -4,6 +4,7 @@ import { dayName, daysLeft, money, monthName, monthOf, reais, shortDate, sizeTex
 import { html, icon, tile } from "./html.js";
 import { plain } from "./names.js";
 import { amount, card, head, linkRow, panel, plural, row, section, sum } from "./parts.js";
+import { BASES } from "./purchase.js";
 
 function capRow(name, spent, cap) {
   const left = cap - spent;
@@ -46,6 +47,7 @@ export function homePage(store, today, withMoon) {
   const night = withMoon && capTotal > 0;
   const facts = { total, left, capTotal, month, today, purchases };
   return html`<h1 class="hidden">Início</h1>
+    <div class="top"><b>${monthName(month, today)}</b><a href="#ajustes" aria-label="Ajustes">${moon(capTotal ? left / capTotal : 1)}</a></div>
     <div class="home ${night && "night"}"><div class="stack">
       ${night ? moonOverview(facts) : monthOverview(facts)}
       <a class="panel caps" href="#tetos"><h2>Tetos</h2>${caps.length
@@ -63,6 +65,10 @@ export function homePage(store, today, withMoon) {
 const matches = (purchase, text) => [purchase.store, ...purchase.lines.flatMap((line) => [line.name, line.raw, line.category])]
   .some((value) => value && plain(value).includes(text));
 
+const pricedItems = (store, text) => store.products().filter((product) => plain(product.name).includes(text))
+  .map((product) => store.prices(product.id)).filter(({ entries }) => entries.length)
+  .map(({ product, unit, entries }) => linkRow(`item/${product.id}`, product.name, icon("next"), `Último preço ${money(entries.at(-1).cents)} por ${BASES[unit].name}`, product.category));
+
 export function purchaseList(store, today, query) {
   const found = store.purchases().filter((purchase) => matches(purchase, plain(query.trim())));
   if (!found.length) {
@@ -71,12 +77,13 @@ export function purchaseList(store, today, query) {
       : html`<div class="empty"><p>Nenhuma compra ainda</p></div>`;
   }
   const months = Map.groupBy(found, (purchase) => monthOf(purchase.date));
-  return [...months].map(([month, purchases]) => html`<div class="month"><span>${monthName(month, today)}</span>
+  const items = query.trim() ? pricedItems(store, plain(query.trim())) : [];
+  return html`${items.length > 0 && section(items.length === 1 ? "Item" : "Itens", card(items))}${[...months].map(([month, purchases]) => html`<div class="month"><span>${monthName(month, today)}</span>
       <span class="num">${reais(purchases.reduce((all, purchase) => all + purchase.totalCents, 0))}</span></div>
     <div class="columns">${[...Map.groupBy(purchases, (purchase) => purchase.date)].map(([date, day]) => section(dayName(date, today), card(day.map((purchase) => {
       const items = purchase.lines.filter((line) => line.productId).length;
       return purchaseRow(purchase, items > 0 && plural(items, "item", "itens"));
-    }))))}</div>`);
+    }))))}</div>`)}`;
 }
 
 export function purchasesPage(store, today, query) {
@@ -134,7 +141,7 @@ export function expensePage(store, today) {
 export function capsPage(store, today) {
   const spent = store.spent(monthOf(today));
   const caps = store.caps();
-  return html`${head("Tetos")}
+  return html`<h1>Tetos</h1>
     <form id="caps" class="stack">
       <div class="card">${CATEGORIES.map((name) => html`<label class="row">${tile(name)}<span>${name}<small>Gastou ${reais(spent[name] ?? 0)}</small></span>
         <input name="${name}" class="well" inputmode="numeric" autocomplete="off" placeholder="Sem teto" aria-label="Teto de ${name} em reais" value="${caps[name] && Math.round(caps[name] / 100).toLocaleString("pt-BR")}"></label>`)}</div>
@@ -142,15 +149,5 @@ export function capsPage(store, today) {
     </form>`;
 }
 
-export const moneyPage = () => html`<h1>Dinheiro</h1>${card([linkRow("tetos", "Tetos", icon("next"), "", "cap"), linkRow("ajustes", "Ajustes", icon("next"), "", "sliders")])}`;
-
 export const settingsPage = (withMoon) => html`${head("Ajustes")}
   ${card(html`<label class="row"><span>Lua no Início<small>Míngua conforme o teto é gasto</small></span><input type="checkbox" role="switch" name="moon" class="switch" ${withMoon && "checked"}></label>`)}`;
-
-const addButton = html`<button type="button" class="go" data-add>${icon("plus")}Adicionar</button>`;
-const pageLink = (current) => ([id, name, label]) => html`<a href="#${id}" ${id === current && "aria-current=page"}>${icon(name)}${label}</a>`;
-const HOME = ["inicio", "home", "Início"];
-const PURCHASES = ["compras", "bag", "Compras"];
-
-export const bar = (page) => html`${[HOME, PURCHASES].map(pageLink(page))}${addButton}${[["estoque", "box", "Casa"], ["dinheiro", "wallet", "Dinheiro"]].map(pageLink(page))}`;
-export const side = (page) => html`<b>Moonlight Finanças</b>${[HOME, PURCHASES, ["estoque", "box", "Estoque"], ["tetos", "cap", "Tetos"], ["ajustes", "sliders", "Ajustes"]].map(pageLink(page))}${addButton}`;

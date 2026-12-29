@@ -1,10 +1,12 @@
 import { localToday, money } from "./format.js";
 import { html, icon } from "./html.js";
-import { pricePage, purchasePage } from "./purchase.js";
+import { bar, inBar, parentOf, side, tabs } from "./nav.js";
+import { pricePage,purchasePage } from "./purchase.js";
 import { sampleData, sampleReceipt } from "./sample.js";
 import { setMoon, showsMoon } from "./settings.js";
+import { listPage, listTotal } from "./shopping.js";
 import { createStore } from "./store.js";
-import { bar, capsPage, categoryOptions, expensePage, homePage, moneyPage, purchaseList, purchasesPage, receiptPage, settingsPage, side, stockPage } from "./views.js";
+import { capsPage, categoryOptions, expensePage, homePage, purchaseList, purchasesPage, receiptPage, settingsPage, stockPage } from "./views.js";
 
 const TOAST_TIME = 5000;
 const $ = (selector) => document.querySelector(selector);
@@ -23,27 +25,25 @@ const PAGES = {
   nota: () => receiptPage(draft ??= store.draftReceipt(sampleReceipt(today)), today),
   gasto: () => expensePage(store, today),
   tetos: () => capsPage(store, today),
-  dinheiro: () => moneyPage(),
   ajustes: () => settingsPage(showsMoon()),
   compra: (id) => purchasePage(store.purchase(id), today),
-  item: (id) => pricePage(store.prices(id), today)
+  item: (id) => pricePage(store.prices(id), today),
+  lista: () => listPage(store, today)
 };
-const IN_BAR = new Set(["inicio", "compras", "estoque", "dinheiro", "item"]);
-const PARENT = { compra: "compras", item: "compras" };
 const FIND = { compra: store.purchase, item: store.prices };
 
 function route() {
   const [page, id] = location.hash.slice(1).split("/");
   if (!(page in PAGES)) return { page: "inicio" };
-  return FIND[page] && !FIND[page](id) ? { page: PARENT[page] } : { page, id };
+  return FIND[page] && !FIND[page](id) ? { page: parentOf(page) } : { page, id };
 }
 
 function render() {
   const { page, id } = route();
-  $("#page").innerHTML = PAGES[page](id);
-  $("#bar").hidden = !IN_BAR.has(page);
-  $("#bar").innerHTML = bar(PARENT[page] ?? page);
-  $("#side").innerHTML = side(PARENT[page] ?? page);
+  $("#page").innerHTML = html`${tabs(page)}${PAGES[page](id)}`;
+  $("#bar").hidden = !inBar(page);
+  $("#bar").innerHTML = bar(page);
+  $("#side").innerHTML = side(page);
 }
 
 function showPage() {
@@ -62,7 +62,7 @@ function go(page, { replace = false } = {}) {
 
 function goBack() {
   if (history.state?.inside) history.back();
-  else go(PARENT[route().page] ?? "inicio", { replace: true });
+  else go(parentOf(route().page) ?? "inicio", { replace: true });
 }
 
 function toast(message, onUndo = null) {
@@ -197,6 +197,10 @@ document.addEventListener("input", ({ target }) => {
 
 document.addEventListener("change", ({ target }) => {
   if (target.name === "moon") setMoon(target.checked);
+  if (target.name === "tick") {
+    store.tick(target.value, target.checked, today);
+    $("#list-total").innerHTML = listTotal(store.shoppingList(today));
+  }
 });
 
 document.addEventListener("submit", (event) => {
@@ -209,6 +213,13 @@ document.addEventListener("submit", (event) => {
     store.saveExpense({ store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents });
     go("inicio", { replace: true });
     toast(`Gasto salvo: R$ ${money(cents)}`);
+  } else if (event.target.id === "list") {
+    const name = fields.get("item").trim();
+    if (!name) return;
+    const undoAdd = store.addToList(name, today);
+    render();
+    $("#list [name=item]").focus();
+    toast(undoAdd ? `${name}: na lista` : `${name} já está na lista`, undoAdd);
   } else {
     store.saveCaps(Object.fromEntries([...fields].filter(([, value]) => value).map(([name, value]) => [name, digitsOf(value) * 100])));
     go("inicio", { replace: true });

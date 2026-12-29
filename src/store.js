@@ -17,10 +17,11 @@ function spreadDiscount(lines, totalCents) {
 }
 
 // The only file that knows where the data lives. Today it is memory, so a reload brings the sample back.
-export function createStore({ products, purchases, links, caps, endings, restocks }) {
-  const data = structuredClone({ products, purchases, links, caps, endings, restocks });
+export function createStore({ products, purchases, links, caps, endings, restocks, added, cart }) {
+  const data = structuredClone({ products, purchases, links, caps, endings, restocks, added, cart });
 
-  const findProduct = (name) => data.products.find((product) => plain(product.name) === plain(name));
+  const sameName = (a, b) => plain(a) === plain(b);
+  const findProduct = (name) => data.products.find((product) => sameName(product.name, name));
   const productById = (id) => data.products.find((product) => product.id === id);
   const purchaseById = (id) => data.purchases.find((purchase) => purchase.id === id);
 
@@ -52,7 +53,36 @@ export function createStore({ products, purchases, links, caps, endings, restock
     return product;
   }
 
+  function stock(today) {
+    const bought = data.purchases.flatMap((purchase) => purchase.lines
+      .filter((line) => line.productId)
+      .map(({ productId, amount, unit }) => ({ productId, amount, unit, date: purchase.date })));
+    const stocked = data.products.filter((product) => STOCKED.has(product.category));
+    return readStock({ products: stocked, entries: [...bought, ...data.restocks], endings: data.endings }, today);
+  }
+
+  const lastLine = (product) => data.purchases.flatMap(({ date, lines }) => lines.map((line) => ({ ...line, date })))
+    .filter((line) => line.productId === product.id).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+
+  // What ran out or ends this week, then what was typed in. A tick lasts for the day, so a typed item leaves the day after it is ticked.
+  function shoppingList(today) {
+    const { out, soon } = stock(today);
+    const ticked = (name) => data.cart.find((entry) => sameName(entry.name, name));
+    const typed = data.added.filter((name) => !(ticked(name)?.date < today));
+    const names = [...out, ...soon].map(({ product }) => product.name);
+    return [...names, ...typed.filter((name) => !names.some((other) => sameName(other, name)))].map((name) => {
+      const product = findProduct(name);
+      const last = product && lastLine(product);
+      return {
+        name: product?.name ?? name, category: product?.category ?? guessCategory(name), size: last && { amount: last.amount, unit: last.unit },
+        cents: last?.fullCents ?? null, ticked: ticked(name)?.date === today
+      };
+    });
+  }
+
   return {
+    stock,
+    shoppingList,
     products: () => data.products,
     findProduct,
     caps: () => data.caps,
@@ -66,14 +96,6 @@ export function createStore({ products, purchases, links, caps, endings, restock
         for (const line of purchase.lines) spent[line.category] = (spent[line.category] ?? 0) + line.cents;
       }
       return spent;
-    },
-
-    stock(today) {
-      const bought = data.purchases.flatMap((purchase) => purchase.lines
-        .filter((line) => line.productId)
-        .map(({ productId, amount, unit }) => ({ productId, amount, unit, date: purchase.date })));
-      const stocked = data.products.filter((product) => STOCKED.has(product.category));
-      return readStock({ products: stocked, entries: [...bought, ...data.restocks], endings: data.endings }, today);
     },
 
     draftReceipt(receipt) {
@@ -102,6 +124,23 @@ export function createStore({ products, purchases, links, caps, endings, restock
         id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10),
         totalCents: receipt.totalCents, lines: spreadDiscount(saved, receipt.totalCents)
       });
+      const bought = [...saved, ...data.cart];
+      data.added = data.added.filter((name) => !bought.some((entry) => sameName(entry.name, name)));
+      data.cart = [];
+    },
+
+    addToList(name, today) {
+      const typed = name.trim();
+      if (shoppingList(today).some((item) => sameName(item.name, typed))) return null;
+      const before = { added: data.added, cart: data.cart };
+      data.added = [...data.added.filter((other) => !sameName(other, typed)), typed];
+      data.cart = data.cart.filter((entry) => !sameName(entry.name, typed));
+      return () => Object.assign(data, before);
+    },
+
+    tick(name, on, today) {
+      data.cart = data.cart.filter((entry) => !sameName(entry.name, name));
+      if (on) data.cart.push({ name, date: today });
     },
 
     saveExpense({ store, category, date, cents }) {

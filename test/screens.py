@@ -42,7 +42,7 @@ def section(page, title):
 def case_fit(page, url):
     for width, height in ((360, 640), (390, 844), (1024, 768), (1280, 800), (1920, 1080)):
         page.set_viewport_size({"width": width, "height": height})
-        for name in ("inicio", "compras", "estoque", "nota", "gasto", "tetos", "dinheiro", "ajustes", "compra/visit-9", "item/coffee", "item/rice"):
+        for name in ("inicio", "compras", "estoque", "nota", "gasto", "tetos", "ajustes", "lista", "compra/visit-9", "item/coffee", "item/rice"):
             page.goto(f"{url}#{name}")
             page.reload()
             assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
@@ -60,8 +60,21 @@ def case_home(page, url):
     expect(page.get_by_role("heading", name="Para comprar")).to_be_hidden()
     expect(page.locator("#side")).to_be_hidden()
     assert page.locator("#bar > *").all_inner_texts() == ["Início", "Compras", "Adicionar", "Casa", "Dinheiro"]
+    expect(page.locator("#bar .go")).to_have_css("color", "rgb(13, 14, 23)")
     page.locator("a.caps").click()
-    expect(page.get_by_role("heading", name="Tetos")).to_be_visible()
+    expect(page.locator("h1")).to_have_text("Tetos")
+
+
+def case_tabs(page, url):
+    tab(page, "Casa")
+    tabs = page.locator(".tabs")
+    expect(tabs.locator("[aria-current=page]")).to_have_text("Estoque")
+    tabs.get_by_role("link", name="Lista").click()
+    expect(page.locator("#list-total")).to_be_visible()
+    expect(tabs.locator("[aria-current=page]")).to_have_text("Lista")
+    expect(page.locator("#bar [aria-current=page]")).to_have_text("Casa")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    expect(tabs).to_be_hidden()
 
 
 def case_desktop(page, url):
@@ -75,9 +88,9 @@ def case_desktop(page, url):
     shopping.get_by_role("button", name="Comprei: Sabão em pó").click()
     expect(shopping).not_to_contain_text("Sabão em pó")
     menu = page.locator("#side")
-    for name in ("Compras", "Estoque", "Tetos", "Ajustes"):
-        menu.get_by_role("link", name=name).click()
-        expect(page.get_by_role("heading", level=1)).to_have_text(name)
+    for name in ("Compras", "Estoque", "Lista de compras", "Tetos", "Ajustes"):
+        menu.get_by_role("link", name=name, exact=True).click()
+        expect(page.locator("h1")).to_have_text(name)
         expect(menu.locator("[aria-current=page]")).to_have_text(name)
     menu.get_by_role("button", name="Adicionar").click()
     page.locator("#add").get_by_role("button", name="Lançar gasto").click()
@@ -85,13 +98,14 @@ def case_desktop(page, url):
 
 
 def case_moon(page, url):
-    expect(page.locator(".moon")).to_have_count(0)
-    tab(page, "Dinheiro")
+    expect(page.locator(".sky")).to_have_count(0)
     page.get_by_role("link", name="Ajustes").click()
     page.get_by_role("switch", name="Lua no Início").check()
     page.goto(url)
     page.reload()
-    expect(page.locator(".moon")).to_be_visible()
+    expect(page.locator(".sky .moon")).to_be_visible()
+    page.get_by_role("link", name="Ajustes").click()
+    page.get_by_role("button", name="Voltar").click()
     expect(page.locator(".sky")).to_contain_text("ainda cabem no teto")
     expect(page.locator(".chart")).to_have_count(0)
     expect(shown(page.locator(".caps .cap"))).to_have_count(4)
@@ -157,7 +171,13 @@ def case_purchases(page, url):
     tab(page, "Compras")
     everything = page.locator("#purchases .row").count()
     page.get_by_role("searchbox").fill("cafe")
-    expect(page.locator("#purchases .row")).to_have_count(2)
+    expect(page.locator("#purchases .row")).to_have_count(3)
+    item = section(page, "Item").locator(".row")
+    expect(item).to_contain_text("Último preço 33,80 por quilo")
+    item.click()
+    expect(page.locator("h1")).to_have_text("Café")
+    page.get_by_role("button", name="Voltar").click()
+    expect(page.get_by_role("searchbox")).to_have_value("cafe")
     page.get_by_role("searchbox").fill("xyz")
     expect(page.locator("#purchases")).to_contain_text("Nada encontrado para “xyz”")
     page.get_by_role("button", name="Limpar pesquisa").click()
@@ -207,6 +227,26 @@ def case_price(page, url):
     expect(page.locator("#bar [aria-current=page]")).to_have_text("Compras")
     page.goto(f"{url}#item/rice")
     expect(page.locator(".prices")).to_have_count(0)
+
+
+def case_list(page, url):
+    page.goto(f"{url}#lista")
+    total = page.locator("#list-total")
+    expect(total).to_contain_text("0 de 5")
+    page.get_by_role("checkbox", name="Café").check()
+    expect(total).to_contain_text("1 de 5")
+    field = page.get_by_label("Adicionar item")
+    field.fill("<b>Vela</b>")
+    field.press("Enter")
+    expect(field).to_be_focused()
+    expect(total).to_contain_text("1 de 6")
+    expect(page.get_by_role("checkbox", name="<b>Vela</b>")).to_be_visible()
+    expect(page.get_by_role("checkbox", name="Café")).to_be_checked()
+    page.get_by_role("button", name="Desfazer").click()
+    expect(total).to_contain_text("1 de 5")
+    field.fill("café")
+    field.press("Enter")
+    expect(page.locator("#toast")).to_contain_text("já está na lista")
 
 
 def case_stock(page, url):

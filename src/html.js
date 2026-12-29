@@ -29,6 +29,7 @@ const PATHS = {
   wallet: "M4 7h15v12H4zM4 7l11-3v3M15 13h1",
   cap: "M4 17a8 8 0 1116 0M12 17l4-5",
   sliders: "M4 7h10M18 7h2M16 5v4M4 17h2M10 17h10M8 15v4",
+  list: "M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1",
   trash: "M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14",
   Mercado: "M6 8h12l1 13H5zM9 8V6a3 3 0 016 0v2",
   Lanches: "M5 8h12v6a5 5 0 01-5 5h-2a5 5 0 01-5-5zM17 9h2a2 2 0 010 5h-2M9 2v3M13 2v3",

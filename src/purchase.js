@@ -3,7 +3,7 @@ import { longDate, money } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { amount, big, card, head, panel, row, section } from "./parts.js";
 
-const BASES = { g: { name: "quilo", short: "kg" }, ml: { name: "litro", short: "L" }, un: { name: "unidade", short: "un" } };
+export const BASES = { g: { name: "quilo", short: "kg" }, ml: { name: "litro", short: "L" }, un: { name: "unidade", short: "un" } };
 
 function lineSum({ quantity, soldBy, unitPrice }) {
   const weight = soldBy.toLowerCase() === "un" ? "" : ` ${soldBy.toLowerCase()}`;
