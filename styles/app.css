@@ -125,6 +125,9 @@ span.pay { display: grid; flex: none; place-items: center; width: 68px; }
 .row > span.well { display: flex; flex: none; align-items: center; width: 152px; height: 40px; padding: 0 1px; }
 .row > span.month { width: 128px; }
 .row > span.number { width: 128px; }
+.row > span.worded { width: 160px; }
+.row > .up { display: flex; flex: none; }
+.row > .up svg { color: #fe8d9e; }
 .well > input { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-size: 16px; font-feature-settings: "tnum" 1; }
 .well.pick > input { padding-left: var(--space-3); }
 .number > input { text-align: center; }

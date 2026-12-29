@@ -40,6 +40,8 @@ const installmentsIn = (purchases, month) => purchases.flatMap((purchase) => ins
   .filter((installment) => installment.month === month)
   .map(({ number, count, cents }) => ({ purchase, number, count, cents })));
 
+export const splitIn = (purchases, month) => installmentsIn(purchases, month).filter(({ count }) => count > 1);
+
 // The balance counts only the month's installment; the cap and the month's spending count the whole purchase on its day.
 export function balanceSpent(purchases, month) {
   const bought = purchases.filter(({ date }) => monthOf(date) === month);

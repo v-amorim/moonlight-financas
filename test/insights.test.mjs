@@ -32,7 +32,8 @@ test("the sample note shows what rose, and how much the same items cost more", (
   const store = sample();
   const draft = store.draftReceipt(sampleReceipt(TODAY));
   assert.deepEqual(priceRises(draft, store), [
-    { name: "Café", productId: "coffee", unit: "g", nowCents: 3780, beforeCents: 3380, store: "Atacado", date: "2026-12-15", extraCents: 400 }
+    { name: "Café", productId: "coffee", unit: "g", nowCents: 3780, beforeCents: 3380, store: "Atacado", date: "2026-12-15", extraCents: 400 },
+    { name: "Detergente", productId: "dish-soap", unit: "ml", nowCents: 598, beforeCents: 558, store: "Atacado", date: "2026-12-15", extraCents: 60 }
   ]);
   assert.deepEqual(priceDifference(draft, store), { cents: 460, items: 5 });
 });

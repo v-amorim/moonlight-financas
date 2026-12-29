@@ -240,6 +240,40 @@ def case_receipt(page, url):
     expect(page.get_by_label("Produto", exact=True)).to_have_value("Pão")
 
 
+def case_installments(page, url):
+    """A note paid by credit card in three times takes one part from this month's balance and one from the next."""
+    page.goto(f"{url}#saldo")
+    before = reais(page.locator(".big"))
+    expect(page.get_by_role("link", name="Parcelas")).to_have_count(0)
+    add(page, "Ler nota")
+    risen = page.locator("#page .row", has=page.locator(".up"))
+    expect(risen).to_have_count(2)
+    expect(risen.first).to_contain_text("Subiu, era R$")
+    count = page.locator("#installments")
+    expect(count).to_have_value("1 vez")
+    payment = section(page, "Pagamento")
+    expect(payment.get_by_role("button", name="Diminuir")).to_be_disabled()
+    payment.get_by_role("button", name="Aumentar").click()
+    expect(count).to_have_value("2 vezes")
+    count.click()
+    page.keyboard.type("48")
+    page.keyboard.press("Tab")
+    expect(count).to_have_value("48 vezes")
+    assert count.evaluate("input => input.scrollWidth <= input.clientWidth"), "the longest count is cut"
+    count.fill("3")
+    count.blur()
+    page.locator("#page .row", has_text="Café").click()
+    choose_category(page, "Lanches")
+    page.get_by_role("button", name="Trocar produto").click()
+    expect(count).to_have_value("3 vezes")
+    page.get_by_role("button", name="Salvar R$ 180,00").click()
+    page.goto(f"{url}#saldo")
+    parts = page.get_by_role("link", name="Parcelas")
+    expect(parts).to_contain_text("− 60,00")
+    expect(parts).to_contain_text("R$ 60 também em")
+    assert abs(before - 60 - reais(page.locator(".big"))) <= 1
+
+
 def enter(page, url):
     with_login(page, url)
     sign_in(page, "ana")

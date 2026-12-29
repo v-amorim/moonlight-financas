@@ -1,4 +1,4 @@
-import { calendar, choiceMenu, MENUS, monthGrid, readTyped, slashed, suggestionMenu, written } from "./fields.js";
+import { calendar, choiceMenu, counted, MENUS, monthGrid, readTyped, slashed, suggestionMenu, written } from "./fields.js";
 import { addDays, addMonths, localToday, monthOf } from "./format.js";
 import { html } from "./html.js";
 import { plain } from "./names.js";
@@ -135,12 +135,15 @@ function moveInGrid(across, down) {
 }
 
 function setNumber(input, value) {
-  const { min, max } = input.dataset;
-  input.value = Math.min(Math.max(value, min), max);
+  const { min, max, one, many } = input.dataset;
+  const next = Math.min(Math.max(value, min), max);
+  input.value = counted(next, one, many);
   const [less, more] = input.parentElement.querySelectorAll("[data-step]");
-  less.disabled = input.value === min;
-  more.disabled = input.value === max;
+  less.disabled = next === Number(min);
+  more.disabled = next === Number(max);
 }
+
+const numberIn = (text) => Number(text.replace(/\D/g, ""));
 
 function markMissing(input) {
   if (input.getAttribute("aria-invalid") === "true") return;
@@ -195,7 +198,8 @@ function onClick({ target, detail }) {
   else if (count) turn(Number(count));
   else if (step) {
     const input = button.parentElement.querySelector("input");
-    setNumber(input, Number(input.value) + Number(step));
+    setNumber(input, numberIn(input.value) + Number(step));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
     // Only for the keyboard: on a phone the field would open the keypad.
     if (button.disabled && detail === 0) input.focus();
   }
@@ -216,7 +220,7 @@ function onChange({ target }) {
     const input = valueOf(target);
     setValue(input, readTyped(target.value, target.dataset.typed, { today: localToday(), max: input.dataset.max }) ?? input.value);
   } else if (target.dataset.min) {
-    setNumber(target, Number(target.value.replace(/\D/g, "")) || target.defaultValue);
+    setNumber(target, numberIn(target.value) || numberIn(target.defaultValue));
   }
 }
 
@@ -227,6 +231,8 @@ export function startControls(suggestions) {
   document.addEventListener("input", onInput);
   document.addEventListener("change", onChange);
   document.addEventListener("keydown", onKey);
+  // Typing replaces "1 vez" whole, or the new digits would join the old one.
+  document.addEventListener("focusin", ({ target }) => { if (target.dataset.one) target.select(); });
   let closedByTap = false;
   const leave = ({ target }) => {
     const own = opener && [popup, opener.closest(".pick") ?? opener, ...opener.labels];

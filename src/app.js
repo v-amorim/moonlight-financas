@@ -5,6 +5,7 @@ import { connect } from "./firebase.js";
 import { dateIn, localToday, longDate, money, monthOf, MONTHS } from "./format.js";
 import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
+import { priceRises } from "./insights.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
 import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentOf, side, tabs } from "./nav.js";
@@ -57,7 +58,7 @@ const PAGES = {
   estoque: () => stockPage(store, today),
   ler: (key) => scanPage(notes.find(key), reader.problem()),
   chave: keyPage,
-  nota: (key) => receiptPage(draftOf(key), today),
+  nota: (key) => receiptPage(draftOf(key), priceRises(draftOf(key), store), today),
   gasto: () => expensePage(store, today),
   tetos: () => capsPage(store, today),
   ajustes: () => settingsPage(showsMoon(), Boolean(account)),
@@ -494,6 +495,10 @@ document.addEventListener("input", ({ target }) => {
 
 document.addEventListener("change", ({ target }) => {
   if (target.name === "moon") setMoon(target.checked);
+  if (target.name === "installments") {
+    const count = digitsOf(target.value);
+    draft.installments = count > 1 ? { count, first: monthOf(draft.receipt.issuedAt) } : undefined;
+  }
   if (target.name === "tick") {
     store.tick(target.value, target.checked, today);
     session?.push();

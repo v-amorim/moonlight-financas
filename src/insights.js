@@ -4,7 +4,7 @@ import { daysBetween } from "./format.js";
 import { mergeSameDay, usePerDay } from "./stock.js";
 import { createStore } from "./store.js";
 
-export const RISE_FLOOR = 0.1;
+export const RISE_FLOOR = 0.05;
 export const SURE_PURCHASES = 4;
 export const FORGOTTEN_DAYS = 90;
 const MONTH_DAYS = 30;

@@ -3,6 +3,7 @@ import { monthBars } from "./charts.js";
 import { choiceField, dateField, monthField, numberField, REPEATS } from "./fields.js";
 import { addMonths, dueName, longDate, money, monthName, monthOf, MONTHS, reais } from "./format.js";
 import { html, icon, tile } from "./html.js";
+import { balanceSpent, splitIn } from "./installments.js";
 import { billPlan, dueSoon, goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
 import { plain } from "./names.js";
 import { amount, big, card, empty, head, linkRow, minus, panel, plural, row, section } from "./parts.js";
@@ -56,9 +57,12 @@ function goalText(goal, today) {
 const goalRow = (goal, today) => html`<a class="cap" href="#meta/${goal.id}"><div><span class="name">${tile(pictureOf(goal.name, "goal"))}${goal.name}</span>
   <span class="mute">${reais(goal.savedCents)} de ${reais(goal.targetCents)}</span></div>${track(goal.savedCents / goal.targetCents * 100)}<div class="mute under">${goalText(goal, today)}</div></a>`;
 
+const nextSplit = (cents, nextCents, month) => (nextCents ? `${reais(nextCents)} ${cents === nextCents ? "também " : ""}em ${month}` : `Nada em ${month}`);
+
 export function balancePage(store, today) {
   const month = monthOf(today);
-  const spentCents = Object.values(store.spent(month)).reduce((all, cents) => all + cents, 0);
+  const { spentCents, mealCents } = balanceSpent(store.purchases(), month);
+  const [split, splitNext] = [month, addMonths(month, 1)].map((each) => splitIn(store.purchases(), each));
   const { incomes, billCount, billCents, savings, savingCents, savedCents, leftCents } = monthBalance({ bills: store.bills(), incomes: store.incomes(), spentCents, month });
   const [first, ...others] = savings;
   const saving = first && linkRow(others.length ? "contas" : `conta/${first.bill.id}`, "Para guardar", minus(savingCents),
@@ -73,7 +77,9 @@ export function balancePage(store, today) {
       ${big(`${leftCents < 0 ? "Falta" : "Sobra"} em ${lower(month, today)}`, reais(Math.abs(leftCents)))}
       ${card([earned.length ? earned : linkRow("entrada", "Entradas", amount(0), "Nenhuma ainda", "wallet"),
         later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, `Entra em ${longDate(income.date, today)}`, "wallet")),
-        linkRow("contas", "Contas", minus(billCents - savedCents), billCount ? billText : "Nenhuma conta", "bill"), saving, linkRow("compras", "Compras", minus(spentCents), "", "bag")])}
+        linkRow("contas", "Contas", minus(billCents - savedCents), billCount ? billText : "Nenhuma conta", "bill"), saving,
+        linkRow("compras", "Compras", minus(spentCents - total(split)), mealCents ? `Fora R$ ${money(mealCents)} pagos com vale` : "", "bag"),
+        split.length + splitNext.length > 0 && linkRow("compras", "Parcelas", minus(total(split)), nextSplit(total(split), total(splitNext), lower(addMonths(month, 1), today)), "list")])}
     </div>${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div>`;
 }
 

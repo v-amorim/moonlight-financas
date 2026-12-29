@@ -23,8 +23,10 @@ const typedField = (kind, action, size) => (name, value, max) => html`<span clas
 export const dateField = typedField("date", "Abrir calendário", 10);
 export const monthField = typedField("month", "Escolher mês", 7);
 
-export const numberField = ({ id, name, value, min, max }) => html`<span class="well number"><button type="button" data-step="-1" aria-label="Diminuir" ${value <= min && "disabled"}>${icon("minus")}</button>
-  <input id="${id}" name="${name}" inputmode="numeric" autocomplete="off" maxlength="${String(max).length}" value="${value}" data-min="${min}" data-max="${max}">
+export const counted = (value, one, many) => (one ? `${value} ${value === 1 ? one : many}` : String(value));
+
+export const numberField = ({ id, name, value, min, max, unit: [one, many] = [] }) => html`<span class="well number ${one && "worded"}"><button type="button" data-step="-1" aria-label="Diminuir" ${value <= min && "disabled"}>${icon("minus")}</button>
+  <input id="${id}" name="${name}" inputmode="numeric" autocomplete="off" maxlength="${counted(max, one, many).length}" value="${counted(value, one, many)}" data-min="${min}" data-max="${max}" ${one && html`data-one="${one}" data-many="${many}"`}>
   <button type="button" data-step="1" aria-label="Aumentar" ${value >= max && "disabled"}>${icon("plus")}</button></span>`;
 
 const option = (name, chosen, picture) => html`<button type="button" class="option" role="option" aria-selected="${String(chosen)}" data-choose="${name}" tabindex="-1">
