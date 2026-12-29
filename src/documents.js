@@ -1,0 +1,52 @@
+// How the house becomes documents, one per record, so two devices changing different records never overwrite each other.
+const byId = { id: (entry) => entry.id };
+const byDay = { id: ({ productId, date }) => `${productId} ${date}` };
+const LISTS = {
+  products: byId, purchases: byId, bills: byId, incomes: byId, goals: byId, restocks: byId,
+  endings: byDay,
+  added: { id: (name) => name, write: (name) => ({ name }), read: ({ name }) => name },
+  cart: { id: ({ name }) => name }
+};
+const MAPS = { links: "link", caps: "cents" };
+const SEALED = new Set(["caps", "bills", "incomes", "goals"]);
+
+const kindOf = (path) => path.split("/")[0];
+export const isSealed = (path) => SEALED.has(kindOf(path));
+
+// A name can hold a slash, which would split the path.
+const pathOf = (kind, id) => `${kind}/${encodeURIComponent(id)}`;
+
+export function toDocuments({ sealed, ...data }) {
+  const house = { ...data, ...sealed };
+  const lists = Object.entries(LISTS).flatMap(([kind, { id, write = (entry) => entry }]) =>
+    house[kind].map((entry) => [pathOf(kind, id(entry)), write(entry)]));
+  const maps = Object.entries(MAPS).flatMap(([kind, field]) =>
+    Object.entries(house[kind]).map(([key, value]) => [pathOf(kind, key), { key, [field]: value }]));
+  return new Map([...lists, ...maps]);
+}
+
+export function fromDocuments(documents) {
+  const house = Object.fromEntries([...Object.keys(LISTS).map((kind) => [kind, []]), ...Object.keys(MAPS).map((kind) => [kind, {}])]);
+  for (const [path, value] of documents) {
+    const kind = kindOf(path);
+    if (kind in MAPS) house[kind][value.key] = value[MAPS[kind]];
+    else house[kind].push((LISTS[kind].read ?? ((entry) => entry))(value));
+  }
+  const { caps, bills, incomes, goals, ...data } = house;
+  return { ...data, sealed: { caps, bills, incomes, goals } };
+}
+
+// Firestore returns fields in its own order, so equality ignores the order.
+function same(a, b) {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => key in b && same(a[key], b[key]));
+}
+
+// What to write to go from one set of documents to the other. A null value deletes.
+export function changes(before, after) {
+  const written = [...after].filter(([path, value]) => !before.has(path) || !same(before.get(path), value));
+  const deleted = [...before.keys()].filter((path) => !after.has(path)).map((path) => [path, null]);
+  return [...written, ...deleted];
+}

@@ -265,7 +265,7 @@ export function createStore({ products, purchases, links, endings, restocks, add
     markBought(productId, date) {
       const last = [...data.purchases.flatMap((purchase) => purchase.lines.map((line) => ({ ...line, date: purchase.date }))), ...data.restocks]
         .filter((entry) => entry.productId === productId).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
-      const restock = { productId, date, amount: last.amount, unit: last.unit };
+      const restock = { id: crypto.randomUUID(), productId, date, amount: last.amount, unit: last.unit };
       data.restocks.push(restock);
       const dropped = dropEndings([productId], date);
       return () => {
