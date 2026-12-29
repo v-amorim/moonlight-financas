@@ -126,8 +126,7 @@ function readWords(name) {
 const isOtherSize = (a, b) => Boolean(a.size && b.size) && (a.size.unit !== b.size.unit || a.size.amount !== b.size.amount);
 
 // A word left without a match on each side is a flavour or a kind, so those names are never surely the same.
-export function compareNames(one, other) {
-  const [a, b] = [readWords(one), readWords(other)];
+function compareWords(a, b) {
   const left = [...b.words];
   const without = (words, matches) => words.filter((word) => {
     const at = left.findIndex((candidate) => matches(word, candidate));
@@ -142,6 +141,8 @@ export function compareNames(one, other) {
   const score = 2 * shared / (a.words.length + b.words.length + 2 * sized);
   return { score, alike: score >= ALIKE_NAME, same: score >= SAME_NAME && !otherSize && !(unmatched.length && left.length) };
 }
+
+export const compareNames = (one, other) => compareWords(readWords(one), readWords(other));
 
 const CENT_SLACK = 1;
 const SCALE_SLACK = 10;
@@ -158,13 +159,13 @@ function groupBy(list, keyOf, join) {
 
 const joinEntries = (a, b) => ({
   ...a, quantity: a.quantity + b.quantity, cents: a.cents + b.cents, unitCents: a.unitCents === b.unitCents ? a.unitCents : null,
-  ...Object.fromEntries(["ids", "codes", "names", "parts"].map((key) => [key, [...a[key], ...b[key]]]))
+  ...Object.fromEntries(["ids", "codes", "names", "read", "parts"].map((key) => [key, [...a[key], ...b[key]]]))
 });
 
 const productKey = ({ productId, unit, unitCents, promo = null }) => (productId && unitCents !== null ? JSON.stringify([productId, unit, unitCents, promo]) : null);
 
 const readBought = (cart) => groupBy(cart.lines.map((line) => ({
-  ids: [line.id], codes: line.ean ? [line.ean] : [], names: [line.name], productId: line.productId, promo: line.promo,
+  ids: [line.id], codes: line.ean ? [line.ean] : [], names: [line.name], read: [readWords(line.name)], productId: line.productId, promo: line.promo,
   quantity: line.quantity, unit: line.unit, unitCents: line.unitCents, cents: lineCents(line),
   parts: isWeighed(line) ? line.packs.map(({ amount }) => amount) : [line.quantity]
 })), productKey, joinEntries);
@@ -174,7 +175,7 @@ function readCharged(items, productOf) {
     const { amount, unit } = stockAmount(item, null);
     const perUnit = stockAmount({ quantity: 1, unit: item.unit }, null).amount;
     return {
-      ids: [i], codes: item.code ? [item.code] : [], names: [item.name], productId: productOf(item) ?? null,
+      ids: [i], codes: item.code ? [item.code] : [], names: [item.name], read: [readWords(item.name)], productId: productOf(item) ?? null,
       quantity: amount, unit, unitCents: Math.round(item.unitPrice * 100 * PER_PRICE[unit] / perUnit), cents: item.totalCents, parts: [amount]
     };
   });
@@ -191,7 +192,7 @@ function readLink(line, charge, layout) {
 }
 
 function bestName(line, charge) {
-  const compared = line.names.flatMap((name) => charge.names.map((raw) => compareNames(name, raw)));
+  const compared = line.read.flatMap((one) => charge.read.map((other) => compareWords(one, other)));
   return compared.reduce((best, other) => (other.score > best.score ? other : best));
 }
 
