@@ -34,6 +34,17 @@ test("no page uses a control the browser draws in its own colours", () => {
   }
 });
 
+test("every icon the page and the manifest name exists, at the size they say", () => {
+  const read = (path, encoding) => readFileSync(new URL(`../${path}`, import.meta.url), encoding);
+  const named = [...read("index.html", "utf8").matchAll(/<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"/g)].map(([, path]) => path);
+  assert.equal(named.length, 3);
+  for (const path of named) assert.ok(read(path).length, path);
+  for (const { src, sizes } of [...JSON.parse(read("manifest.json", "utf8")).icons, { src: "assets/apple-touch-icon.png", sizes: "180x180" }]) {
+    const png = read(src);
+    assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, sizes, src);
+  }
+});
+
 test("a typed date takes its slashes from the digits and refuses what does not exist", () => {
   const read = (text, kind = "date", max) => readTyped(text, kind, { today: "2026-12-29", max });
   assert.equal(slashed("2912", "date"), "29/12");

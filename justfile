@@ -8,6 +8,10 @@ verify:
 screens case="":
     uv run --with playwright python -X utf8 test/screens.py {{case}}
 
+# Draw the PNG icons again after changing assets/icon.svg.
+icons:
+    uv run --with playwright python -X utf8 scripts/icons.py
+
 # Serve the app on this machine only, at http://127.0.0.1:8766.
 serve:
     npx --yes http-server -a 127.0.0.1 -p 8766 -c-1
