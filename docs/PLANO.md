@@ -9,6 +9,11 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 | Base | PWA no molde do academia: GitHub Pages, Firebase, login por pessoa | Securo e Actual com Grocy: exigem servidor ligado |
 | Quem vê | Todos da casa veem tudo | Extrato privado por pessoa |
 | Nota fiscal | QR Code, Cloudflare Worker, Sefaz, só pela chave e sem captcha. O Worker espera e repete quando a Sefaz derruba a conexão por excesso de pedidos. O CPF é descartado | Selenium com captcha. API oficial da Sefaz-SP: exige certificado digital do emitente |
+| Navegação | Barra embaixo com Início, Compras, Estoque e Adicionar, que serve para nota e gasto manual | Abrir na câmera, botões sem barra |
+| Início | Gasto do mês em destaque com o que resta embaixo, tetos e as duas últimas compras. Cada teto mostra nome, o que resta e uma barra fina | Só avisos, compras dentro de cada teto, tetos sem barra |
+| Gasto manual | Teclado já aberto no valor, com lugar, categoria e data preenchidos | Formulário comum, câmera e valor juntos |
+| Conferir a nota | Dúvidas no topo, os outros itens em linhas juntas, com a soma de cada categoria | Uma dúvida por vez, salvar sem conferir |
+| Tela do estoque | Por urgência: acabou, acaba esta semana, tem em casa. Botão Acabou em toda linha | Por categoria, lista de compras primeiro, quantidade com mais e menos |
 | Categorias | Regras por item, que aprendem com as correções | IA externa, categoria por loja |
 | Estoque | Mercado, limpeza e higiene. Ritmo estimado pelas compras, corrigido com um toque | Baixa manual de cada item |
 | Extrato | OFX do Nubank PF, cifrado no aparelho com a senha da casa. Perder a senha perde o extrato | Pluggy: um terceiro leria os dados |
