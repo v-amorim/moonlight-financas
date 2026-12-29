@@ -1,5 +1,6 @@
 import { CATEGORIES } from "./categories.js";
 import { monthChart, moon, runningTotals, stars } from "./charts.js";
+import { categoryField, dateField } from "./fields.js";
 import { dayName, daysLeft, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { duePanel } from "./money-pages.js";
@@ -121,21 +122,16 @@ export function receiptPage({ receipt, lines }, today) {
     <div class="foot"><button type="button" class="btn go" data-save-receipt>Salvar R$ ${money(receipt.totalCents)}</button></div>`;
 }
 
-const option = (selected) => (name) => html`<option ${name === selected && "selected"}>${name}</option>`;
-export const categoryOptions = (selected) => html`${CATEGORIES.map(option(selected))}`;
-
 export function expensePage(store, today) {
   const last = store.purchases().find((purchase) => !purchase.lines[0].productId);
-  const places = [...new Set(store.purchases().map((purchase) => purchase.store))];
   return html`${head("Novo gasto")}
     <form id="expense" class="stack">
       <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="0,00" aria-label="Valor em reais"></label>
       <div class="card">
-        <label class="row">${icon("pin")}<span>Onde</span><input name="store" list="places" autocomplete="off" value="${last?.store}"></label>
-        <label class="row">${icon("bag")}<span>Categoria</span><select name="category">${categoryOptions(last?.lines[0].category)}</select></label>
-        <label class="row">${icon("date")}<span>Data</span><input name="date" type="date" value="${today}" max="${today}" required></label>
+        <label class="row">${icon("pin")}<span>Onde</span><input name="store" data-suggest="places" autocomplete="off" value="${last?.store}"></label>
+        <label class="row">${icon("bag")}<span>Categoria</span>${categoryField(last?.lines[0].category ?? CATEGORIES[0])}</label>
+        <label class="row">${icon("date")}<span>Data</span>${dateField("date", today, today)}</label>
       </div>
-      <datalist id="places">${places.map((place) => html`<option value="${place}">`)}</datalist>
       <div class="foot"><button class="btn go" disabled>Salvar gasto</button></div>
     </form>`;
 }

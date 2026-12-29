@@ -11,8 +11,8 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).parent.parent
 FIT = """() => [...document.querySelectorAll("body *")].filter(e => { const r = e.getBoundingClientRect();
-  return r.width && !e.closest(".hidden, svg, datalist") && (r.right > innerWidth + 1 || r.left < -1) }).map(e => e.className || e.tagName)"""
-COVERED = """() => { scrollTo(0, 1e6); const last = [...document.querySelectorAll("#page > *:not(form), #page form > *:not(.foot)")].filter(e => !e.matches(".foot, datalist")).at(-1);
+  return r.width && !e.closest(".hidden, svg") && (r.right > innerWidth + 1 || r.left < -1) }).map(e => e.className || e.tagName)"""
+COVERED = """() => { scrollTo(0, 1e6); const last = [...document.querySelectorAll("#page > *:not(form), #page form > *:not(.foot)")].filter(e => !e.matches(".foot")).at(-1);
   const under = [...document.querySelectorAll("#bar, .foot")].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => r.top);
   return last.getBoundingClientRect().bottom <= Math.min(innerHeight, ...under) }"""
 
@@ -37,6 +37,16 @@ def add(page, name):
 
 def section(page, title):
     return page.locator("section", has=page.get_by_role("heading", name=title, exact=True))
+
+
+def choose_category(page, name):
+    page.get_by_label("Categoria", exact=True).filter(visible=True).click()
+    page.get_by_role("option", name=name).click()
+
+
+def inside(page, locator):
+    box, size = locator.bounding_box(), page.viewport_size
+    return box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= size["width"] and box["y"] + box["height"] <= size["height"]
 
 
 def check_fit(width, height, page, url):
@@ -126,7 +136,7 @@ def case_receipt(page, url):
     expect(fresh.locator(".row")).to_have_count(2)
     fresh.get_by_role("button", name="Trocar: Salgadinho").click()
     page.get_by_label("Produto", exact=True).fill("Pão")
-    page.get_by_label("Categoria").select_option("Mercado")
+    choose_category(page, "Mercado")
     page.get_by_role("button", name="Trocar produto").click()
     expect(fresh).to_contain_text("SALG ASSADO, Mercado")
     page.get_by_role("button", name="Salvar R$ 180,00").click()
@@ -159,7 +169,7 @@ def case_expense(page, url):
     expect(value).to_have_value("4,50")
     page.keyboard.type("0")
     page.get_by_label("Onde").fill("Padaria")
-    expect(page.locator("#expense").get_by_label("Categoria")).to_have_value("Lanches")
+    expect(page.locator("#expense").get_by_label("Categoria")).to_have_text("Lanches")
     page.get_by_label("Onde").fill("<b>Bar</b>")
     save.click()
     assert month_total(page) - before == 45
@@ -193,7 +203,7 @@ def case_opened(page, url):
     snack = page.locator("#page .row", has_text="1 × 9,50")
     snack.click()
     page.get_by_label("Produto", exact=True).fill("Pão")
-    page.get_by_label("Categoria").select_option("Mercado")
+    choose_category(page, "Mercado")
     page.get_by_role("button", name="Trocar produto").click()
     expect(snack).to_contain_text("Pão")
     page.get_by_role("button", name="Apagar compra").click()
@@ -205,7 +215,7 @@ def case_opened(page, url):
     page.get_by_role("link", name="Feira").first.click()
     page.locator("#page .row").click()
     expect(page.get_by_label("Produto", exact=True)).to_be_hidden()
-    page.get_by_label("Categoria").select_option("Casa")
+    choose_category(page, "Casa")
     page.get_by_role("button", name="Trocar categoria").click()
     expect(page.locator("#page .row")).to_contain_text("Casa")
     page.goto(f"{url}#compra/nothing")
@@ -356,6 +366,122 @@ def case_reports(page, url):
     assert page.locator(".bars").get_attribute("aria-label") != before
     expect(page.locator("main")).to_contain_text("Os dois meses até o dia")
     expect(page.locator(".badge").first).to_contain_text(re.compile("Subiu|Caiu"))
+
+
+def case_menus(page, url):
+    popup = page.locator("#popup")
+    page.goto(f"{url}#compras")
+    page.get_by_role("link", name="Feira").first.click()
+    page.locator("#page .row").click()
+    trigger = page.locator("#product-category")
+    trigger.click()
+    expect(popup.get_by_role("option")).to_have_count(6)
+    expect(popup.get_by_role("option", selected=True)).to_have_text("Mercado")
+    expect(popup.get_by_role("option", selected=True)).to_be_focused()
+    expect(popup).to_have_css("background-color", "rgb(28, 32, 51)")
+    assert inside(page, popup), popup.bounding_box()
+    trigger.click()
+    expect(popup).to_be_hidden()
+    trigger.press("Enter")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Escape")
+    expect(popup).to_be_hidden()
+    expect(page.locator("#product")).to_be_visible()
+    expect(trigger).to_be_focused()
+    expect(trigger).to_have_text("Mercado")
+    trigger.press("Enter")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(trigger).to_have_text("Lanches")
+    trigger.click()
+    page.mouse.click(195, 40)
+    expect(popup).to_be_hidden()
+    expect(page.locator("#product")).to_be_visible()
+    page.get_by_role("button", name="Trocar categoria").click()
+    expect(page.locator("#page .row")).to_contain_text("Lanches")
+
+
+def case_suggestions(page, url):
+    popup = page.locator("#popup")
+    page.goto(f"{url}#lista")
+    field = page.get_by_label("Adicionar item")
+    field.press_sequentially("de")
+    expect(popup.get_by_role("option")).to_have_text(["Detergente"])
+    expect(field).to_be_focused()
+    field.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(field).to_have_value("Detergente")
+    expect(field).to_be_focused()
+    expect(popup).to_be_hidden()
+    field.press("Enter")
+    expect(page.locator("#toast")).to_contain_text("Detergente")
+    page.goto(f"{url}#gasto")
+    page.get_by_label("Onde").fill("pad")
+    popup.get_by_role("option", name="Padaria").click()
+    expect(page.locator("#expense").get_by_label("Categoria")).to_have_text("Lanches")
+
+
+def case_dates(page, url):
+    popup = page.locator("#popup")
+    today = page.evaluate("import('/src/format.js').then(f => f.localToday())")
+    written = "/".join(reversed(today.split("-")))
+    page.goto(f"{url}#gasto")
+    typed = page.get_by_label("Data")
+    expect(typed).to_have_value(written)
+    page.get_by_role("button", name="Abrir calendário").click()
+    expect(popup.locator("[aria-pressed=true]")).to_be_focused()
+    expect(popup.get_by_role("button", name="Próximo mês")).to_be_disabled()
+    assert inside(page, popup), popup.bounding_box()
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Enter")
+    before = page.evaluate("day => import('/src/format.js').then(f => f.addDays(day, -7))", today)
+    expect(typed).to_have_value("/".join(reversed(before.split("-"))))
+    page.get_by_role("button", name="Abrir calendário").click()
+    popup.get_by_role("button", name="Mês anterior").click()
+    popup.get_by_role("button", name="Hoje").click()
+    expect(typed).to_have_value(written)
+    typed.fill("")
+    typed.press_sequentially("05012026")
+    expect(typed).to_have_value("05/01/2026")
+    typed.blur()
+    assert page.locator("[name=date]").input_value() == "2026-01-05"
+    for wrong in ("31022026", "01012099", ""):
+        typed.fill(wrong)
+        typed.blur()
+        expect(typed).to_have_value("05/01/2026")
+
+
+def case_money_fields(page, url):
+    popup = page.locator("#popup")
+    page.goto(f"{url}#conta")
+    day = page.get_by_label("Vence todo dia")
+    day.fill("40")
+    day.blur()
+    expect(day).to_have_value("31")
+    expect(page.get_by_role("button", name="Aumentar")).to_be_disabled()
+    page.get_by_role("button", name="Diminuir").click()
+    expect(day).to_have_value("30")
+    page.get_by_text("Vence todo dia").click()
+    expect(day).to_be_focused()
+    expect(day).to_have_value("30")
+    page.get_by_label("Valor em reais").fill("1.000,00")
+    page.get_by_role("button", name="Salvar").click()
+    name = page.get_by_label("Nome")
+    expect(page.get_by_role("alert")).to_have_text("Preencha este campo")
+    expect(name).to_be_focused()
+    name.fill("Gás")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    page.goto(f"{url}#meta/trip")
+    until = page.get_by_label("Até")
+    page.get_by_role("button", name="Escolher mês").click()
+    expect(popup.locator("[aria-pressed=true]")).to_be_focused()
+    assert inside(page, popup), popup.bounding_box()
+    popup.get_by_role("button", name="Próximo ano").click()
+    year = popup.locator(".turn b").inner_text()
+    popup.get_by_role("button", name="Mar").click()
+    expect(until).to_have_value(f"03/{year}")
+    page.get_by_role("button", name="Salvar").click()
+    expect(page.locator("a.cap", has_text="Viagem")).to_contain_text(f"março de {year}")
 
 
 def case_navigation(page, url):

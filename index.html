@@ -25,10 +25,9 @@
   <h2 id="product-title"></h2>
   <form method="dialog" class="stack">
     <label for="product-name">Produto</label>
-    <input id="product-name" class="field" list="product-names" autocomplete="off" required>
-    <datalist id="product-names"></datalist>
+    <input id="product-name" class="field" data-suggest="products" autocomplete="off" required>
     <label for="product-category">Categoria</label>
-    <select id="product-category" class="field"></select>
+    <div id="product-choice"></div>
     <button class="btn go" value="change">Trocar produto</button>
   </form>
 </dialog>

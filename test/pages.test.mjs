@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { calendar, readTyped, slashed, written } from "../src/fields.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "../src/money-pages.js";
 import { pricePage, purchasePage } from "../src/purchase.js";
 import { sampleData } from "../src/sample.js";
@@ -18,6 +20,33 @@ function drawAll(store, today) {
     ...store.bills().map((bill) => billForm(bill, today)), ...store.goals().map((goal) => goalForm(goal, today))
   ].map(String);
 }
+
+test("no page uses a control the browser draws in its own colours", () => {
+  const today = "2026-12-29";
+  for (const page of [...drawAll(createStore(sampleData(today)), today), readFileSync(new URL("../index.html", import.meta.url), "utf8")]) {
+    assert.doesNotMatch(page, /<select|<datalist|\slist="|type="(date|month|week|time|datetime-local|number|color|range|file)"/);
+  }
+});
+
+test("a typed date takes its slashes from the digits and refuses what does not exist", () => {
+  const read = (text, kind = "date", max) => readTyped(text, kind, { today: "2026-12-29", max });
+  assert.equal(slashed("2912", "date"), "29/12");
+  assert.equal(slashed("29122026", "date"), "29/12/2026");
+  assert.equal(written("2026-12-29"), "29/12/2026");
+  assert.deepEqual([read("05012027"), read("05/01/27"), read("0501"), read("29/02/2028")], ["2027-01-05", "2027-01-05", "2026-01-05", "2028-02-29"]);
+  assert.deepEqual(["", "5", "31/02/2026", "10/13/2026", "00/10/2026", "10/10/202"].map((text) => read(text)), Array(6).fill(null));
+  assert.deepEqual([read("30/12/2026", "date", "2026-12-29"), read("29/12/2026", "date", "2026-12-29")], [null, "2026-12-29"]);
+  assert.deepEqual([read("122027", "month"), read("13/2027", "month"), read("", "month")], ["2027-12", null, null]);
+});
+
+test("the calendar starts each month on its weekday, marks today and the choice, and stops at the limit", () => {
+  const drawn = String(calendar("2026-12", { chosen: "2026-12-05", today: "2026-12-29", max: "2026-12-29" }));
+  const days = drawn.match(/<button[^>]*data-choose="2026-12-\d\d"[^>]*>/g).slice(0, 31);
+  assert.equal(drawn.match(/<i><\/i>/g).length, 2);
+  assert.match(days[4], /aria-pressed="true"/);
+  assert.match(days[28], /aria-current="date"/);
+  assert.equal(days.filter((day) => /disabled/.test(day)).length, 2);
+});
 
 test("every page draws whole on the first day, the last day, in a short month, and with no data", () => {
   for (const today of ["2026-01-01", "2026-01-31", "2026-02-28", "2028-02-29", "2026-12-31"]) {

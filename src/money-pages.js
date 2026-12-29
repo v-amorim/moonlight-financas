@@ -1,5 +1,6 @@
 import { CATEGORIES } from "./categories.js";
 import { monthBars } from "./charts.js";
+import { dateField, monthField, numberField } from "./fields.js";
 import { addMonths, dueName, longDate, money, monthName, monthOf, reais } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { dueSoon, goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
@@ -83,7 +84,7 @@ export function reportsPage(store, today) {
       <div class="mute under">Os dois meses até o dia ${Number(today.slice(8))}</div></div>`}</div>`;
 }
 
-const field = (picture, name, input) => html`<label class="row">${icon(picture)}<span>${name}</span>${input}</label>`;
+const field = (picture, name, input, target) => html`<label class="row" ${target && html`for="${target}"`}>${icon(picture)}<span>${name}</span>${input}</label>`;
 const nameField = (value) => field("pen", "Nome", html`<input name="name" autocomplete="off" required maxlength="40" value="${value}">`);
 
 function moneyForm({ kind, id, title, cents, fields, remove, extra }) {
@@ -101,19 +102,19 @@ export function billForm(bill, today) {
   const paid = bill?.paid.filter((payment) => payment.month === month || monthOf(payment.on) === month);
   return moneyForm({
     kind: "bill", id: bill?.id, title: bill ? bill.name : "Nova conta", cents: bill?.cents, remove: "Apagar conta",
-    fields: [nameField(bill?.name), field("date", "Vence todo dia", html`<input name="day" type="number" inputmode="numeric" min="1" max="31" required value="${bill?.day ?? Number(today.slice(8))}">`)],
+    fields: [nameField(bill?.name), field("date", html`Vence todo dia<small>1 a 31</small>`, numberField({ id: "due-day", name: "day", value: bill?.day ?? Number(today.slice(8)), min: 1, max: 31 }), "due-day")],
     extra: paid?.map((payment) => html`<button type="button" class="btn" data-unpay="${bill.id} ${payment.month}">Desmarcar pagamento de ${lower(payment.month, today)}</button>`)
   });
 }
 
 export const incomeForm = (income, today) => moneyForm({
   kind: "income", id: income?.id, title: income ? income.name : "Nova entrada", cents: income?.cents, remove: "Apagar entrada",
-  fields: [nameField(income?.name), field("date", "Data", html`<input name="date" type="date" required value="${income?.date ?? today}">`),
+  fields: [nameField(income?.name), field("date", "Data", dateField("date", income?.date ?? today)),
     html`<label class="row">${icon("repeat")}<span>Todo mês</span><input type="checkbox" role="switch" class="switch" name="monthly" ${(income?.monthly ?? true) && "checked"}></label>`]
 });
 
 export const goalForm = (goal, today) => moneyForm({
   kind: "goal", id: goal?.id, title: goal ? goal.name : "Nova meta", cents: goal?.targetCents, remove: "Apagar meta",
   fields: [nameField(goal?.name), field("wallet", "Já guardado", html`<input name="saved" class="cents" inputmode="numeric" autocomplete="off" value="${money(goal?.savedCents ?? 0)}">`),
-    field("date", "Até", html`<input name="until" type="month" required pattern="[0-9]{4}-(0[1-9]|1[0-2])" value="${goal?.until ?? addMonths(monthOf(today), 12)}">`)]
+    field("date", "Até", monthField("until", goal?.until ?? addMonths(monthOf(today), 12)))]
 });

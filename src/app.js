@@ -1,3 +1,5 @@
+import { closePopup, setValue, startControls } from "./controls.js";
+import { categoryField } from "./fields.js";
 import { dateIn, localToday, longDate, money, monthOf } from "./format.js";
 import { html, icon } from "./html.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
@@ -7,7 +9,7 @@ import { sampleData, sampleReceipt } from "./sample.js";
 import { setMoon, showsMoon } from "./settings.js";
 import { listPage, listTotal } from "./shopping.js";
 import { createStore } from "./store.js";
-import { capsPage, categoryOptions, expensePage, homePage, purchaseList, purchasesPage, receiptPage, settingsPage, stockPage } from "./views.js";
+import { capsPage, expensePage, homePage, purchaseList, purchasesPage, receiptPage, settingsPage, stockPage } from "./views.js";
 
 const TOAST_TIME = 5000;
 const $ = (selector) => document.querySelector(selector);
@@ -49,6 +51,7 @@ function route() {
 
 function render() {
   const { page, id } = route();
+  closePopup();
   $("#page").innerHTML = html`${tabs(page)}${PAGES[page](id)}`;
   $("#bar").hidden = !inBar(page);
   $("#bar").innerHTML = bar(page);
@@ -109,14 +112,13 @@ function openProduct({ title, name = "", category }, save) {
   $("#product-title").textContent = title;
   field.value = name;
   field.disabled = field.hidden = $("[for=product-name]").hidden = !name;
-  $("#product-names").innerHTML = html`${store.products().map((product) => html`<option value="${product.name}">`)}`;
-  $("#product-category").innerHTML = categoryOptions(category);
+  $("#product-choice").innerHTML = categoryField(category, "product-category");
   $("#product [value=change]").textContent = name ? "Trocar produto" : "Trocar categoria";
   dialog.returnValue = "";
   dialog.onclose = () => {
     const typed = field.value.trim();
     if (dialog.returnValue !== "change" || (name && !typed)) return;
-    save({ name: typed, category: $("#product-category").value });
+    save({ name: typed, category: $("#product [name=category]").value });
     render();
   };
   dialog.showModal();
@@ -248,10 +250,10 @@ document.addEventListener("input", ({ target }) => {
     target.value = money(Math.min(digitsOf(target.value), 99999999));
   } else if (target.name === "store") {
     const known = store.purchases().find((purchase) => purchase.store === target.value && purchase.lines.length === 1);
-    if (known) target.form.elements.category.value = known.lines[0].category;
+    if (known) setValue(target.form.elements.category, known.lines[0].category);
   } else if (target.id === "product-name") {
     const known = store.findProduct(target.value);
-    if (known) $("#product-category").value = known.category;
+    if (known) setValue($("#product [name=category]"), known.category);
   } else if (target.classList.contains("well")) {
     const value = digitsOf(target.value);
     target.value = value ? value.toLocaleString("pt-BR") : "";
@@ -293,6 +295,11 @@ document.addEventListener("submit", (event) => {
 });
 
 addEventListener("popstate", showPage);
+
+startControls({
+  products: () => store.products().map((product) => product.name),
+  places: () => [...new Set(store.purchases().map((purchase) => purchase.store))]
+});
 
 $("#add .stack").innerHTML = html`${[["nota", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]].map(([page, picture, name]) =>
   html`<button type="button" class="btn" data-go="${page}">${icon(picture)}${name}</button>`)}`;
