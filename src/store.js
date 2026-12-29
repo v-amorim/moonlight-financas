@@ -175,7 +175,7 @@ export function createStore(house) {
       };
     },
 
-    saveReceipt({ receipt, lines }) {
+    saveReceipt({ receipt, lines, installments }) {
       const links = lines.map(({ item }) => linkKey(receipt.store.cnpj, item.code));
       const previous = lines.map(({ item }, i) => linkedProduct(links[i], item.name));
       const saved = lines.map(({ item, size, name, category }, i) => {
@@ -189,7 +189,8 @@ export function createStore(house) {
       const { freightCents, taxCents, payments } = receipt;
       data.purchases.push({
         id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10), totalCents: receipt.totalCents,
-        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), lines: spreadTotal(saved, receipt.totalCents)
+        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), ...(installments && { installments }),
+        lines: spreadTotal(saved, receipt.totalCents)
       });
       dropEndings(saved.map((line) => line.productId), receipt.issuedAt.slice(0, 10));
       // What is ticked in the list is in a shop's cart, which an online note says nothing about.
@@ -213,9 +214,13 @@ export function createStore(house) {
       if (on) data.cart.push({ name, date: today });
     },
 
-    saveExpense({ store, category, date, cents }) {
-      data.purchases.push({ id: crypto.randomUUID(), store: store.trim() || category, date, totalCents: cents, lines: [{ category, cents }] });
+    saveExpense({ store, category, date, cents, installments }) {
+      data.purchases.push({
+        id: crypto.randomUUID(), store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), lines: [{ category, cents }]
+      });
     },
+
+    setInstallments: (purchaseId, count, first) => undoable(() => { purchaseById(purchaseId).installments = { count, first }; }),
 
     changeLine(purchaseId, index, { name, category }) {
       const line = purchaseById(purchaseId).lines[index];
