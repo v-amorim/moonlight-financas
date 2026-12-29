@@ -34,7 +34,15 @@ small { display: block; }
 .panel { display: block; padding: var(--space-4); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: 0 2px 8px #0004; }
 .panel h2 { margin-bottom: var(--space-2); font-size: 15px; font-weight: 600; }
 .panel .row { min-height: 44px; }
-.columns { display: grid; gap: var(--space-3); }
+.columns, .split { display: grid; gap: var(--space-3); }
+.split { gap: var(--space-4); }
+.under { padding-top: var(--space-2); }
+.row > .tile + a { display: grid; align-content: center; min-height: 48px; }
+.badge.ok { color: #1dd57d; background: color-mix(in srgb, var(--success) 16%, var(--surface-1)); }
+.bars { display: block; width: 100%; max-width: 560px; height: auto; }
+.bars rect { fill: var(--surface-4); stroke: none; }
+.bars rect:last-of-type { fill: var(--primary); }
+.bars text { text-anchor: middle; }
 
 .tabs { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .tabs a { position: relative; flex: 1; line-height: 32px; text-align: center; border-radius: var(--radius-sm); color: var(--on-surface-muted); }
@@ -55,7 +63,7 @@ small { display: block; }
 .chart { display: block; width: 100%; height: auto; stroke-width: 2; }
 .prices { display: block; width: 100%; max-width: 560px; height: auto; stroke-width: 2; }
 .prices text, .prices rect { stroke: none; }
-.prices text, .chart text {fill: var(--on-surface-muted); stroke: none; font: 500 12px var(--font-sans); }
+.prices text, .bars text, .chart text {fill: var(--on-surface-muted); stroke: none; font: 500 12px var(--font-sans); }
 .chart line { stroke: var(--on-surface-muted); stroke-width: 1; stroke-dasharray: 4 4; }
 .chart path { stroke: var(--primary); }
 .chart rect { fill: var(--primary-70); stroke: none; }
@@ -111,7 +119,7 @@ small { display: block; }
 #bar a { color: var(--on-surface-muted); }
 #bar [aria-current] { background: var(--surface-3); color: var(--primary-70); }
 
-#toast { position: fixed; top: calc(var(--space-4) + env(safe-area-inset-top)); left: 50%; translate: -50%; display: none; align-items: center; justify-content: space-between; gap: var(--space-3); width: calc(min(100vw, 480px) - 48px); min-height: 48px; padding: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elevation-floating); }
+#toast { position: fixed; bottom: calc(88px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; display: none; align-items: center; justify-content: space-between; gap: var(--space-3); width: calc(min(100vw, 480px) - 48px); min-height: 48px; padding: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elevation-floating); }
 #toast.on { display: flex; }
 
 dialog { width: min(100vw, 480px); max-width: none; margin: auto auto 0; padding: var(--space-4) var(--space-6) calc(var(--space-6) + env(safe-area-inset-bottom)); color: inherit; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--elevation-floating); }
@@ -141,7 +149,8 @@ dialog .stack { gap: var(--space-2); }
   .overview .panel { padding: 0; border: 0; background: none; box-shadow: none; }
   .sky { margin: 0; }
   .columns { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: var(--space-6); }
-  #expense, #caps, #search, #list, #list-total, .head ~ .card, .head ~ .panel, .head ~ section { max-width: 640px; }
+  .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--space-6); }
+  #expense, #caps, .money, #search, #list, #list-total, .head ~ .card, .head ~ .panel, .head ~ section { max-width: 640px; }
   .foot { position: static; translate: none; width: auto; max-width: 640px; padding: 0; }
   dialog { width: 480px; margin: auto; padding: var(--space-6); border-radius: var(--radius-lg); }
 }

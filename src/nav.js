@@ -5,10 +5,13 @@ const GROUPS = [
   { name: "Início", picture: "home", pages: [{ id: "inicio", picture: "home", name: "Início" }] },
   { name: "Compras", picture: "bag", pages: [{ id: "compras", picture: "bag", name: "Compras" }] },
   { name: "Casa", picture: "box", pages: [{ id: "estoque", picture: "box", name: "Estoque" }, { id: "lista", picture: "list", name: "Lista de compras", tab: "Lista" }] },
-  { name: "Dinheiro", picture: "wallet", pages: [{ id: "tetos", picture: "cap", name: "Tetos" }] }
+  { name: "Dinheiro", picture: "wallet", pages: [
+    { id: "contas", picture: "bill", name: "Contas" }, { id: "saldo", picture: "goal", name: "Saldo e metas", tab: "Saldo" },
+    { id: "tetos", picture: "cap", name: "Tetos" }, { id: "relatorios", picture: "chart", name: "Relatórios" }
+  ] }
 ];
 const SETTINGS = { id: "ajustes", picture: "sliders", name: "Ajustes" };
-const PARENT = { compra: "compras", item: "compras" };
+const PARENT = { compra: "compras", item: "compras", conta: "contas", entrada: "saldo", meta: "saldo" };
 
 export const parentOf = (page) => PARENT[page];
 export const inBar = (page) => page === "item" || GROUPS.some(({ pages }) => pages.some(({ id }) => id === page));

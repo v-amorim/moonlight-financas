@@ -1,4 +1,4 @@
-import { addDays } from "./format.js";
+import { addDays, addMonths, dateIn, monthOf } from "./format.js";
 
 const CNPJ = "00.000.000/0001-91";
 
@@ -32,6 +32,26 @@ const EXPENSES = [
   [32, "Feira", "Mercado", 5200]
 ];
 
+function sampleMoney(today) {
+  const month = monthOf(today);
+  const bill = (id, name, date, cents) => {
+    const paid = date < today ? [{ month, cents, on: date }] : [];
+    return { id, name, day: Number(date.slice(8)), cents, from: monthOf(date), paid, ended: false };
+  };
+  return {
+    caps: { Mercado: 140000, Lanches: 25000, Limpeza: 15000, Higiene: 14000 },
+    bills: [
+      bill("rent", "Aluguel", dateIn(month, 5), 180000), bill("water", "Água", dateIn(month, 10), 8430), bill("gym", "Academia", dateIn(month, 15), 9990),
+      bill("power", "Energia", addDays(today, 1), 18740), bill("internet", "Internet", addDays(today, 2), 11990)
+    ],
+    incomes: [{ id: "salary", name: "Salário", date: dateIn(month, 5), cents: 650000, monthly: true }],
+    goals: [
+      { id: "trip", name: "Viagem", savedCents: 240000, targetCents: 600000, until: addMonths(month, 7) },
+      { id: "reserve", name: "Reserva", savedCents: 500000, targetCents: 1000000, until: addMonths(month, 12) }
+    ]
+  };
+}
+
 export function sampleData(today) {
   const receipts = VISITS.map(([ago, store, items]) => {
     const lines = Object.entries(items).map(([id, cents]) => {
@@ -46,11 +66,11 @@ export function sampleData(today) {
     products: PRODUCTS.map(({ id, name, category }) => ({ id, name, category })),
     purchases: [...receipts, ...expenses],
     links: Object.fromEntries(Object.values(STORES).flatMap((cnpj) => PRODUCTS.map(({ id, raw, code }) => [`${cnpj}:${code}`, { raw, productId: id }]))),
-    caps: { Mercado: 140000, Lanches: 25000, Limpeza: 15000, Higiene: 14000 },
     endings: [{ productId: "washing-powder", date: addDays(today, -2) }],
     restocks: [],
     added: ["Ovos"],
-    cart: []
+    cart: [],
+    sealed: sampleMoney(today)
   };
 }
 

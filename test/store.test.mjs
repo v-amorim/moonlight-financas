@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guessCategory } from "../src/categories.js";
-import { daysInMonth, runningTotals } from "../src/charts.js";
+import { runningTotals } from "../src/charts.js";
+import { daysInMonth, dueName } from "../src/format.js";
+import { goalPlan, listBills, monthBalance, spendingReport } from "../src/money.js";
 import { sampleData,sampleReceipt } from "../src/sample.js";
 import { readStock } from "../src/stock.js";
 import { createStore } from "../src/store.js";
@@ -152,6 +154,63 @@ test("saving a receipt takes what was bought off the shopping list and empties t
   for (const name of ["Ovos", "Sabão em pó"]) store.tick(name, true, TODAY);
   store.saveReceipt(store.draftReceipt(sampleReceipt(TODAY)));
   assert.deepEqual(listed(store), ["Sabão em pó", "Arroz", "Vela"]);
+});
+
+const billsOn = (store, today) => listBills(store.bills(), today).map(({ bill, month, paidOn }) => `${bill.name} ${month}${paidOn ? " paid" : ""}`);
+
+test("a paid bill leaves what is due, comes back next month, and can be undone", () => {
+  const store = open();
+  assert.deepEqual(billsOn(store, TODAY).slice(0, 2), ["Energia 2026-12", "Internet 2026-12"]);
+  const undo = store.payBill("power", MONTH, TODAY);
+  assert.deepEqual([billsOn(store, TODAY)[0], billsOn(store, TODAY).at(-1)], ["Internet 2026-12", "Energia 2026-12 paid"]);
+  assert.ok(billsOn(store, "2027-01-02").includes("Energia 2027-01"));
+  undo();
+  assert.ok(billsOn(store, "2027-01-02").includes("Energia 2026-12"), "an unpaid bill stays on the list in the next month");
+  store.payBill("power", MONTH, TODAY);
+  store.unpayBill("power", MONTH);
+  assert.equal(billsOn(store, TODAY)[0], "Energia 2026-12");
+});
+
+test("a new bill whose day passed starts next month, and changing its value keeps what was paid", () => {
+  const store = open();
+  assert.equal(store.saveBill("", { name: "Gás", day: 3, cents: 9000 }, TODAY).from, "2027-01");
+  assert.equal(billsOn(store, TODAY).at(-1), "Gás 2027-01");
+  assert.equal(store.saveBill("", { name: "Luz", day: 31, cents: 9000 }, TODAY).from, "2026-12");
+  store.saveBill("rent", { name: "Aluguel", day: 5, cents: 200000 }, TODAY);
+  const rent = (today) => listBills(store.bills(), today).find(({ bill, month }) => bill.id === "rent" && month === today.slice(0, 7)).cents;
+  assert.deepEqual([rent(TODAY), rent("2027-01-02")], [180000, 200000]);
+});
+
+test("the balance is income minus every bill of the month minus purchases, and an ended bill keeps what was paid", () => {
+  const store = open();
+  const balance = (month = MONTH) => monthBalance({ bills: store.bills(), incomes: store.incomes(), spentCents: 100000, month });
+  assert.deepEqual([balance().incomeCents, balance().billCents, balance().billCount, balance().leftCents], [650000, 229150, 5, 320850]);
+  store.endBill("rent");
+  store.endBill("power");
+  assert.deepEqual([balance().billCents, balance("2027-01").billCents], [229150 - 18740, 8430 + 9990 + 11990]);
+  store.saveIncome("", { name: "Freela", cents: 50000, date: "2026-12-10", monthly: false });
+  assert.deepEqual([balance().incomeCents, balance("2027-01").incomeCents, balance("2026-11").incomeCents], [700000, 650000, 0]);
+});
+
+test("a goal says how much to save per month until its last month", () => {
+  const goal = { savedCents: 240000, targetCents: 600000, until: "2027-07" };
+  assert.deepEqual(goalPlan(goal, TODAY), { stage: "saving", perMonthCents: 51500 });
+  assert.equal(goalPlan({ ...goal, until: "2026-12" }, TODAY).perMonthCents, 360000);
+  assert.equal(goalPlan({ ...goal, savedCents: 600000 }, TODAY).stage, "reached");
+  assert.equal(goalPlan({ ...goal, until: "2026-11" }, TODAY).stage, "late");
+});
+
+test("the report compares both months up to the same day and shows only months with data", () => {
+  const purchase = (date, category, cents) => ({ date, totalCents: cents, lines: [{ category, cents }] });
+  const report = spendingReport([purchase("2026-11-05", "Mercado", 100), purchase("2026-11-20", "Mercado", 900), purchase("2026-12-02", "Mercado", 300), purchase("2026-12-03", "Casa", 50)], "2026-12-10");
+  assert.deepEqual(report.totals, [{ month: "2026-11", cents: 1000 }, { month: "2026-12", cents: 350 }]);
+  assert.deepEqual(report.changes, [{ category: "Mercado", cents: 300, beforeCents: 100 }, { category: "Casa", cents: 50, beforeCents: 0 }]);
+  assert.equal(spendingReport([purchase("2025-01-01", "Casa", 1)], TODAY).totals.length, 6);
+});
+
+test("a due bill is named by how close it is", () => {
+  assert.deepEqual(["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-20", "2026-12-28", "2026-11-05"].map((date) => dueName(date, TODAY)),
+    ["Hoje", "Amanhã", "Quinta", "Dia 20", "Venceu ontem", "Venceu 5 de novembro"]);
 });
 
 test("the running total grows day by day and ends at today, without other months", () => {

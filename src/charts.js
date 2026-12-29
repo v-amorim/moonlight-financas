@@ -1,9 +1,7 @@
-import { addDays, daysBetween, monthName, monthOf, reais } from "./format.js";
+import { addDays, daysBetween, daysInMonth, monthName, monthOf, reais } from "./format.js";
 import { html } from "./html.js";
 
 const MOON = 72;
-
-export const daysInMonth = (month) => new Date(Date.UTC(...month.split("-").map(Number), 0)).getUTCDate();
 
 // One total per day, from day 1 to the given day.
 export function runningTotals(purchases, today) {
@@ -56,6 +54,22 @@ export function priceChart(entries) {
       ${own.map(({ date, cents }) => html`<rect x="${(x(date) - 3).toFixed(1)}" y="${(y(cents) - 3).toFixed(1)}" width="6" height="6" fill="${color}"/>`)}
       <rect x="${width - tail}" y="${(label - 4).toFixed(1)}" width="8" height="8" fill="${color}"/><text x="${width - tail + 12}" y="${(label + 4).toFixed(1)}">${store.length > LABEL_LETTERS ? `${store.slice(0, LABEL_LETTERS - 1)}…` : store}</text>`)}
     ${months.map((day, i) => i % step === 0 && html`<text x="${(x(day) + x(addDays(day, 28))) / 2}" y="${height - 4}" text-anchor="middle">${monthName(monthOf(day), day).slice(0, 3).toLowerCase()}</text>`)}</svg>`;
+}
+
+const BAR = 40;
+
+export function monthBars(totals) {
+  const [width, height] = [308, 140];
+  const top = Math.max(...totals.map(({ cents }) => cents), 1);
+  const step = width / totals.length;
+  return html`<svg class="bars" viewBox="0 0 ${width} ${height}" role="img" aria-label="Gasto por mês: ${totals.map(({ month, cents }) => `${monthName(month, month).toLowerCase()} ${reais(cents)}`).join(", ")}">
+    ${totals.map(({ month, cents }, i) => {
+      const middle = (i + 0.5) * step;
+      const size = cents / top * (height - 40);
+      return html`<rect x="${(middle - BAR / 2).toFixed(1)}" y="${(height - 20 - size).toFixed(1)}" width="${BAR}" height="${size.toFixed(1)}"/>
+      <text x="${middle.toFixed(1)}" y="${(height - 26 - size).toFixed(1)}">${Math.round(cents / 100).toLocaleString("pt-BR")}</text>
+      <text x="${middle.toFixed(1)}" y="${height - 4}">${monthName(month, month).slice(0, 3).toLowerCase()}</text>`;
+    })}</svg>`;
 }
 
 // The lit part shrinks from full to new as `lit` goes from 1 to 0.

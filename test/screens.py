@@ -39,14 +39,13 @@ def section(page, title):
     return page.locator("section", has=page.get_by_role("heading", name=title, exact=True))
 
 
-def case_fit(page, url):
-    for width, height in ((360, 640), (390, 844), (1024, 768), (1280, 800), (1920, 1080)):
-        page.set_viewport_size({"width": width, "height": height})
-        for name in ("inicio", "compras", "estoque", "nota", "gasto", "tetos", "ajustes", "lista", "compra/visit-9", "item/coffee", "item/rice"):
-            page.goto(f"{url}#{name}")
-            page.reload()
-            assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
-            assert page.evaluate(COVERED), (width, name, "content ends under the bottom bar")
+def check_fit(width, height, page, url):
+    page.set_viewport_size({"width": width, "height": height})
+    for name in ("inicio", "compras", "estoque", "nota", "gasto", "tetos", "ajustes", "lista", "contas", "saldo", "relatorios", "conta", "conta/rent", "entrada", "meta/trip", "compra/visit-9", "item/coffee", "item/rice"):
+        page.goto(f"{url}#{name}")
+        page.reload()
+        assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
+        assert page.evaluate(COVERED), (width, name, "content ends under the bottom bar")
 
 
 def shown(locator):
@@ -88,7 +87,7 @@ def case_desktop(page, url):
     shopping.get_by_role("button", name="Comprei: Sabão em pó").click()
     expect(shopping).not_to_contain_text("Sabão em pó")
     menu = page.locator("#side")
-    for name in ("Compras", "Estoque", "Lista de compras", "Tetos", "Ajustes"):
+    for name in ("Compras", "Estoque", "Lista de compras", "Contas", "Saldo e metas", "Tetos", "Relatórios", "Ajustes"):
         menu.get_by_role("link", name=name, exact=True).click()
         expect(page.locator("h1")).to_have_text(name)
         expect(menu.locator("[aria-current=page]")).to_have_text(name)
@@ -273,6 +272,79 @@ def case_caps(page, url):
     expect(caps).not_to_contain_text("Passou")
 
 
+def reais(locator):
+    return int(re.sub(r"\D", "", locator.inner_text()))
+
+
+def case_bills(page, url):
+    tab(page, "Dinheiro")
+    assert page.locator(".tabs a").all_inner_texts() == ["Contas", "Saldo", "Tetos", "Relatórios"]
+    due = page.locator(".big")
+    before = reais(due)
+    add(page, "Nova conta")
+    expect(page.get_by_label("Valor em reais")).to_be_focused()
+    page.keyboard.type("10000")
+    page.get_by_label("Nome").fill("<i>Gás</i>")
+    page.get_by_role("button", name="Salvar").click()
+    row = page.locator("#page .row", has_text="<i>Gás</i>")
+    expect(row).to_contain_text("Hoje")
+    assert reais(due) == before + 100
+    row.get_by_role("button", name="Paguei").click()
+    expect(row).to_contain_text("Paga dia")
+    assert reais(due) == before
+    page.get_by_role("button", name="Desfazer").click()
+    assert reais(due) == before + 100
+    row.get_by_role("button", name="Paguei").click()
+    row.get_by_role("link").click()
+    page.get_by_role("button", name="Desmarcar pagamento").click()
+    expect(row.get_by_role("button", name="Paguei")).to_be_visible()
+    row.get_by_role("link").click()
+    page.get_by_role("button", name="Apagar conta").click()
+    expect(row).to_have_count(0)
+    page.get_by_role("button", name="Desfazer").click()
+    expect(row).to_have_count(1)
+
+
+def case_balance(page, url):
+    page.goto(f"{url}#saldo")
+    left = page.locator(".big")
+    before = reais(left)
+    page.get_by_role("link", name="Entradas").click()
+    page.get_by_label("Valor em reais").fill("7.000,00")
+    page.get_by_role("button", name="Salvar").click()
+    assert reais(left) == before + 500
+    add(page, "Nova entrada")
+    page.keyboard.type("10000")
+    page.get_by_label("Nome").fill("Freela")
+    page.get_by_role("button", name="Salvar").click()
+    assert reais(left) == before + 600
+    expect(page.get_by_role("link", name="Salário")).to_be_visible()
+    trip = page.locator("a.cap", has_text="Viagem")
+    expect(trip).to_contain_text("Guardar R$ 515 por mês até")
+    trip.click()
+    page.get_by_label("Já guardado").fill("6.000,00")
+    page.get_by_role("button", name="Salvar").click()
+    expect(trip).to_contain_text("Meta alcançada")
+    trip.click()
+    page.get_by_role("button", name="Apagar meta").click()
+    expect(trip).to_have_count(0)
+
+
+def case_reports(page, url):
+    page.goto(f"{url}#relatorios")
+    bars = page.locator(".bars rect")
+    assert 2 <= bars.count() <= 3
+    before = page.locator(".bars").get_attribute("aria-label")
+    add(page, "Lançar gasto")
+    page.keyboard.type("50000")
+    page.get_by_role("button", name="Salvar gasto").click()
+    tab(page, "Dinheiro")
+    page.locator(".tabs").get_by_role("link", name="Relatórios").click()
+    assert page.locator(".bars").get_attribute("aria-label") != before
+    expect(page.locator("main")).to_contain_text("Os dois meses até o dia")
+    expect(page.locator(".badge").first).to_contain_text(re.compile("Subiu|Caiu"))
+
+
 def case_navigation(page, url):
     tab(page, "Compras")
     add(page, "Lançar gasto")
@@ -283,7 +355,9 @@ def case_navigation(page, url):
     expect(page.locator("#add")).to_be_hidden()
 
 
-CASES = {name[5:]: check for name, check in list(globals().items()) if name.startswith("case_")}
+SIZES = ((360, 640), (390, 844), (1024, 768), (1280, 800), (1920, 1080))
+CASES = {f"fit-{width}": functools.partial(check_fit, width, height) for width, height in SIZES}
+CASES |= {name[5:]: check for name, check in list(globals().items()) if name.startswith("case_")}
 
 
 class Server(http.server.ThreadingHTTPServer):

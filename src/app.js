@@ -1,5 +1,6 @@
-import { localToday, money } from "./format.js";
+import { dateIn, localToday, longDate, money, monthOf } from "./format.js";
 import { html, icon } from "./html.js";
+import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
 import { bar, inBar, parentOf, side, tabs } from "./nav.js";
 import { pricePage,purchasePage } from "./purchase.js";
 import { sampleData, sampleReceipt } from "./sample.js";
@@ -28,14 +29,22 @@ const PAGES = {
   ajustes: () => settingsPage(showsMoon()),
   compra: (id) => purchasePage(store.purchase(id), today),
   item: (id) => pricePage(store.prices(id), today),
-  lista: () => listPage(store, today)
+  lista: () => listPage(store, today),
+  contas: () => billsPage(store, today),
+  saldo: () => balancePage(store, today),
+  relatorios: () => reportsPage(store, today),
+  conta: (id) => billForm(store.bill(id), today),
+  entrada: (id) => incomeForm(store.income(id), today),
+  meta: (id) => goalForm(store.goal(id), today)
 };
-const FIND = { compra: store.purchase, item: store.prices };
+const FIND = { compra: store.purchase, item: store.prices, conta: store.bill, entrada: store.income, meta: store.goal };
+const FORMS = new Set(["conta", "entrada", "meta"]);
 
 function route() {
   const [page, id] = location.hash.slice(1).split("/");
   if (!(page in PAGES)) return { page: "inicio" };
-  return FIND[page] && !FIND[page](id) ? { page: parentOf(page) } : { page, id };
+  const isNew = FORMS.has(page) && !id;
+  return FIND[page] && !isNew && !FIND[page](id) ? { page: parentOf(page) } : { page, id };
 }
 
 function render() {
@@ -50,7 +59,8 @@ function showPage() {
   today = localToday();
   render();
   scrollTo(0, 0);
-  if (route().page === "gasto") focusValue();
+  const { page, id } = route();
+  if (page === "gasto" || (FORMS.has(page) && !id)) focusValue();
   else $("#page").focus({ preventScroll: true });
 }
 
@@ -79,7 +89,7 @@ function hideToast() {
 }
 
 function focusValue() {
-  const input = $("#expense [name=value]");
+  const input = $("#page [name=value]");
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
 }
@@ -132,6 +142,56 @@ function removePurchase() {
   toast(`Compra apagada: ${place}, R$ ${money(totalCents)}`, restore);
 }
 
+function payBill(value) {
+  const [id, month] = value.split(" ");
+  toast(`${store.bill(id).name}: paga`, store.payBill(id, month, today));
+  render();
+}
+
+function unpayBill(value) {
+  const [id, month] = value.split(" ");
+  store.unpayBill(id, month);
+  goBack();
+  toast(`${store.bill(id).name}: pagamento desmarcado`);
+}
+
+const MONEY = {
+  bill: { find: store.bill, remove: store.endBill, done: "Conta apagada" },
+  income: { find: store.income, remove: store.removeIncome, done: "Entrada apagada" },
+  goal: { find: store.goal, remove: store.removeGoal, done: "Meta apagada" }
+};
+
+function removeMoney(value) {
+  const [kind, id] = value.split(" ");
+  const { find, remove, done } = MONEY[kind];
+  const { name } = find(id);
+  const restore = remove(id);
+  goBack();
+  toast(`${done}: ${name}`, restore);
+}
+
+function saveMoney(form, fields) {
+  const cents = digitsOf(fields.get("value"));
+  const name = fields.get("name").trim();
+  if (!cents || !name) return;
+  const id = form.dataset.id;
+  if (form.id === "bill") {
+    const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents }, today);
+    finishMoney(from > monthOf(today) ? `Conta salva: vence ${longDate(dateIn(from, day), today)}` : "Conta salva");
+  } else if (form.id === "income") {
+    store.saveIncome(id, { name, cents, date: fields.get("date"), monthly: fields.has("monthly") });
+    finishMoney("Entrada salva");
+  } else {
+    store.saveGoal(id, { name, targetCents: cents, savedCents: digitsOf(fields.get("saved")), until: fields.get("until") });
+    finishMoney("Meta salva");
+  }
+}
+
+function finishMoney(message) {
+  go(parentOf(route().page), { replace: true });
+  toast(message);
+}
+
 function saveReceipt() {
   const { receipt } = draft;
   const repeated = store.purchase(receipt.key);
@@ -152,7 +212,10 @@ const ACTIONS = {
   change: changeDraft,
   fix: fixLine,
   removePurchase,
-  saveReceipt
+  saveReceipt,
+  pay: payBill,
+  unpay: unpayBill,
+  removeMoney
 };
 
 document.addEventListener("click", (event) => {
@@ -183,6 +246,8 @@ document.addEventListener("input", ({ target }) => {
     target.value = money(cents);
     target.style.width = `${target.value.length}ch`;
     target.form.querySelector(".go").disabled = cents === 0;
+  } else if (target.classList.contains("cents")) {
+    target.value = money(Math.min(digitsOf(target.value), 99999999));
   } else if (target.name === "store") {
     const known = store.purchases().find((purchase) => purchase.store === target.value && purchase.lines.length === 1);
     if (known) target.form.elements.category.value = known.lines[0].category;
@@ -213,6 +278,8 @@ document.addEventListener("submit", (event) => {
     store.saveExpense({ store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents });
     go("inicio", { replace: true });
     toast(`Gasto salvo: R$ ${money(cents)}`);
+  } else if (event.target.classList.contains("money")) {
+    saveMoney(event.target, fields);
   } else if (event.target.id === "list") {
     const name = fields.get("item").trim();
     if (!name) return;
@@ -229,6 +296,6 @@ document.addEventListener("submit", (event) => {
 
 addEventListener("popstate", showPage);
 
-$("#add [data-go=nota]").innerHTML = html`${icon("scan")}Ler nota`;
-$("#add [data-go=gasto]").innerHTML = html`${icon("pen")}Lançar gasto`;
+$("#add .stack").innerHTML = html`${[["nota", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]].map(([page, picture, name]) =>
+  html`<button type="button" class="btn" data-go="${page}">${icon(picture)}${name}</button>`)}`;
 showPage();

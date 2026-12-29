@@ -1,5 +1,5 @@
 import { guessCategory, STOCKED } from "./categories.js";
-import { monthOf } from "./format.js";
+import { addMonths, dateIn, monthOf } from "./format.js";
 import { cleanName, plain, stockAmount } from "./names.js";
 import { readStock } from "./stock.js";
 
@@ -17,8 +17,10 @@ function spreadDiscount(lines, totalCents) {
 }
 
 // The only file that knows where the data lives. Today it is memory, so a reload brings the sample back.
-export function createStore({ products, purchases, links, caps, endings, restocks, added, cart }) {
-  const data = structuredClone({ products, purchases, links, caps, endings, restocks, added, cart });
+// `sealed` holds only what the house password will encrypt before it leaves the device; `data` stays readable.
+export function createStore({ products, purchases, links, endings, restocks, added, cart, sealed: { caps, bills, incomes, goals } }) {
+  const data = structuredClone({ products, purchases, links, endings, restocks, added, cart });
+  const sealed = structuredClone({ caps, bills, incomes, goals });
 
   const sameName = (a, b) => plain(a) === plain(b);
   const findProduct = (name) => data.products.find((product) => sameName(product.name, name));
@@ -80,12 +82,30 @@ export function createStore({ products, purchases, links, caps, endings, restock
     });
   }
 
+  function saveIn(kind, id, fields) {
+    const existing = sealed[kind].find((entry) => entry.id === id);
+    if (existing) Object.assign(existing, fields);
+    else sealed[kind].push({ id: crypto.randomUUID(), ...fields });
+  }
+
+  function removeFrom(kind, id) {
+    const before = sealed[kind];
+    sealed[kind] = before.filter((entry) => entry.id !== id);
+    return () => { sealed[kind] = before; };
+  }
+
   return {
     stock,
     shoppingList,
     products: () => data.products,
     findProduct,
-    caps: () => data.caps,
+    caps: () => sealed.caps,
+    bills: () => sealed.bills,
+    incomes: () => sealed.incomes,
+    goals: () => sealed.goals,
+    bill: (id) => sealed.bills.find((bill) => bill.id === id),
+    income: (id) => sealed.incomes.find((income) => income.id === id),
+    goal: (id) => sealed.goals.find((goal) => goal.id === id),
     purchases: () => [...data.purchases].sort((a, b) => b.date.localeCompare(a.date)),
     purchase: purchaseById,
 
@@ -174,8 +194,48 @@ export function createStore({ products, purchases, links, caps, endings, restock
     },
 
     saveCaps(next) {
-      data.caps = next;
+      sealed.caps = next;
     },
+
+    // A new bill whose day already passed starts next month.
+    saveBill(id, { name, day, cents }, today) {
+      const bill = sealed.bills.find((other) => other.id === id);
+      if (bill) return Object.assign(bill, { name, day, cents });
+      const from = dateIn(monthOf(today), day) < today ? addMonths(monthOf(today), 1) : monthOf(today);
+      const added = { id: crypto.randomUUID(), name, day, cents, from, paid: [], ended: false };
+      sealed.bills.push(added);
+      return added;
+    },
+
+    payBill(id, month, today) {
+      const bill = sealed.bills.find((other) => other.id === id);
+      const payment = { month, cents: bill.cents, on: today };
+      bill.paid.push(payment);
+      return () => { bill.paid = bill.paid.filter((other) => other !== payment); };
+    },
+
+    unpayBill(id, month) {
+      const bill = sealed.bills.find((other) => other.id === id);
+      bill.paid = bill.paid.filter((payment) => payment.month !== month);
+    },
+
+    // What was already paid stays in the balance, so the bill ends instead of leaving.
+    endBill(id) {
+      const bill = sealed.bills.find((other) => other.id === id);
+      bill.ended = true;
+      return () => { bill.ended = false; };
+    },
+
+    saveIncome(id, fields) {
+      saveIn("incomes", id, fields);
+    },
+
+    saveGoal(id, fields) {
+      saveIn("goals", id, fields);
+    },
+
+    removeIncome: (id) => removeFrom("incomes", id),
+    removeGoal: (id) => removeFrom("goals", id),
 
     markOut(productId, date) {
       const ending = { productId, date };
