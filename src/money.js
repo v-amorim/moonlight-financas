@@ -2,28 +2,84 @@ import { addDays, addMonths, dateIn, monthOf, monthsBetween } from "./format.js"
 
 const isPaid = (bill, month) => bill.paid.some((payment) => payment.month === month);
 const due = (bill, month) => ({ bill, month, date: dateIn(month, bill.day), cents: bill.cents, paidOn: null });
+const repeatOf = (bill) => bill.repeat ?? "month";
+const monthsUntil = (from, month) => Array.from({ length: Math.max(0, monthsBetween(from, month)) }, (_, i) => addMonths(from, i));
+const perMonth = (cents, months) => Math.ceil(cents / months / 100) * 100;
+
+// The month a bill began. A counted one can begin before `from`, with its first `done` payments made outside the app.
+export const firstMonth = (bill) => addMonths(bill.from, -(bill.done ?? 0));
+
+function isDue(bill, month) {
+  const passed = monthsBetween(bill.from, month);
+  if (passed < 0) return false;
+  if (repeatOf(bill) === "year") return passed % 12 === 0;
+  return repeatOf(bill) !== "times" || passed < bill.times - (bill.done ?? 0);
+}
+
+function nextUnpaid(bill, month) {
+  const start = bill.from > month ? bill.from : month;
+  const ahead = bill.paid.filter((payment) => payment.month >= start).length;
+  return monthsUntil(start, addMonths(start, 12 * (ahead + 1))).find((next) => isDue(bill, next) && !isPaid(bill, next));
+}
 
 function monthBills(bills, month) {
   return bills.flatMap((bill) => {
     const payment = bill.paid.find((entry) => entry.month === month);
     if (payment) return [{ ...due(bill, month), cents: payment.cents, paidOn: payment.on }];
-    return bill.ended || bill.from > month ? [] : [due(bill, month)];
+    return bill.ended || !isDue(bill, month) ? [] : [due(bill, month)];
   });
 }
 
-// First what is still due, by date, months left unpaid included; then what was paid; last the bills that start in a later month.
+// First what is still due, by date, months left unpaid included; then what was paid; last the bills only due in a later month.
 export function listBills(bills, today) {
   const month = monthOf(today);
-  const late = bills.filter((bill) => !bill.ended).flatMap((bill) => Array.from({ length: Math.max(0, monthsBetween(bill.from, month)) }, (_, i) => addMonths(bill.from, i))
-    .filter((past) => !isPaid(bill, past)).map((past) => due(bill, past)));
+  const late = bills.filter((bill) => !bill.ended).flatMap((bill) => monthsUntil(bill.from, month)
+    .filter((past) => isDue(bill, past) && !isPaid(bill, past)).map((past) => due(bill, past)));
   const otherPaid = bills.flatMap((bill) => bill.paid.filter((payment) => payment.month !== month && monthOf(payment.on) === month)
     .map((payment) => ({ ...due(bill, payment.month), cents: payment.cents, paidOn: payment.on })));
   const all = [...late, ...otherPaid, ...monthBills(bills, month)];
+  const paidAhead = (bill) => otherPaid.some((entry) => entry.bill === bill && entry.month > month);
+  const later = bills.filter((bill) => !bill.ended && !isDue(bill, month) && !paidAhead(bill))
+    .map((bill) => ({ bill, next: nextUnpaid(bill, month) })).filter(({ next }) => next);
   return [
     ...all.filter((entry) => !entry.paidOn).sort((a, b) => a.date.localeCompare(b.date)),
     ...all.filter((entry) => entry.paidOn).sort((a, b) => a.paidOn.localeCompare(b.paidOn)),
-    ...bills.filter((bill) => !bill.ended && bill.from > month && !isPaid(bill, bill.from)).map((bill) => due(bill, bill.from)).sort((a, b) => a.date.localeCompare(b.date))
+    ...later.map(({ bill, next }) => due(bill, next)).sort((a, b) => a.date.localeCompare(b.date))
   ];
+}
+
+// A yearly bill says how much to set aside until it is due. A counted one says which payment falls in the month of `today`.
+export function billPlan(bill, today) {
+  const month = monthOf(today);
+  if (repeatOf(bill) === "times") {
+    const number = monthsBetween(firstMonth(bill), month) + 1;
+    return { number: Math.min(bill.times, Math.max(1, number)), times: bill.times };
+  }
+  if (repeatOf(bill) !== "year" || bill.ended || isDue(bill, month)) return null;
+  const until = bill.from > month ? bill.from : addMonths(month, 12 - monthsBetween(bill.from, month) % 12);
+  if (isPaid(bill, until)) return null;
+  const monthsLeft = monthsBetween(month, until);
+  return { monthlyCents: perMonth(bill.cents, monthsLeft), until, monthsLeft };
+}
+
+export const lastPaidCents = (bill) => [...bill.paid].sort((a, b) => a.month.localeCompare(b.month)).at(-1)?.cents ?? bill.cents;
+
+// Without a first month, a new bill whose day already passed starts next month, and a known one goes on from this month.
+function startMonth(bill, day, today) {
+  const month = monthOf(today);
+  return (bill && isDue(bill, month)) || dateIn(month, day) >= today ? month : addMonths(month, 1);
+}
+
+// When a bill is due once saved. A past month nobody owed before counts as settled, so it never shows up late.
+export function billSchedule(bill, { repeat = bill ? repeatOf(bill) : "month", times = bill?.times, from, day }, today) {
+  const isSame = bill && repeatOf(bill) === repeat;
+  const first = from ?? (isSame ? firstMonth(bill) : startMonth(bill, day, today));
+  const wished = { repeat, from: first, ...(repeat === "times" && { times }) };
+  const isOwed = (month) => bill && (isPaid(bill, month) || isDue(bill, month));
+  const settled = monthsUntil(first, monthOf(today)).filter((month) => isDue(wished, month) && !isOwed(month)).at(-1);
+  if (!settled) return wished;
+  const next = addMonths(settled, repeat === "year" ? 12 : 1);
+  return { ...wished, from: next, ...(repeat === "times" && { done: monthsBetween(first, next) }) };
 }
 
 // Unpaid bills that are late or due within a week, which can reach into next month.
@@ -50,7 +106,7 @@ export function goalPlan({ savedCents, targetCents, until }, today) {
   if (missing <= 0) return { stage: "reached" };
   const months = monthsBetween(monthOf(today), until);
   if (months < 0) return { stage: "late" };
-  return { stage: "saving", perMonthCents: Math.ceil(missing / Math.max(1, months) / 100) * 100 };
+  return { stage: "saving", perMonthCents: perMonth(missing, Math.max(1, months)) };
 }
 
 const spentIn = (purchases, month, lastDay) => {

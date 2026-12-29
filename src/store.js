@@ -1,7 +1,8 @@
 import { isOnlineKey } from "../worker/src/nfce.js";
 import { CATEGORIES, guessCategory, STOCKED } from "./categories.js";
 import { changes, fromDocuments, toDocuments } from "./documents.js";
-import { addMonths, dateIn, monthOf } from "./format.js";
+import { dateIn, monthOf } from "./format.js";
+import { billSchedule } from "./money.js";
 import { advertName, cleanName, plain, stockAmount, withoutSize } from "./names.js";
 import { readStock } from "./stock.js";
 
@@ -252,19 +253,22 @@ export function createStore(house) {
       sealed.caps = { ...Object.fromEntries(unknown), ...next };
     },
 
-    // A new bill whose day already passed starts next month.
-    saveBill(id, { name, day, cents }, today) {
-      const bill = sealed.bills.find((other) => other.id === id);
-      if (bill) return Object.assign(bill, { name, day, cents });
-      const from = dateIn(monthOf(today), day) < today ? addMonths(monthOf(today), 1) : monthOf(today);
-      const added = { id: crypto.randomUUID(), name, day, cents, from, paid: [], ended: false };
-      sealed.bills.push(added);
-      return added;
+    // What the form leaves out (repeat, times, from, varies) stays as it was.
+    saveBill(id, { name, day, cents, varies, ...repeating }, today) {
+      let bill = sealed.bills.find((other) => other.id === id);
+      const schedule = billSchedule(bill, { ...repeating, day }, today);
+      if (!bill) {
+        bill = { id: crypto.randomUUID(), paid: [], ended: false };
+        sealed.bills.push(bill);
+      }
+      delete bill.times;
+      delete bill.done;
+      return Object.assign(bill, { name, day, cents }, schedule, varies !== undefined && { varies });
     },
 
-    payBill: (id, month, today) => undoable(() => {
+    payBill: (id, month, today, cents) => undoable(() => {
       const bill = sealed.bills.find((other) => other.id === id);
-      bill.paid.push({ month, cents: bill.cents, on: today });
+      bill.paid.push({ month, cents: cents ?? bill.cents, on: today });
     }),
 
     unpayBill(id, month) {

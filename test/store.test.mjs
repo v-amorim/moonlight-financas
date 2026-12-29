@@ -4,7 +4,8 @@ import { guessCategory, STOCKED } from "../src/categories.js";
 import { runningTotals } from "../src/charts.js";
 import { daysInMonth, dueName, longDate } from "../src/format.js";
 import { balancePage, billForm } from "../src/money-pages.js";
-import { dueSoon, goalPlan,listBills, monthBalance, spendingReport } from "../src/money.js";
+import { fromDocuments } from "../src/documents.js";
+import { billPlan, dueSoon, firstMonth, goalPlan, lastPaidCents, listBills, monthBalance, spendingReport } from "../src/money.js";
 import { sampleData,sampleReceipt } from "../src/sample.js";
 import { readStock } from "../src/stock.js";
 import { createStore } from "../src/store.js";
@@ -287,6 +288,120 @@ test("bills due in a week include next month's and leave when paid", () => {
   assert.ok(billsOn(store, TODAY).includes("Aluguel 2027-01 paid"));
   store.saveBill("", { name: "Gás", day: 3, cents: 9000 }, TODAY);
   assert.deepEqual(soon().at(-1), "Gás 2027-01");
+});
+
+const withBills = (...bills) => {
+  const data = sampleData(TODAY);
+  data.sealed.bills = bills;
+  return createStore(data);
+};
+const CAR_TAX = { name: "IPVA", day: 15, cents: 200000 };
+const SCHOOL = { name: "Matrícula", day: 5, cents: 30000 };
+const billCentsIn = (store, month) => monthBalance({ bills: store.bills(), incomes: [], spentCents: 0, month }).billCents;
+const paidIn = (...months) => months.map((month) => ({ month, cents: 5000, on: `${month}-05` }));
+
+test("a yearly bill is due once a year, and is late once", () => {
+  const store = withBills();
+  const { id } = store.saveBill("", { ...CAR_TAX, repeat: "year", from: "2027-01" }, TODAY);
+  assert.deepEqual(billsOn(store, TODAY), ["IPVA 2027-01"]);
+  assert.deepEqual(["2026-12", "2027-01", "2027-02", "2028-01"].map((month) => billCentsIn(store, month)), [0, 200000, 0, 200000]);
+  assert.deepEqual(dueSoon(store.bills(), "2027-01-10").length, 1);
+  assert.deepEqual(billsOn(store, "2027-12-01"), ["IPVA 2027-01", "IPVA 2028-01"]);
+  assert.equal(dueSoon(store.bills(), "2027-12-01").length, 1);
+  store.payBill(id, "2027-01", "2027-01-15");
+  assert.deepEqual(billsOn(store, "2027-01-20"), ["IPVA 2027-01 paid"]);
+  assert.deepEqual(billsOn(store, "2027-02-01"), ["IPVA 2028-01"]);
+});
+
+test("a yearly bill paid ahead shows as paid, then waits for the year after", () => {
+  const store = withBills();
+  const { id } = store.saveBill("", { ...CAR_TAX, repeat: "year", from: "2027-01" }, "2026-11-10");
+  store.payBill(id, "2027-01", "2026-11-20");
+  assert.deepEqual(billsOn(store, "2026-11-21"), ["IPVA 2027-01 paid"]);
+  assert.deepEqual(billsOn(store, TODAY), ["IPVA 2028-01"]);
+  assert.equal(billPlan(store.bill(id), TODAY), null);
+  assert.equal(billPlan(store.bill(id), "2027-02-01").until, "2028-01");
+});
+
+test("a yearly bill says how much to set aside per month, in whole reais rounded up", () => {
+  const bill = { ...CAR_TAX, repeat: "year", from: "2027-01", paid: [], ended: false };
+  assert.deepEqual(billPlan(bill, "2026-06-30"), { monthlyCents: 28600, until: "2027-01", monthsLeft: 7 });
+  assert.deepEqual(billPlan(bill, TODAY), { monthlyCents: 200000, until: "2027-01", monthsLeft: 1 });
+  assert.equal(billPlan(bill, "2027-01-20"), null);
+  assert.deepEqual(billPlan(bill, "2027-02-01"), { monthlyCents: 18200, until: "2028-01", monthsLeft: 11 });
+  assert.equal(billPlan({ ...bill, ended: true }, TODAY), null);
+  assert.equal(billPlan({ ...bill, repeat: "month" }, TODAY), null);
+});
+
+test("a counted bill leaves after its last payment, keeps what was paid, and stays while one is late", () => {
+  const store = withBills();
+  const { id } = store.saveBill("", { ...SCHOOL, repeat: "times", times: 3, from: "2026-12" }, "2026-12-01");
+  assert.deepEqual(["2026-11", "2026-12", "2027-02", "2027-03"].map((month) => billCentsIn(store, month)), [0, 30000, 30000, 0]);
+  store.payBill(id, "2026-12", "2026-12-05");
+  store.payBill(id, "2027-02", "2027-02-05");
+  assert.deepEqual(billsOn(store, "2027-06-01"), ["Matrícula 2027-01"]);
+  store.payBill(id, "2027-01", "2027-06-01", 31000);
+  assert.deepEqual(billsOn(store, "2027-07-01"), []);
+  assert.deepEqual(["2026-12", "2027-01", "2027-02"].map((month) => billCentsIn(store, month)), [30000, 31000, 30000]);
+  assert.deepEqual(["2026-12-05", "2027-02-05", "2027-09-01"].map((date) => billPlan(store.bill(id), date)), [{ number: 1, times: 3 }, { number: 3, times: 3 }, { number: 3, times: 3 }]);
+});
+
+test("a counted bill that began before the app goes on from its number, and saving it again changes nothing", () => {
+  const store = withBills();
+  const bill = store.saveBill("", { ...SCHOOL, repeat: "times", times: 5, from: "2026-10" }, TODAY);
+  assert.deepEqual([bill.from, bill.done, firstMonth(bill)], ["2026-12", 2, "2026-10"]);
+  assert.deepEqual(billPlan(bill, TODAY), { number: 3, times: 5 });
+  assert.deepEqual(["2027-02", "2027-03"].map((month) => billCentsIn(store, month)), [30000, 0]);
+  const before = structuredClone(bill);
+  store.saveBill(bill.id, { ...SCHOOL, repeat: "times", times: 5, from: firstMonth(bill) }, "2027-01-20");
+  assert.deepEqual(store.bill(bill.id), before);
+  assert.deepEqual(billsOn(store, "2027-01-20"), ["Matrícula 2026-12", "Matrícula 2027-01"], "what was late stays late");
+});
+
+test("a yearly bill whose first month passed waits for the next one", () => {
+  const store = withBills();
+  assert.equal(store.saveBill("", { ...CAR_TAX, repeat: "year", from: "2024-03" }, TODAY).from, "2027-03");
+  assert.deepEqual(billsOn(store, TODAY), ["IPVA 2027-03"]);
+});
+
+test("changing how a bill repeats keeps what was paid and makes no past month late", () => {
+  const yearly = { id: "tax", ...CAR_TAX, repeat: "year", from: "2026-01", paid: paidIn("2026-01"), ended: false };
+  const monthly = { id: "gym", ...SCHOOL, from: "2026-10", paid: paidIn("2026-10", "2026-11"), ended: false };
+  const store = withBills(yearly, monthly);
+  store.saveBill("tax", { ...CAR_TAX, repeat: "month", from: "2026-01" }, TODAY);
+  store.saveBill("gym", { ...SCHOOL, repeat: "times", times: 4, from: "2026-10" }, TODAY);
+  assert.deepEqual(billsOn(store, TODAY), ["Matrícula 2026-12", "IPVA 2026-12"]);
+  assert.deepEqual([billCentsIn(store, "2026-01"), billCentsIn(store, "2026-11")], [5000, 5000]);
+  assert.deepEqual(billPlan(store.bill("gym"), TODAY), { number: 3, times: 4 });
+  store.saveBill("gym", { ...SCHOOL, repeat: "year" }, TODAY);
+  assert.deepEqual([store.bill("gym").from, "times" in store.bill("gym"), store.bill("gym").paid.length], ["2026-12", false, 2]);
+});
+
+test("paying takes a corrected value, and the last one is what to suggest", () => {
+  const store = withBills();
+  const { id } = store.saveBill("", { name: "Luz", day: 10, cents: 18000, varies: true, from: "2026-12" }, "2026-12-01");
+  assert.equal(lastPaidCents(store.bill(id)), 18000);
+  store.payBill(id, "2027-01", "2026-12-10", 21050);
+  store.payBill(id, "2026-12", "2026-12-11");
+  assert.deepEqual([lastPaidCents(store.bill(id)), store.bill(id).cents, billCentsIn(store, "2026-12")], [21050, 18000, 18000]);
+  store.saveBill(id, { name: "Luz", day: 10, cents: 19000 }, TODAY);
+  assert.equal(store.bill(id).varies, true);
+  store.saveBill(id, { name: "Luz", day: 10, cents: 19000, varies: false }, TODAY);
+  assert.equal(store.bill(id).varies, false);
+});
+
+test("bills saved before the repeat field stay monthly, and an older app does not break the new ones", () => {
+  const old = { id: "rent", ...SCHOOL, from: "2026-11", paid: [], ended: false };
+  const store = withBills(old);
+  assert.deepEqual(billsOn(store, TODAY), ["Matrícula 2026-11", "Matrícula 2026-12"]);
+  store.saveBill("rent", SCHOOL, TODAY);
+  assert.deepEqual(billsOn(store, TODAY), ["Matrícula 2026-11", "Matrícula 2026-12"]);
+  const { id } = store.saveBill("", { ...CAR_TAX, repeat: "year", from: "2027-03" }, TODAY);
+  const other = createStore(fromDocuments(store.documents()));
+  Object.assign(other.bill(id), { name: "IPVA do carro", day: 20, cents: 210000 });
+  other.bill(id).paid.push({ month: "2027-04", cents: 210000, on: "2027-04-02" });
+  assert.deepEqual(billsOn(other, "2027-05-01").filter((text) => text.startsWith("IPVA")), ["IPVA do carro 2027-03", "IPVA do carro 2028-03"]);
+  assert.equal(billCentsIn(other, "2027-04"), 30000 + 210000);
 });
 
 test("an income stays within reach: a later one is listed, and one that stops repeating counts a last time", () => {
