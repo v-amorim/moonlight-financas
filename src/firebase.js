@@ -11,7 +11,7 @@ const CONFIG = {
   appId: "1:668577558801:web:da937968aea2c01edbdcb0"
 };
 // The published Worker's address, ending in /receipt.
-const WORKER = null;
+const WORKER = "https://moonlight-financas.v-moonlight.workers.dev/receipt";
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1";
 // Firebase asks for an e-mail, and here a person has only a name.
 const DOMAIN = "casa.local";
