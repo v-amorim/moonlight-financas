@@ -143,6 +143,51 @@ def case_desktop(page, url):
     expect(page.get_by_label("Valor em reais")).to_be_focused()
 
 
+def case_tablet(page, url):
+    page.set_viewport_size({"width": 820, "height": 1180})
+    box = lambda locator: locator.bounding_box()
+    chart, limits, due, buy, latest = (box(shown(page.locator(name))) for name in (".overview", ".limits", ".due", ".panel.wide", ".latest"))
+    assert (chart["x"], chart["width"]) == (48, 724), chart
+    assert due["x"] == limits["x"] == 48 and buy["x"] == latest["x"] == 422, "two columns under the chart"
+    assert due["y"] == buy["y"] >= chart["y"] + chart["height"] and limits["y"] == latest["y"], "the panels share their rows"
+    expect(shown(page.locator(".limits .cap"))).to_have_count(4)
+    expect(shown(page.get_by_role("img", name="Gasto acumulado"))).to_have_count(1)
+    expect(page.locator("#side")).to_be_hidden()
+    assert box(page.locator("#bar"))["width"] == 432
+    page.goto(f"{url}#tetos")
+    expect(page.locator(".foot")).to_have_css("position", "static")
+    page.goto(f"{url}#ajustes")
+    page.get_by_role("switch").check()
+    page.goto(f"{url}#inicio")
+    assert box(page.locator(".sky"))["width"] == 724
+    page.set_viewport_size({"width": 640, "height": 960})
+    assert box(page.locator(".due"))["width"] == 544, "too narrow for two columns"
+
+
+def case_more(page, url):
+    for month in ("08", "06", "04", "02"):
+        page.goto(f"{url}#gasto")
+        page.get_by_label("Valor em reais").fill("10,00")
+        page.get_by_label("Onde").fill(f"Loja {month}")
+        page.locator("[data-typed=date]").fill(f"03/{month}/2025")
+        page.keyboard.press("Tab")
+        page.get_by_role("button", name="Salvar gasto").click()
+        expect(page.locator("h1")).to_have_text("Início")
+    tab(page, "Compras")
+    months, more = page.locator(".month"), page.get_by_role("button", name="Mostrar mais")
+    expect(months).to_have_count(3)
+    expect(page.locator("#toast")).to_be_empty(timeout=7000)
+    more.click()
+    expect(months).to_have_count(6)
+    assert page.evaluate("document.activeElement.closest('.columns').previousElementSibling === document.querySelectorAll('.month')[3]"), "the focus goes to the first month that came"
+    page.locator("#purchases a").last.click()
+    page.get_by_role("button", name="Voltar").click()
+    expect(months).to_have_count(6)
+    while more.count():
+        more.click()
+    expect(page.locator("#purchases")).to_contain_text("Loja 02")
+
+
 def case_moon(page, url):
     expect(page.locator(".sky")).to_have_count(0)
     page.get_by_role("link", name="Ajustes").click()
@@ -1134,7 +1179,7 @@ def case_cannot_start(page, url):
     expect(page.locator("#bar")).to_be_visible()
 
 
-SIZES = ((360, 640), (390, 844), (1024, 768), (1280, 800), (1920, 1080))
+SIZES = ((360, 640), (390, 844), (600, 960), (820, 1180), (1024, 768), (1280, 800), (1920, 1080))
 CASES = {f"fit-{width}": functools.partial(check_fit, width, height) for width, height in SIZES}
 CASES |= {f"gate-{width}": functools.partial(check_gate_fit, width, height) for width, height in SIZES}
 CASES |= {name[5:]: check for name, check in list(globals().items()) if name.startswith("case_")}

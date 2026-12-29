@@ -8,7 +8,7 @@ import { sampleData, sampleReceipt } from "../src/sample.js";
 import { keyPage, scanPage } from "../src/scan-pages.js";
 import { listPage } from "../src/shopping.js";
 import { createStore } from "../src/store.js";
-import { capsPage, expensePage, homePage, purchasesPage, stockPage } from "../src/views.js";
+import { capsPage, expensePage, homePage, purchaseList, purchasesPage, stockPage } from "../src/views.js";
 
 const EMPTY = { products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], sealed: { caps: {}, bills: [], incomes: [], goals: [] } };
 const NOTES = [
@@ -63,6 +63,16 @@ test("the calendar starts each month on its weekday, marks today and the choice,
   assert.match(days[4], /aria-pressed="true"/);
   assert.match(days[28], /aria-current="date"/);
   assert.equal(days.filter((day) => /disabled/.test(day)).length, 2);
+});
+
+test("the purchases show some months at first, and a search looks through all of them", () => {
+  const purchases = ["12", "11", "09", "08", "02"].map((month) => ({ id: month, store: "Feira", date: `2026-${month}-03`, totalCents: 100, lines: [{ category: "Mercado", cents: 100 }] }));
+  const store = createStore({ ...EMPTY, purchases });
+  const seen = (query, months) => {
+    const drawn = String(purchaseList(store, "2026-12-29", query, months));
+    return [drawn.match(/class="month"/g).length, drawn.includes("data-more")];
+  };
+  assert.deepEqual([seen("", 3), seen("", 5), seen("", 6), seen("feira", 3)], [[3, true], [5, false], [5, false], [5, false]]);
 });
 
 test("every page draws whole on the first day, the last day, in a short month, and with no data", () => {

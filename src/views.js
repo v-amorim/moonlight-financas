@@ -79,21 +79,22 @@ const pricedItems = (store, text) => store.products().filter((product) => plain(
   .map((product) => store.prices(product.id)).filter(({ entries }) => entries.length)
   .map(({ product, unit, entries }) => linkRow(`item/${product.id}`, product.name, icon("next"), `Último preço ${money(entries.at(-1).cents)} por ${BASES[unit].name}`, product.category));
 
-export function purchaseList(store, today, query) {
+export function purchaseList(store, today, query, limit) {
   const found = store.purchases().filter((purchase) => matches(purchase, plain(query.trim())));
   if (!found.length) {
     return query.trim()
       ? html`<div class="empty"><p>Nada encontrado para “${query.trim()}”</p><button type="button" class="btn" data-clear>Limpar pesquisa</button></div>`
       : empty("Nenhuma compra ainda", "ler", "Ler nota");
   }
-  const months = Map.groupBy(found, (purchase) => monthOf(purchase.date));
+  const months = [...Map.groupBy(found, (purchase) => monthOf(purchase.date))];
+  const shown = query.trim() ? months : months.slice(0, limit);
   const items = query.trim() ? pricedItems(store, plain(query.trim())) : [];
-  return html`${items.length > 0 && section(items.length === 1 ? "Item" : "Itens", card(items))}${[...months].map(([month, purchases]) => html`<h2 class="month"><span>${monthName(month, today)}</span>
+  return html`${items.length > 0 && section(items.length === 1 ? "Item" : "Itens", card(items))}${shown.map(([month, purchases]) => html`<h2 class="month"><span>${monthName(month, today)}</span>
       <span class="num">${reais(purchases.reduce((all, purchase) => all + purchase.totalCents, 0))}</span></h2>
     <div class="columns">${[...Map.groupBy(purchases, (purchase) => purchase.date)].map(([date, day]) => section(dayName(date, today), card(day.map((purchase) => {
       const items = purchase.lines.filter((line) => line.productId).length;
       return purchaseRow(purchase, items > 0 && plural(items, "item", "itens"));
-    }))))}</div>`)}`;
+    }))))}</div>`)}${shown.length < months.length && html`<button type="button" class="btn" data-more>Mostrar mais</button>`}`;
 }
 
 // Said by a screen reader while someone types, since the list changes out of its sight.
@@ -102,10 +103,10 @@ export function foundText(store, query) {
   return text && plural(store.purchases().filter((purchase) => matches(purchase, text)).length, "compra encontrada", "compras encontradas");
 }
 
-export function purchasesPage(store, today, query) {
+export function purchasesPage(store, today, query, limit) {
   return html`<h1>Compras</h1><p id="found" class="hidden" role="status"></p>
     <input type="search" id="search" class="field" placeholder="Pesquisar loja ou item" aria-label="Pesquisar loja ou item" value="${query}" autocomplete="off">
-    <div id="purchases" class="stack">${purchaseList(store, today, query)}</div>`;
+    <div id="purchases" class="stack">${purchaseList(store, today, query, limit)}</div>`;
 }
 
 export function stockPage(store, today) {

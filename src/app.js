@@ -20,6 +20,7 @@ import { createStore } from "./store.js";
 import { capsPage, expensePage, foundText, homePage, purchaseList, purchasesPage, receiptPage, settingsPage, stockPage } from "./views.js";
 
 const TOAST_TIME = 5000;
+const MONTHS_AT_A_TIME = 3;
 const $ = (selector) => document.querySelector(selector);
 
 let today = localToday();
@@ -37,6 +38,7 @@ let stage = account ? "starting" : loaded ? "open" : "unloaded";
 let gate = { error: null, typed: {} };
 let draft = null;
 let query = "";
+let monthsShown = MONTHS_AT_A_TIME;
 let undo = null;
 let toastTimer = 0;
 let shownHash = "";
@@ -50,7 +52,7 @@ const readyNote = (key) => notes.find(key)?.status === "ready";
 
 const PAGES = {
   inicio: () => homePage(store, today, showsMoon(), notes.list()),
-  compras: () => purchasesPage(store, today, query),
+  compras: () => purchasesPage(store, today, query, monthsShown),
   estoque: () => stockPage(store, today),
   ler: (key) => scanPage(notes.find(key), reader.problem()),
   chave: keyPage,
@@ -259,6 +261,13 @@ function draftOf(key) {
   return draft;
 }
 
+function showMoreMonths() {
+  const before = document.querySelectorAll("#purchases a").length;
+  monthsShown += MONTHS_AT_A_TIME;
+  render();
+  document.querySelectorAll("#purchases a")[before].focus({ preventScroll: true });
+}
+
 const digitsOf = (text) => Number(text.replace(/\D/g, ""));
 
 function changeStock(mark, id, message) {
@@ -375,6 +384,7 @@ const ACTIONS = {
   add: () => $("#add").showModal(),
   undo: undoLast,
   clear: () => { query = ""; render(); $("#search").focus(); },
+  more: showMoreMonths,
   out: (id) => changeStock(store.markOut, id, "Acabou"),
   bought: (id) => changeStock(store.markBought, id, "Marcado como comprado"),
   change: changeDraft,
@@ -422,7 +432,7 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("input", ({ target }) => {
   if (target.id === "search") {
     query = target.value;
-    $("#purchases").innerHTML = html`${purchaseList(store, today, query)}`;
+    $("#purchases").innerHTML = html`${purchaseList(store, today, query, monthsShown)}`;
     $("#found").textContent = foundText(store, query);
   } else if (target.name === "value") {
     const cents = Math.min(digitsOf(target.value), 99999999);
