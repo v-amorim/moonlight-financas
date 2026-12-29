@@ -12,7 +12,13 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 | Funções da primeira versão | Além de nota, gasto manual, estoque e tetos: contas e assinaturas com vencimento, entradas e saldo, metas de economia, relatórios, lista de compras, preço dos itens por loja, abrir e corrigir compras | Quem comprou, até existir o login |
 | Acabamento | Painéis, ícone por categoria e a linha do gasto do mês contra o teto. A lua que míngua conforme o teto é gasto é uma opção nos ajustes | Rosca por categoria, gasto por dia |
 | Computador | Menu lateral, gráfico e tetos à esquerda, para comprar e últimas compras à direita | Três colunas, calendário, só a coluna do celular |
-| Navegação | Barra embaixo com Início, Compras, Estoque e Adicionar, que serve para nota e gasto manual | Abrir na câmera, botões sem barra |
+| Navegação | No celular, barra embaixo com Início, Compras, Adicionar no meio, Casa (estoque e lista) e Dinheiro (contas, saldo, metas e relatórios). No computador, todas as páginas no menu lateral | Abrir na câmera, botão Mais, menu que abre por cima |
+| Contas | Quanto falta pagar no mês, barra do que já foi pago e a lista. Paguei marca a conta e cria a do mês seguinte | Por prazo, calendário |
+| Saldo e metas | O que sobra no mês, a conta que leva a ele (entradas, contas, compras) e as metas com quanto guardar por mês | Cascata, um bloco por meta |
+| Relatórios | Barras de gasto por mês e, por categoria, o que subiu ou caiu contra o mês anterior | Tabela, linhas por categoria |
+| Lista de compras | Quanto deve custar no topo, campo para adicionar e itens por categoria | Por motivo, por loja |
+| Preço do item | Último preço por quilo, litro ou unidade, linha no tempo por loja e onde se pagou menos | Uma barra por loja, tabela |
+| Compra aberta | Página própria com total, desconto, a conta de cada item e Apagar compra. Tocar no item abre o Trocar | Painel sobre a lista |
 | Início | Gasto do mês em destaque com o que resta embaixo, tetos e as duas últimas compras. Cada teto mostra nome, o que resta e uma barra fina | Só avisos, compras dentro de cada teto, tetos sem barra |
 | Gasto manual | Teclado já aberto no valor, com lugar, categoria e data preenchidos | Formulário comum, câmera e valor juntos |
 | Conferir a nota | Dúvidas no topo, os outros itens em linhas juntas, com a soma de cada categoria | Uma dúvida por vez, salvar sem conferir |
