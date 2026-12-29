@@ -15,7 +15,9 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 | Conferir a nota | Dúvidas no topo, os outros itens em linhas juntas, com a soma de cada categoria | Uma dúvida por vez, salvar sem conferir |
 | Tela do estoque | Por urgência: acabou, acaba esta semana, tem em casa. Botão Acabou em toda linha | Por categoria, lista de compras primeiro, quantidade com mais e menos |
 | Categorias | Regras por item, que aprendem com as correções | IA externa, categoria por loja |
-| Nome do item | O app sugere o produto e a pessoa confirma cada nome novo uma vez por loja. A loja (CNPJ) e o código do item guardam a ligação; se o texto mudar, o app pergunta de novo. Marcas diferentes contam como o mesmo produto. Sem confirmação, o valor entra no gasto e o item fica fora do estoque | Juntar só pelo texto: cada loja abrevia de um jeito |
+| Compras | Por dia, a mais nova no topo, com pesquisa | Por loja, por categoria, calendário |
+| Tetos | Todas as categorias numa lista de campos, salvas juntas | Um teto por vez, ajuste arrastando |
+| Nome do item | Um dicionário troca as abreviações da nota pelas palavras certas e separa o tamanho (litros, gramas, unidades), que conta na quantidade do estoque. O app já preenche o produto, e a pessoa só troca o que estiver errado: salvar a nota confirma cada nome novo, uma vez por loja. A loja (CNPJ) e o código do item guardam a ligação; se o texto mudar, o app pergunta de novo. Marcas diferentes contam como o mesmo produto. Sem confirmação, o valor entra no gasto e o item fica fora do estoque | Juntar só pelo texto: cada loja abrevia de um jeito |
 | Previsão do estoque | Um item só ganha data de fim depois da segunda compra ou do primeiro Acabou. Antes disso, mostra a data da compra | Estimar com uma compra só |
 | Estoque | Mercado, limpeza e higiene. Ritmo estimado pelas compras, corrigido com um toque | Baixa manual de cada item |
 | Extrato | OFX do Nubank PF, cifrado no aparelho com a senha da casa. Perder a senha perde o extrato | Pluggy: um terceiro leria os dados |
