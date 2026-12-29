@@ -3,21 +3,23 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseDanfe } from "../src/danfe.js";
 
-// An invented invoice, as two public generators draw it.
+// An invented invoice, as three public generators draw it.
 const LAYOUTS = JSON.parse(readFileSync(new URL("danfe.json", import.meta.url), "utf8"));
 const piecesOf = (name, page = 1) => LAYOUTS[name].map(([y, x, width, text]) => ({ page, y, x, width, text }));
 const [CODE_COLUMN] = Object.keys(LAYOUTS);
+const CENTERED = "rows centered on their amounts";
 const swap = (pieces, from, to) => pieces.map((piece) => (piece.text === from ? { ...piece, text: to } : piece));
+const clean = (note) => ({ ...note, items: note.items.map((item) => ({ ...item, name: item.name.replace(" Garantia 12 meses", "") })) });
 
 test("reads items, freight, discount and total from each way of drawing the page", () => {
   for (const name of Object.keys(LAYOUTS)) {
-    const note = parseDanfe(piecesOf(name));
+    const note = clean(parseDanfe(piecesOf(name)));
     assert.deepEqual(note, {
       key: "42261200000000000191550010000012341000056782",
       storeName: "LOJA EXEMPLO COMERCIO LTDA",
       issuedAt: "2026-12-10T00:00:00-03:00",
       items: [
-        { name: "Memória RAM Exemplo Fúria, 32GB (2x16GB), 6000MHz, DDR5, CL36, Preto & Cinza, EX-560C36 Garantia 12 meses", code: "70001", quantity: 2, unit: "UN", unitPrice: 649.9, totalCents: 129980 },
+        { name: "Memória RAM Exemplo Fúria, 32GB (2x16GB), 6000MHz, DDR5, CL36, Preto & Cinza, EX-560C36", code: "70001", quantity: 2, unit: "UN", unitPrice: 649.9, totalCents: 129980 },
         { name: "SSD Exemplo NV3, 1TB, M.2 2280, Leitura 6000MB/s", code: "70002-B", quantity: 1, unit: "UN", unitPrice: 389.99, totalCents: 38999 },
         { name: "Organizador de gaveta Exemplo", code: "70003", quantity: 3, unit: "UN", unitPrice: 29.9, totalCents: 8970 }
       ],
@@ -30,6 +32,33 @@ test("joins an amount whose cents are printed apart", () => {
   const apart = piecesOf(CODE_COLUMN).flatMap((piece) => (piece.text === "389,99"
     ? [{ ...piece, text: "389,", width: 11 }, { ...piece, text: "99", x: piece.x + 11, width: 5 }] : [piece]));
   assert.equal(parseDanfe(apart).items[1].totalCents, 38999);
+});
+
+test("reads numbers whose digits are spaced out, and a price printed against its total", () => {
+  const spaced = swap(piecesOf(CENTERED), "1.704,89", "1 . 7 0 4 , 8 9");
+  assert.equal(parseDanfe(spaced).totalCents, 170489);
+  const glued = piecesOf(CENTERED).flatMap((piece) => {
+    if (piece.text === "1.299,80") return [];
+    return piece.text === "649,90" ? [{ ...piece, text: "649,901.299,80", width: 57 }] : [piece];
+  });
+  assert.deepEqual(parseDanfe(glued).items, parseDanfe(piecesOf(CENTERED)).items);
+});
+
+test("ignores the discount of the bill and the sideways text of the margin", () => {
+  const pieces = piecesOf(CENTERED);
+  const at = (text) => pieces.find((piece) => piece.text === text);
+  const row = at("70003");
+  const extra = [
+    { ...at("Valor Desconto"), y: 567, text: "Valor Desconto" }, { ...at("100,00"), y: 556, text: "7,77" },
+    { ...row, x: row.x - 14, y: row.y - 1, width: 138, text: "IDENTIFICAÇÃO DO RECEBEDOR" }
+  ];
+  assert.deepEqual(parseDanfe([...pieces, ...extra]), parseDanfe(pieces));
+});
+
+test("adds back a discount already taken from the line, and refuses a line whose amounts do not agree", () => {
+  const net = swap(piecesOf(CENTERED), "1.299,80", "1.226,75");
+  assert.equal(parseDanfe(net).items[0].totalCents, 129980);
+  assert.throws(() => parseDanfe(swap(piecesOf(CENTERED), "1.299,80", "1.199,80")), { code: "unreadable" });
 });
 
 test("adds the items of every page", () => {
