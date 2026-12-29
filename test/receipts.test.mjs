@@ -89,6 +89,16 @@ test("signing out keeps the keys on the device, never what was bought", async (t
   assert.equal(notes.find("k1").status, "waiting");
 });
 
+test("a note read from a file is ready at once, is never asked, and leaves the device whole after signing out", async (t) => {
+  const { notes, asked } = start(t, answers(RECEIPT));
+  notes.keep({ key: "k2", totalCents: 30386 });
+  notes.keep({ key: "k2", totalCents: 30386 });
+  await notes.retry();
+  assert.deepEqual(notes.list().map(({ key, status, receipt }) => [key, status, receipt.totalCents]), [["k2", "ready", 30386]]);
+  notes.forgetAnswers();
+  assert.deepEqual([notes.list(), asked.callCount()], [[], 0]);
+});
+
 test("the same paper read twice is one note, asked once at a time", async (t) => {
   const { notes, asked } = start(t, answers(RECEIPT));
   await Promise.all([notes.read("k1"), notes.read("k1"), notes.retry()]);

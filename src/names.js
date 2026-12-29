@@ -73,6 +73,14 @@ export function cleanName(raw) {
   return { name: name.charAt(0).toUpperCase() + name.slice(1), size };
 }
 
+// An online note brings the whole advert, already well written unless it is all in capitals. Its name ends at the first comma or dash.
+export function advertName(raw) {
+  const [name] = raw.split(/, | - /);
+  return name === name.toUpperCase() ? cleanName(name).name : name;
+}
+
+export const withoutSize = (name) => name.replace(new RegExp(SIZE, "gi"), " ").replace(/\s+/g, " ").trim();
+
 export function stockAmount({ quantity, unit }, size) {
   const [base, factor] = BASE[plain(unit)] ?? BASE.un;
   if (base !== "un") return { amount: Math.round(quantity * factor), unit: base };

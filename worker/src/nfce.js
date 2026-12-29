@@ -1,5 +1,7 @@
 const SEFAZ_URL = "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx";
-const KEY_PATTERN = /^35\d{18}65\d{22}$/;
+// A CNPJ may hold letters in its first 12 characters.
+const KEY_PATTERN = /^\d{6}[0-9A-Z]{12}\d{26}$/;
+const SAO_PAULO_RECEIPT = /^35.{18}65/;
 
 export class ReceiptError extends Error {
   constructor(code, detail = "") {
@@ -13,19 +15,25 @@ export function hasValidCheckDigit(key) {
   let sum = 0;
   let weight = 2;
   for (let i = key.length - 2; i >= 0; i--) {
-    sum += Number(key[i]) * weight;
+    // The official rule: a letter counts as its ASCII code minus 48, so A is 17.
+    sum += (key.charCodeAt(i) - 48) * weight;
     weight = weight === 9 ? 2 : weight + 1;
   }
   const rest = sum % 11;
   return Number(key.at(-1)) === (rest < 2 ? 0 : 11 - rest);
 }
 
+export const isKey = (text) => KEY_PATTERN.test(text) && hasValidCheckDigit(text);
+// Model 55 is the note of an online purchase, and 65 the receipt of a shop.
+export const isOnlineKey = (key) => key.slice(20, 22) === "55";
+
 // Only the key leaves this function: a contingency QR Code also carries the buyer's CPF.
 export function readKey(scanned) {
   const text = String(scanned ?? "").trim();
   const fromQrCode = text.match(/[?&]p=(\d{44})/i)?.[1];
-  const key = fromQrCode ?? text.replace(/[\s.]/g, "");
-  if (!KEY_PATTERN.test(key) || !hasValidCheckDigit(key)) throw new ReceiptError("invalid-key");
+  const key = fromQrCode ?? text.replace(/[\s.]/g, "").toUpperCase();
+  if (!isKey(key)) throw new ReceiptError("invalid-key");
+  if (!SAO_PAULO_RECEIPT.test(key)) throw new ReceiptError("needs-file");
   return key;
 }
 
@@ -44,12 +52,12 @@ function toText(html) {
     .trim();
 }
 
-function toNumber(text) {
+export function toNumber(text) {
   const match = text?.match(/-?[\d.]*\d(?:,\d+)?/);
   return match ? Number(match[0].replace(/\./g, "").replace(",", ".")) : null;
 }
 
-function toCents(text) {
+export function toCents(text) {
   const value = toNumber(text);
   return value === null ? null : Math.round(value * 100);
 }

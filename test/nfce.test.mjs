@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import worker from "../worker/src/index.js";
-import { fetchReceipt, hasValidCheckDigit, parseReceipt, readKey } from "../worker/src/nfce.js";
+import { fetchReceipt, hasValidCheckDigit, isKey, isOnlineKey, parseReceipt, readKey } from "../worker/src/nfce.js";
 
 const BASE = "3526010000000000019165001000000001100000001";
 const KEY = [..."0123456789"].map((digit) => BASE + digit).find(hasValidCheckDigit);
@@ -49,6 +49,16 @@ test("refuses a wrong digit, another model, another state and empty input", () =
   for (const code of [wrongDigit, sat, `31${KEY.slice(2)}`, "", null, undefined]) {
     assert.throws(() => readKey(code), { code: "invalid-key" });
   }
+});
+
+const withDigit = (base) => [..."0123456789"].map((digit) => base + digit).find(hasValidCheckDigit);
+
+test("knows the key of any state, model and lettered CNPJ, and asks for the file of what Sefaz-SP does not show", () => {
+  const online = withDigit("4226120000000000019155001000001234100005678");
+  const lettered = withDigit("35261212ABC34501DE3555001000001234100005678".slice(0, 43));
+  assert.deepEqual([KEY, online, lettered, lettered.replace("A", "B"), online.slice(1)].map(isKey), [true, true, true, false, false]);
+  assert.deepEqual([KEY, online, lettered].map(isOnlineKey), [false, true, true]);
+  for (const key of [online, lettered, lettered.toLowerCase(), withDigit(`31${BASE.slice(2)}`)]) assert.throws(() => readKey(key), { code: "needs-file" });
 });
 
 test("parses store, date, items, discount and payments", () => {

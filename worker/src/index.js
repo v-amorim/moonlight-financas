@@ -2,7 +2,7 @@ import { requireLogin } from "./login.js";
 import { fetchReceipt, readKey, ReceiptError } from "./nfce.js";
 
 const ALLOWED_ORIGINS = new Set(["https://v-amorim.github.io", "http://127.0.0.1:8766", "http://localhost:8766"]);
-const STATUS = { "login-required": 401, "login-unavailable": 502, "invalid-key": 400, rejected: 422, unreadable: 502, "sefaz-unreachable": 502 };
+const STATUS = { "login-required": 401, "login-unavailable": 502, "invalid-key": 400, "needs-file": 400, rejected: 422, unreadable: 502, "sefaz-unreachable": 502 };
 
 function corsHeaders(request) {
   const origin = request.headers.get("Origin");

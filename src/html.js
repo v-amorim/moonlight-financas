@@ -56,6 +56,7 @@ const PATHS = {
   Limpeza: "M8 10h7v11H8zM9 10V6h5v4M9 6V3h6l2 2",
   Higiene: "M12 3s7 7 7 12a7 7 0 01-14 0c0-5 7-12 7-12z",
   Casa: "M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6",
+  Eletrônicos: "M3 4h18v12H3zM8 20h8M12 16v4",
   Outros: "M4 4h8l8 8-8 8-8-8zM8 8h0"
 };
 export const icon = (name) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;

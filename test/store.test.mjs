@@ -148,6 +148,44 @@ test("a tick on the shopping list lasts one day: a typed item leaves, a missing 
   assert.ok(listed(store, "2026-12-30").includes("Ovos"));
 });
 
+const onlineNote = (items, more = {}) => ({
+  key: "42261200000000000191550010000012341000056782", store: { name: "Loja Exemplo", cnpj: "00000000000191" }, issuedAt: `${TODAY}T00:00:00-03:00`,
+  items: items.map(([name, totalCents], i) => ({ name, code: `7000${i}`, quantity: 1, unit: "UN", unitPrice: totalCents / 100, totalCents })),
+  totalCents: items.reduce((sum, [, cents]) => sum + cents, 0), freightCents: 0, discountCents: 0, taxCents: 0, gapCents: 0, ...more
+});
+
+test("an online note names its items by the advert, and only what the house stocks is cleaned", () => {
+  const { lines } = open().draftReceipt(onlineNote([["Memória RAM Exemplo Fúria, 32GB (2x16GB), DDR5", 1000], ["Organizador de gaveta Exemplo - Branco", 1000], ["Sabão em pó Exemplo 1,6kg", 1000], ["CAFE 500G", 1000], ["CABO HDMI EXEMPLO, 2M", 1000]]));
+  assert.deepEqual(lines.map(({ name, category, size }) => [name, category, size?.amount ?? null]), [
+    ["Memória RAM Exemplo Fúria", "Eletrônicos", null], ["Organizador de gaveta Exemplo", "Outros", null], ["Sabão em pó Exemplo", "Limpeza", 1600], ["Café", "Mercado", 500], ["Cabo hdmi exemplo", "Eletrônicos", null]]);
+});
+
+test("an online note spreads the freight over its items, and keeps the item's own price", () => {
+  const store = open();
+  const note = onlineNote([["SSD Exemplo, 1TB", 30000], ["Teclado Exemplo", 10000]], { totalCents: 42000, freightCents: 3000, discountCents: 1000 });
+  store.saveReceipt(store.draftReceipt(note));
+  const { lines, totalCents, freightCents, ...rest } = store.purchase(note.key);
+  assert.deepEqual([totalCents, freightCents, "taxCents" in rest], [42000, 3000, false]);
+  assert.deepEqual(lines.map(({ cents, fullCents }) => [cents, fullCents]), [[31500, 30000], [10500, 10000]]);
+  assert.equal(store.spent(MONTH)["Eletrônicos"], 42000);
+  assert.equal(daysOf(store, "SSD Exemplo"), undefined);
+});
+
+test("an online note takes only its own items off the list, and leaves the shop's cart alone", () => {
+  const store = open();
+  store.addToList("Teclado Exemplo", TODAY);
+  for (const name of ["Ovos", "Teclado Exemplo"]) store.tick(name, true, TODAY);
+  store.saveReceipt(store.draftReceipt(onlineNote([["Teclado Exemplo, preto", 10000]])));
+  assert.deepEqual(listed(store), ["Sabão em pó", "Café", "Leite integral", "Detergente", "Ovos x"]);
+});
+
+test("two shops whose CNPJ differ only in letters are not the same shop", () => {
+  const store = open();
+  const note = onlineNote([["Teclado Exemplo", 10000]]);
+  store.saveReceipt(store.draftReceipt({ ...note, store: { name: "A", cnpj: "12ABC34501DE35" } }));
+  assert.equal(store.draftReceipt({ ...note, store: { name: "B", cnpj: "12XYZ34501DE35" } }).lines[0].isNew, true);
+});
+
 test("saving a receipt takes what was bought off the shopping list and empties the cart", () => {
   const store = open();
   store.addToList("Salgadinho assado", TODAY);
@@ -315,6 +353,6 @@ test("one text under two codes can be two products, and then a third code asks",
 });
 
 test("guesses the category from the clean name", () => {
-  assert.deepEqual(["Detergente maçã", "Papel higiênico", "Lâmpada led", "Refrigerante", "Panqueca", "Feijão"].map(guessCategory),
+  assert.deepEqual(["Detergente maçã", "Papel higiênico", "Lâmpada led", "Refrigerante", "Panqueca", "Feijão"].map((name) => guessCategory(name)),
     ["Limpeza", "Higiene", "Casa", "Lanches", "Mercado", "Mercado"]);
 });

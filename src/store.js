@@ -1,15 +1,17 @@
+import { isOnlineKey } from "../worker/src/nfce.js";
 import { guessCategory, STOCKED } from "./categories.js";
 import { changes, fromDocuments, toDocuments } from "./documents.js";
 import { addMonths, dateIn, monthOf } from "./format.js";
-import { cleanName, plain, stockAmount } from "./names.js";
+import { advertName, cleanName, plain, stockAmount, withoutSize } from "./names.js";
 import { readStock } from "./stock.js";
 
-// Branches of one chain share the first 8 digits of the CNPJ and the item codes.
-const linkKey = (cnpj, code) => `${cnpj.replace(/\D/g, "").slice(0, 8)}:${code}`;
+// Branches of one chain share the first 8 characters of the CNPJ and the item codes.
+const linkKey = (cnpj, code) => `${cnpj.replace(/[^0-9A-Z]/g, "").slice(0, 8)}:${code}`;
 
 const shopOf = (link) => link.split(":")[0];
 
-function spreadDiscount(lines, totalCents) {
+// Each item takes its part of the freight and of the discount, so the lines add up to what was paid.
+function spreadTotal(lines, totalCents) {
   const gross = lines.reduce((sum, line) => sum + line.cents, 0);
   let left = totalCents;
   return lines.map((line, i) => {
@@ -17,6 +19,14 @@ function spreadDiscount(lines, totalCents) {
     left -= cents;
     return { ...line, cents };
   });
+}
+
+// How an item of a note is called before anyone corrects it. A size matters only for what the stock counts.
+function readItem(raw, online) {
+  const { name, size } = cleanName(raw);
+  if (!online) return { name, size, category: guessCategory(name) };
+  const category = guessCategory(name, "Outros");
+  return STOCKED.has(category) ? { name: withoutSize(advertName(raw)), size, category } : { name: advertName(raw), size: null, category };
 }
 
 // The house in memory. `sealed` holds only what the house password encrypts before it leaves the device; `data` stays readable.
@@ -156,10 +166,14 @@ export function createStore(house) {
       return {
         receipt,
         lines: receipt.items.map((item) => {
+          const read = readItem(item.name, isOnlineKey(receipt.key));
           const cleaned = cleanName(item.name);
           const known = productById(linkedProduct(linkKey(receipt.store.cnpj, item.code), item.name));
-          const product = known ?? findProduct(cleaned.name) ?? { name: cleaned.name, category: guessCategory(cleaned.name) };
-          return { item, isNew: !known, size: cleaned.size, name: product.name, category: product.category };
+          const product = known ?? findProduct(cleaned.name) ?? findProduct(read.name);
+          return {
+            item, isNew: !known, size: STOCKED.has(product?.category) ? cleaned.size : read.size,
+            name: product?.name ?? read.name, category: product?.category ?? read.category
+          };
         })
       };
     },
@@ -175,14 +189,17 @@ export function createStore(house) {
           quantity: item.quantity, soldBy: item.unit, unitPrice: item.unitPrice, ...stockAmount(item, size)
         };
       });
+      const { freightCents, taxCents } = receipt;
       data.purchases.push({
-        id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10),
-        totalCents: receipt.totalCents, lines: spreadDiscount(saved, receipt.totalCents)
+        id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10), totalCents: receipt.totalCents,
+        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), lines: spreadTotal(saved, receipt.totalCents)
       });
       dropEndings(saved.map((line) => line.productId), receipt.issuedAt.slice(0, 10));
-      const bought = [...saved, ...data.cart];
-      data.added = data.added.filter((name) => !bought.some((entry) => sameName(entry.name, name)));
-      data.cart = [];
+      // What is ticked in the list is in a shop's cart, which an online note says nothing about.
+      const bought = isOnlineKey(receipt.key) ? saved : [...saved, ...data.cart];
+      const wasBought = (name) => bought.some((entry) => sameName(entry.name, name));
+      data.added = data.added.filter((name) => !wasBought(name));
+      data.cart = data.cart.filter(({ name }) => !wasBought(name));
     },
 
     addToList(name, today) {

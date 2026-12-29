@@ -47,6 +47,12 @@ export function createReceipts({ request, onChange }) {
     drop,
     putBack: (note) => save([note, ...list()]),
 
+    // An invoice read from a file needs no answer from anyone.
+    keep(receipt) {
+      drop(receipt.key);
+      save([{ key: receipt.key, readAt: new Date().toISOString(), status: "ready", fromFile: true, receipt }, ...list()]);
+    },
+
     // Kept before Sefaz answers, so the paper can go away even if the app closes now.
     async read(key) {
       const readAt = find(key)?.readAt ?? new Date().toISOString();
@@ -55,7 +61,7 @@ export function createReceipts({ request, onChange }) {
       await ask(key);
     },
     retry: () => Promise.all(list().filter(({ status }) => status === "waiting").map(({ key }) => ask(key))),
-    // After someone signs out, the items must not stay on the device. The keys do, and are asked again.
-    forgetAnswers: () => save(list().map(({ key, readAt }) => ({ key, readAt, status: "waiting" })))
+    // After someone signs out, the items must not stay on the device. The keys do, and are asked again, except a file's, which Sefaz would refuse.
+    forgetAnswers: () => save(list().filter(({ fromFile }) => !fromFile).map(({ key, readAt }) => ({ key, readAt, status: "waiting" })))
   };
 }

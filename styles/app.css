@@ -329,5 +329,6 @@ a.panel:active, a.row:active, button.row:active, a.cap:active, .row:has(> a:acti
   #popup .option:nth-child(4) { animation-delay: 60ms; }
   #popup .option:nth-child(5) { animation-delay: 80ms; }
   #popup .option:nth-child(6) { animation-delay: 100ms; }
+  #popup .option:nth-child(7) { animation-delay: 120ms; }
   .switch, .switch::before { transition: background var(--motion-base) var(--ease), translate var(--motion-base) var(--ease); }
 }
