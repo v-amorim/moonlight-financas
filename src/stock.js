@@ -2,14 +2,14 @@ import { addDays, daysBetween } from "./format.js";
 
 const SOON = 7;
 
-function mergeSameDay(entries) {
+export function mergeSameDay(entries) {
   const byDay = new Map();
   for (const { date, amount } of entries) byDay.set(date, (byDay.get(date) ?? 0) + amount);
   return [...byDay].map(([date, amount]) => ({ date, amount })).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // How much is used per day, from every purchase whose end is known: the day it ran out, or the next purchase.
-function usePerDay(entries, endings) {
+export function usePerDay(entries, endings) {
   let amount = 0;
   let days = 0;
   entries.forEach((entry, i) => {
