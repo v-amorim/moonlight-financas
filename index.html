@@ -35,6 +35,14 @@
     <button class="btn go" value="change">Trocar produto</button>
   </form>
 </dialog>
+
+<dialog id="paid" aria-labelledby="paid-title">
+  <form method="dialog" class="titled"><h2 id="paid-title"></h2><button class="cross" aria-label="Fechar"></button></form>
+  <form method="dialog" class="stack">
+    <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" autofocus aria-label="Valor da conta em reais"></label>
+    <button class="btn go" value="pay">Paguei</button>
+  </form>
+</dialog>
 <script type="module" src="src/app.js"></script>
 </body>
 </html>

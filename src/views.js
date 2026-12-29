@@ -1,6 +1,6 @@
 import { CATEGORIES } from "./categories.js";
 import { monthChart, moon, runningTotals, stars } from "./charts.js";
-import { categoryField, dateField } from "./fields.js";
+import { choiceField, dateField } from "./fields.js";
 import { dayName, daysLeft, endsIn, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { duePanel } from "./money-pages.js";
@@ -152,7 +152,7 @@ export function expensePage(store, today) {
       <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="0,00" aria-label="Valor em reais"></label>
       <div class="card">
         <label class="row">${icon("pin")}<span>Onde</span><input name="store" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" value="${last?.store}"></label>
-        <label class="row">${icon("bag")}<span>Categoria</span>${categoryField(last?.lines[0].category ?? CATEGORIES[0])}</label>
+        <label class="row">${icon("bag")}<span>Categoria</span>${choiceField("category", last?.lines[0].category ?? CATEGORIES[0])}</label>
         <label class="row">${icon("date")}<span>Data</span>${dateField("date", today, today)}</label>
       </div>
       <div class="foot"><button class="btn go" disabled>Salvar gasto</button></div>

@@ -48,6 +48,16 @@ export function listBills(bills, today) {
   ];
 }
 
+// A yearly bill is split over the months up to the one it is due in, that one included, counting from when it was typed in.
+function yearShare(bill, month) {
+  const passed = monthsBetween(bill.from, month);
+  const until = passed <= 0 ? bill.from : addMonths(month, (12 - passed % 12) % 12);
+  const yearAgo = addMonths(until, -11);
+  const start = until === bill.from && bill.since > yearAgo ? bill.since : yearAgo;
+  const months = monthsBetween(start, until) + 1;
+  return { until, start, monthlyCents: perMonth(bill.cents, months), savedCents: perMonth(bill.cents, months) * (months - 1) };
+}
+
 // A yearly bill says how much to set aside until it is due. A counted one says which payment falls in the month of `today`.
 export function billPlan(bill, today) {
   const month = monthOf(today);
@@ -56,13 +66,15 @@ export function billPlan(bill, today) {
     return { number: Math.min(bill.times, Math.max(1, number)), times: bill.times };
   }
   if (repeatOf(bill) !== "year" || bill.ended || isDue(bill, month)) return null;
-  const until = bill.from > month ? bill.from : addMonths(month, 12 - monthsBetween(bill.from, month) % 12);
-  if (isPaid(bill, until)) return null;
-  const monthsLeft = monthsBetween(month, until);
-  return { monthlyCents: perMonth(bill.cents, monthsLeft), until, monthsLeft };
+  const { until, start, monthlyCents } = yearShare(bill, month);
+  return isPaid(bill, until) || month < start ? null : { monthlyCents, until };
 }
 
-export const lastPaidCents = (bill) => [...bill.paid].sort((a, b) => a.month.localeCompare(b.month)).at(-1)?.cents ?? bill.cents;
+// The next time a day of the year comes, as the month a yearly bill starts in.
+export function nextInYear(number, day, today) {
+  const month = `${today.slice(0, 4)}-${String(number).padStart(2, "0")}`;
+  return dateIn(month, day) < today ? addMonths(month, 12) : month;
+}
 
 // Without a first month, a new bill whose day already passed starts next month, and a known one goes on from this month.
 function startMonth(bill, day, today) {
@@ -74,7 +86,7 @@ function startMonth(bill, day, today) {
 export function billSchedule(bill, { repeat = bill ? repeatOf(bill) : "month", times = bill?.times, from, day }, today) {
   const isSame = bill && repeatOf(bill) === repeat;
   const first = from ?? (isSame ? firstMonth(bill) : startMonth(bill, day, today));
-  const wished = { repeat, from: first, ...(repeat === "times" && { times }) };
+  const wished = { repeat, from: first, ...(repeat === "times" && { times }), ...(repeat === "year" && { since: (isSame && bill.since) || monthOf(today) }) };
   const isOwed = (month) => bill && (isPaid(bill, month) || isDue(bill, month));
   const settled = monthsUntil(first, monthOf(today)).filter((month) => isDue(wished, month) && !isOwed(month)).at(-1);
   if (!settled) return wished;
@@ -97,7 +109,15 @@ export function monthBalance({ bills, incomes, spentCents, month }) {
   const total = (entries) => entries.reduce((all, entry) => all + entry.cents, 0);
   const earned = monthIncomes(incomes, month);
   const [incomeCents, billCents] = [total(earned), total(own)];
-  return { incomes: earned, incomeCents, billCount: own.length, billCents, spentCents, leftCents: incomeCents - billCents - spentCents };
+  const savings = bills.map((bill) => ({ bill, ...billPlan(bill, `${month}-01`) })).filter(({ monthlyCents }) => monthlyCents);
+  const savingCents = savings.reduce((all, { monthlyCents }) => all + monthlyCents, 0);
+  // What the earlier months set aside pays its part of the bill. One paid before its month had nothing set aside.
+  const savedCents = own.filter(({ bill, paidOn }) => repeatOf(bill) === "year" && !(paidOn && monthOf(paidOn) < month))
+    .reduce((all, { bill }) => all + yearShare(bill, month).savedCents, 0);
+  return {
+    incomes: earned, incomeCents, billCount: own.length, billCents, savings, savingCents, savedCents, spentCents,
+    leftCents: incomeCents - billCents + savedCents - savingCents - spentCents
+  };
 }
 
 // How much to save per month, in whole reais, counting from next month to the last one.

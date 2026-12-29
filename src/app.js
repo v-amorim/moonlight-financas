@@ -1,11 +1,12 @@
 import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
 import { fromDocuments } from "./documents.js";
-import { categoryField } from "./fields.js";
+import { choiceField, REPEATS } from "./fields.js";
 import { connect } from "./firebase.js";
-import { dateIn, localToday, longDate, money, monthOf } from "./format.js";
+import { dateIn, localToday, longDate, money, monthOf, MONTHS } from "./format.js";
 import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
 import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
+import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentOf, side, tabs } from "./nav.js";
 import { backButton } from "./parts.js";
 import { pricePage,purchasePage } from "./purchase.js";
@@ -291,7 +292,7 @@ function openProduct({ title, name = "", category }, save) {
   $("#product-title").textContent = title;
   field.value = name;
   field.disabled = field.hidden = $("[for=product-name]").hidden = !name;
-  $("#product-choice").innerHTML = categoryField(category, "product-category");
+  $("#product-choice").innerHTML = choiceField("category", category, "product-category");
   // Takes the focus when the name is hidden, or the button that closes would.
   $("#product-category").autofocus = true;
   $("#product [value=change]").textContent = name ? "Trocar produto" : "Trocar categoria";
@@ -328,8 +329,29 @@ function removePurchase() {
 
 function payBill(value) {
   const [id, month] = value.split(" ");
-  toast(`Conta paga: ${store.bill(id).name}`,store.payBill(id, month, today));
-  render();
+  const { name, cents, varies } = store.bill(id);
+  const pay = (paidCents) => {
+    toast(`Conta paga: ${name}`, store.payBill(id, month, today, paidCents));
+    render();
+  };
+  if (varies) askPaid(name, cents, pay);
+  else pay();
+}
+
+// A bill that changes every month asks how much came, starting from the last value.
+function askPaid(name, cents, pay) {
+  const dialog = $("#paid");
+  const input = $("#paid [name=value]");
+  // "Energia" fits in the middle of the sentence in small letters, and "IPVA" does not.
+  const inside = /^.[A-ZÀ-Ý]/.test(name) ? name : name[0].toLowerCase() + name.slice(1);
+  $("#paid-title").textContent = `Quanto veio a conta de ${inside}?`;
+  input.value = money(cents);
+  input.style.width = `${input.value.length}ch`;
+  $("#paid .go").disabled = false;
+  dialog.returnValue = "";
+  dialog.onclose = () => { if (dialog.returnValue === "pay") pay(digitsOf(input.value)); };
+  dialog.showModal();
+  input.setSelectionRange(input.value.length, input.value.length);
 }
 
 function unpayBill(value) {
@@ -354,13 +376,22 @@ function removeMoney(value) {
   toast(`${done}: ${name}`, restore);
 }
 
+// A yearly bill whose month stays the same keeps its first year.
+function repeatOf(bill, fields) {
+  const repeat = Object.keys(REPEATS).find((kind) => REPEATS[kind] === fields.get("repeat"));
+  if (repeat === "times") return { repeat, times: Number(fields.get("times")) };
+  const number = MONTHS.indexOf(fields.get("yearMonth")) + 1;
+  const isSame = bill?.repeat === "year" && Number(bill.from.slice(5)) === number;
+  return repeat === "year" && !isSame ? { repeat, from: nextInYear(number, Number(fields.get("day")), today) } : { repeat };
+}
+
 function saveMoney(form, fields) {
   const cents = digitsOf(fields.get("value"));
   const name = fields.get("name").trim();
   if (!cents || !name) return;
   const id = form.dataset.id;
   if (form.id === "bill") {
-    const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents }, today);
+    const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents, varies: fields.has("varies"), ...repeatOf(store.bill(id), fields) }, today);
     finishMoney(from > monthOf(today) ? `Conta salva: vence em ${longDate(dateIn(from, day), today)}` : "Conta salva");
   } else if (form.id === "income") {
     finishMoney("Entrada salva", store.saveIncome(id, { name, cents, date: fields.get("date"), monthly: fields.has("monthly") }, today));

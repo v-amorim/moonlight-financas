@@ -1,4 +1,4 @@
-import { calendar, categoryMenu, monthGrid, readTyped, slashed, suggestionMenu, written } from "./fields.js";
+import { calendar, choiceMenu, MENUS, monthGrid, readTyped, slashed, suggestionMenu, written } from "./fields.js";
 import { addDays, addMonths, localToday, monthOf } from "./format.js";
 import { html } from "./html.js";
 import { plain } from "./names.js";
@@ -29,8 +29,8 @@ export function setValue(input, value) {
 }
 
 const DRAW = {
-  category: () => categoryMenu(valueOf(opener).value),
-  date: () => calendar(shown, { chosen: valueOf(opener).value, today: localToday(), max: valueOf(opener).dataset.max }),
+  ...Object.fromEntries(Object.entries(MENUS).map(([name, menu]) => [name, () => choiceMenu(menu, valueOf(opener).value)])),
+  date:() => calendar(shown, { chosen: valueOf(opener).value, today: localToday(), max: valueOf(opener).dataset.max }),
   month: () => monthGrid(shown, { chosen: valueOf(opener).value, today: localToday() })
 };
 const isGrid = () => kind === "date" || kind === "month";
@@ -57,7 +57,7 @@ function show(control, nextKind, content) {
   if (popup.parentElement !== home) home.append(popup);
   popup.className = isGrid() ? "grid" : "menu";
   popup.setAttribute("role", isGrid() ? "dialog" : "listbox");
-  popup.setAttribute("aria-label", { date: "Calendário", month: "Meses", category: "Categorias" }[kind] ?? "Sugestões");
+  popup.setAttribute("aria-label", { date: "Calendário", month: "Meses" }[kind] ?? MENUS[kind]?.label ?? "Sugestões");
   popup.innerHTML = content;
   const opening = !popup.matches(":popover-open");
   popup.toggleAttribute("data-opening", opening);
@@ -162,7 +162,7 @@ function onKey(event) {
   if (!opener) {
     if (event.key !== "ArrowDown") return;
     if (event.target.dataset.suggest) return suggest(event.target);
-    if (event.target.dataset.pick !== "category") return;
+    if (!(event.target.dataset.pick in MENUS)) return;
     event.preventDefault();
     return openPicker(event.target);
   }

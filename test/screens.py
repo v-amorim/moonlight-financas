@@ -675,6 +675,67 @@ def case_bills(page, url):
     expect(row).to_have_count(1)
 
 
+def choose(page, name, option):
+    page.get_by_role("button", name=name, exact=True).click()
+    page.locator("#popup").get_by_role("option", name=option, exact=True).click()
+
+
+def case_yearly_bill(page, url):
+    """A yearly bill for next month: half is set aside now and half is paid when it is due."""
+    ahead = page.evaluate("(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1).toLocaleDateString('pt-BR', { month: 'long' }) })()").capitalize()
+    page.goto(f"{url}#saldo")
+    before = reais(page.locator(".big"))
+    add(page, "Nova conta")
+    page.keyboard.type("180000")
+    page.get_by_label("Nome").fill("IPVA")
+    expect(page.locator(".yearly")).to_be_hidden()
+    expect(page.locator(".counted")).to_be_hidden()
+    choose(page, "Repete", "Todo ano")
+    expect(page.locator(".counted")).to_be_hidden()
+    choose(page, "Mês", ahead)
+    page.get_by_role("button", name="Salvar").click()
+    expect(page.locator("#toast")).to_contain_text("Conta salva: vence em")
+    page.goto(f"{url}#saldo")
+    saving = page.get_by_role("link", name="Para guardar")
+    expect(saving).to_contain_text(f"IPVA, em {ahead.lower()}")
+    expect(saving).to_contain_text("900,00")
+    assert abs(before - 900 - reais(page.locator(".big"))) <= 1
+    saving.click()
+    expect(page.locator("#yearMonth-choice")).to_have_text(ahead)
+    choose(page, "Repete", "Em vezes")
+    expect(page.locator(".yearly")).to_be_hidden()
+    page.locator("#times").fill("5")
+    page.get_by_label("Vence no dia").fill("31")
+    page.get_by_role("button", name="Salvar").click()
+    page.goto(f"{url}#contas")
+    expect(page.locator("#page .row", has_text="IPVA")).to_contain_text("1 de 5")
+
+
+def case_changing_bill(page, url):
+    page.goto(f"{url}#contas")
+    row = page.locator("#page .row", has_text="Energia")
+    row.get_by_role("link").click()
+    page.get_by_text("O valor muda todo mês").click()
+    page.get_by_role("button", name="Salvar").click()
+    row.get_by_role("button", name="Paguei").click()
+    asked = page.locator("#paid")
+    expect(asked).to_contain_text("Quanto veio a conta de energia?")
+    value = asked.get_by_label("Valor da conta em reais")
+    expect(value).to_be_focused()
+    expect(value).to_have_value("187,40")
+    page.keyboard.press("Escape")
+    expect(row.get_by_role("button", name="Paguei")).to_be_visible()
+    row.get_by_role("button", name="Paguei").click()
+    value.fill("0")
+    expect(asked.get_by_role("button", name="Paguei")).to_be_disabled()
+    value.fill("214,30")
+    page.keyboard.press("Enter")
+    expect(row).to_contain_text("Paga dia")
+    expect(row).to_contain_text("214,30")
+    page.get_by_role("button", name="Desfazer").click()
+    expect(row).to_contain_text("187,40")
+
+
 def case_due(page, url):
     boxes = [shown(page.locator(name)).first.bounding_box()["y"] for name in (".chart", ".due", ".limits", ".latest")]
     assert boxes == sorted(boxes), "the notice sits between the chart and the caps"
@@ -823,14 +884,14 @@ def case_dates(page, url):
 def case_money_fields(page, url):
     popup = page.locator("#popup")
     page.goto(f"{url}#conta")
-    day = page.get_by_label("Vence todo dia")
+    day = page.get_by_label("Vence no dia")
     day.fill("40")
     day.blur()
     expect(day).to_have_value("31")
     expect(page.get_by_role("button", name="Aumentar")).to_be_disabled()
     page.get_by_role("button", name="Diminuir").click()
     expect(day).to_have_value("30")
-    page.get_by_text("Vence todo dia").click()
+    page.get_by_text("Vence no dia").click()
     expect(day).to_be_focused()
     expect(day).to_have_value("30")
     page.get_by_label("Valor em reais").fill("1.000,00")
@@ -1055,13 +1116,13 @@ def case_keyboard(page, url):
     page.get_by_role("button", name="Paguei: Energia").press("Enter")
     expect(page.get_by_role("link", name="Energia")).to_be_focused()
     page.goto(f"{url}#conta")
-    day = page.get_by_label("Vence todo dia")
+    day = page.get_by_label("Vence no dia")
     day.fill("30")
     day.blur()
     page.get_by_role("button", name="Aumentar").press("Enter")
     expect(day).to_be_focused()
     page.goto(f"{url}#gasto")
-    expect(page.locator(".value")).to_have_css("outline-style", "solid")
+    expect(page.locator("#page .value")).to_have_css("outline-style", "solid")
     page.get_by_role("button", name="Abrir calendário").press("Enter")
     page.locator("#popup").get_by_role("button", name="Hoje").focus()
     page.keyboard.press("Tab")

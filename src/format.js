@@ -1,6 +1,6 @@
 const DAY = 86400000;
 const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
-const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+export const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
 const toTime = (date) => Date.parse(`${date}T00:00:00Z`);
 export const addDays = (date, days) => new Date(toTime(date) + days * DAY).toISOString().slice(0, 10);

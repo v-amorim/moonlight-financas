@@ -273,6 +273,8 @@ export function createStore(house) {
 
     payBill: (id, month, today, cents) => undoable(() => {
       const bill = sealed.bills.find((other) => other.id === id);
+      // The next months of a bill that varies are expected to cost what the last one did.
+      if (bill.varies && cents) bill.cents = cents;
       bill.paid.push({ month, cents: cents ?? bill.cents, on: today });
     }),
 

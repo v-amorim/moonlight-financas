@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guessCategory, STOCKED } from "../src/categories.js";
 import { runningTotals } from "../src/charts.js";
-import { daysInMonth, dueName, longDate } from "../src/format.js";
+import { addMonths, daysInMonth, dueName, longDate } from "../src/format.js";
 import { balancePage, billForm } from "../src/money-pages.js";
 import { fromDocuments } from "../src/documents.js";
-import { billPlan, dueSoon, firstMonth, goalPlan, lastPaidCents, listBills, monthBalance, spendingReport } from "../src/money.js";
+import { billPlan, dueSoon, firstMonth, goalPlan, listBills, monthBalance, nextInYear, spendingReport } from "../src/money.js";
 import { sampleData,sampleReceipt } from "../src/sample.js";
 import { readStock } from "../src/stock.js";
 import { createStore } from "../src/store.js";
@@ -325,12 +325,31 @@ test("a yearly bill paid ahead shows as paid, then waits for the year after", ()
 
 test("a yearly bill says how much to set aside per month, in whole reais rounded up", () => {
   const bill = { ...CAR_TAX, repeat: "year", from: "2027-01", paid: [], ended: false };
-  assert.deepEqual(billPlan(bill, "2026-06-30"), { monthlyCents: 28600, until: "2027-01", monthsLeft: 7 });
-  assert.deepEqual(billPlan(bill, TODAY), { monthlyCents: 200000, until: "2027-01", monthsLeft: 1 });
+  assert.deepEqual(billPlan({ ...bill, since: "2026-11" }, TODAY), { monthlyCents: 66700, until: "2027-01" });
+  assert.deepEqual(billPlan({ ...bill, since: "2026-12" }, TODAY), { monthlyCents: 100000, until: "2027-01" });
   assert.equal(billPlan(bill, "2027-01-20"), null);
-  assert.deepEqual(billPlan(bill, "2027-02-01"), { monthlyCents: 18200, until: "2028-01", monthsLeft: 11 });
+  assert.deepEqual(["2027-02-01", "2027-12-01"].map((date) => billPlan({ ...bill, since: "2026-12" }, date)), Array(2).fill({ monthlyCents: 16700, until: "2028-01" }));
   assert.equal(billPlan({ ...bill, ended: true }, TODAY), null);
   assert.equal(billPlan({ ...bill, repeat: "month" }, TODAY), null);
+});
+
+test("a yearly bill typed in after its day starts next year", () => {
+  assert.deepEqual([[1, 15], [12, 15], [12, 31]].map(([number, day]) => nextInYear(number, day, TODAY)), ["2027-01", "2027-12", "2026-12"]);
+});
+
+test("the balance takes a yearly bill once, split over the months until it is due", () => {
+  const store = withBills();
+  const { id } = store.saveBill("", { ...CAR_TAX, repeat: "year", from: "2027-01" }, TODAY);
+  const left = (month) => monthBalance({ bills: store.bills(), incomes: [], spentCents: 0, month }).leftCents;
+  assert.deepEqual(["2026-12", "2027-01"].map(left), [-100000, -100000]);
+  const year = Array.from({ length: 12 }, (_, i) => left(addMonths("2027-02", i)));
+  assert.deepEqual([year[0], year.reduce((all, cents) => all + cents, 0)], [-16700, -200000]);
+  store.saveBill(id, { ...CAR_TAX, cents: 300000 }, "2027-01-02");
+  store.payBill(id, "2027-01", "2027-01-15", 310000);
+  assert.equal(left("2027-01"), -160000);
+  store.unpayBill(id, "2027-01");
+  store.payBill(id, "2027-01", "2026-12-30");
+  assert.deepEqual(["2026-12", "2027-01"].map(left), [0, -300000]);
 });
 
 test("a counted bill leaves after its last payment, keeps what was paid, and stays while one is late", () => {
@@ -380,10 +399,10 @@ test("changing how a bill repeats keeps what was paid and makes no past month la
 test("paying takes a corrected value, and the last one is what to suggest", () => {
   const store = withBills();
   const { id } = store.saveBill("", { name: "Luz", day: 10, cents: 18000, varies: true, from: "2026-12" }, "2026-12-01");
-  assert.equal(lastPaidCents(store.bill(id)), 18000);
-  store.payBill(id, "2027-01", "2026-12-10", 21050);
-  store.payBill(id, "2026-12", "2026-12-11");
-  assert.deepEqual([lastPaidCents(store.bill(id)), store.bill(id).cents, billCentsIn(store, "2026-12")], [21050, 18000, 18000]);
+  const undo = store.payBill(id, "2026-12", "2026-12-10", 21050);
+  assert.deepEqual(["2026-12", "2027-01"].map((month) => billCentsIn(store, month)), [21050, 21050], "the next month expects the last value");
+  undo();
+  assert.deepEqual(["2026-12", "2027-01"].map((month) => billCentsIn(store, month)), [18000, 18000]);
   store.saveBill(id, { name: "Luz", day: 10, cents: 19000 }, TODAY);
   assert.equal(store.bill(id).varies, true);
   store.saveBill(id, { name: "Luz", day: 10, cents: 19000, varies: false }, TODAY);

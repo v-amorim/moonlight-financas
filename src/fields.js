@@ -1,13 +1,22 @@
 import { CATEGORIES } from "./categories.js";
-import { addMonths, dateIn, daysInMonth, monthName, monthOf } from "./format.js";
+import { addMonths, dateIn, daysInMonth, monthName, monthOf, MONTHS } from "./format.js";
 import { html, icon } from "./html.js";
 
 const WEEK = ["D", "S", "T", "Q", "Q", "S", "S"];
 
 const hidden = (name, value, max) => html`<input type="hidden" name="${name}" value="${value}" ${max && html`data-max="${max}"`}>`;
 
-export const categoryField = (value, id = "category-choice") => html`<span class="pick"><button type="button" class="choice" id="${id}" data-pick="category" aria-haspopup="listbox" aria-expanded="false" aria-describedby="${id}-value">
-  <span id="${id}-value">${value}</span>${icon("down")}</button>${hidden("category", value)}</span>`;
+export const REPEATS = { month: "Todo mês", year: "Todo ano", times: "Em vezes" };
+
+// The lists a choice opens. Its name is also the name of the form's value.
+export const MENUS = {
+  category: { label: "Categorias", names: CATEGORIES, pictured: true },
+  repeat: { label: "Repetições", names: Object.values(REPEATS) },
+  yearMonth: { label: "Meses", names: MONTHS }
+};
+
+export const choiceField = (name, value, id = `${name}-choice`) => html`<span class="pick"><button type="button" class="choice" id="${id}" data-pick="${name}" aria-haspopup="listbox" aria-expanded="false" aria-describedby="${id}-value">
+  <span id="${id}-value">${value}</span>${icon("down")}</button>${hidden(name, value)}</span>`;
 
 const typedField = (kind, action, size) => (name, value, max) => html`<span class="pick well ${kind}"><input data-typed="${kind}" inputmode="numeric" autocomplete="off" maxlength="${size}" value="${written(value)}">
   <button type="button" data-pick="${kind}" aria-haspopup="dialog" aria-expanded="false" aria-label="${action}">${icon("date")}</button>${hidden(name, value, max)}</span>`;
@@ -20,7 +29,7 @@ export const numberField = ({ id, name, value, min, max }) => html`<span class="
 
 const option = (name, chosen, picture) => html`<button type="button" class="option" role="option" aria-selected="${String(chosen)}" data-choose="${name}" tabindex="-1">
   ${picture && icon(picture)}<span>${name}</span>${chosen && icon("check")}</button>`;
-export const categoryMenu = (chosen) => html`${CATEGORIES.map((name) => option(name, name === chosen, name))}`;
+export const choiceMenu = ({ names, pictured }, chosen) => html`${names.map((name) => option(name, name === chosen, pictured && name))}`;
 export const suggestionMenu = (names) => html`${names.map((name) => option(name, false))}`;
 
 const turner = (title, before, after, last) => html`<div class="turn"><button type="button" data-turn="-1" aria-label="${before}">${icon("back")}</button><b aria-live="polite">${title}</b>

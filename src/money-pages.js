@@ -1,9 +1,9 @@
 import { CATEGORIES } from "./categories.js";
 import { monthBars } from "./charts.js";
-import { dateField, monthField, numberField } from "./fields.js";
-import { addMonths, dueName, longDate, money, monthName, monthOf, reais } from "./format.js";
+import { choiceField, dateField, monthField, numberField, REPEATS } from "./fields.js";
+import { addMonths, dueName, longDate, money, monthName, monthOf, MONTHS, reais } from "./format.js";
 import { html, icon, tile } from "./html.js";
-import { dueSoon, goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
+import { billPlan, dueSoon, goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
 import { plain } from "./names.js";
 import { amount, big, card, empty, head, linkRow, minus, panel, plural, row, section } from "./parts.js";
 
@@ -21,7 +21,8 @@ function billRow({ bill, month, date, cents, paidOn }, today, payable = month <=
   const paidText = month === monthOf(today) ? `Paga ${paidDay}` : `Conta de ${lower(month, today)}, paga ${paidDay}`;
   const dueText = payable ? dueName(date, today) : longDate(date, today);
   const sub = paidOn ? paidText : date < today ? html`<span class="badge">${dueText}</span>` : dueText;
-  const text = html`${bill.name}<small>${sub}</small>`;
+  const { number, times } = billPlan(bill, date) ?? {};
+  const text = html`${bill.name}<small>${sub}${times && `, ${number} de ${times}`}</small>`;
   return html`<div class="row">${tile(pictureOf(bill.name, "bill"))}${bill.ended ? html`<span>${text}</span>` : html`<a href="#conta/${bill.id}">${text}</a>`}${amount(cents)}
     ${!paidOn && payable
       ? html`<button type="button" class="btn small pay" data-pay="${bill.id} ${month}" aria-label="Paguei: ${bill.name}">Paguei</button>`
@@ -58,7 +59,11 @@ const goalRow = (goal, today) => html`<a class="cap" href="#meta/${goal.id}"><di
 export function balancePage(store, today) {
   const month = monthOf(today);
   const spentCents = Object.values(store.spent(month)).reduce((all, cents) => all + cents, 0);
-  const { incomes, billCount, billCents, leftCents } = monthBalance({ bills: store.bills(), incomes: store.incomes(), spentCents, month });
+  const { incomes, billCount, billCents, savings, savingCents, savedCents, leftCents } = monthBalance({ bills: store.bills(), incomes: store.incomes(), spentCents, month });
+  const [first, ...others] = savings;
+  const saving = first && linkRow(others.length ? "contas" : `conta/${first.bill.id}`, "Para guardar", minus(savingCents),
+    others.length ? plural(savings.length, "conta do ano", "contas do ano") : `${first.bill.name}, em ${lower(first.until, today)}`, "goal");
+  const billText = `${plural(billCount, "conta", "contas")}${savedCents ? `, ${reais(savedCents)} já guardados` : ""}`;
   const later = store.incomes().filter((income) => monthOf(income.date) > month);
   const day = ({ date }) => `dia ${Number(date.slice(8))}`;
   const earned = incomes.length > 1
@@ -68,7 +73,7 @@ export function balancePage(store, today) {
       ${big(`${leftCents < 0 ? "Falta" : "Sobra"} em ${lower(month, today)}`, reais(Math.abs(leftCents)))}
       ${card([earned.length ? earned : linkRow("entrada", "Entradas", amount(0), "Nenhuma ainda", "wallet"),
         later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, `Entra em ${longDate(income.date, today)}`, "wallet")),
-        linkRow("contas", "Contas", minus(billCents), billCount ? plural(billCount, "conta", "contas") : "Nenhuma conta", "bill"), linkRow("compras", "Compras", minus(spentCents), "", "bag")])}
+        linkRow("contas", "Contas", minus(billCents - savedCents), billCount ? billText : "Nenhuma conta", "bill"), saving, linkRow("compras", "Compras", minus(spentCents), "", "bag")])}
     </div>${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div>`;
 }
 
@@ -85,7 +90,8 @@ export function reportsPage(store, today) {
       <div class="mute under">Os dois meses até o dia ${Number(today.slice(8))}</div></div>`}</div>`;
 }
 
-const field = (picture, name, input, target) => html`<label class="row" ${target && html`for="${target}"`}>${icon(picture)}<span>${name}</span>${input}</label>`;
+const field = (picture, name, input, target, kind = "") => html`<label class="row ${kind}" ${target && html`for="${target}"`}>${icon(picture)}<span>${name}</span>${input}</label>`;
+const toggle = (name, text, on) => field("repeat", text, html`<input type="checkbox" role="switch" class="switch" name="${name}" ${on && "checked"}>`);
 const nameField = (value) => field("pen", "Nome", html`<input name="name" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${value}">`);
 
 function moneyForm({ kind, id, title, cents, fields, remove, extra }) {
@@ -103,7 +109,14 @@ export function billForm(bill, today) {
   const paid = bill?.paid.filter((payment) => payment.month === month || monthOf(payment.on) === month);
   return moneyForm({
     kind: "bill", id: bill?.id, title: bill ? bill.name : "Nova conta", cents: bill?.cents, remove: "Apagar conta",
-    fields: [nameField(bill?.name), field("date", html`Vence todo dia<small>1 a 31</small>`, numberField({ id: "due-day", name: "day", value: bill?.day ?? Number(today.slice(8)), min: 1, max: 31 }), "due-day")],
+    fields: [
+      nameField(bill?.name),
+      field("repeat", "Repete", choiceField("repeat", REPEATS[bill?.repeat ?? "month"])),
+      field("date", "Mês", choiceField("yearMonth", MONTHS[(bill?.repeat === "year" ? bill.from : month).slice(5) - 1]), "yearMonth-choice", "yearly"),
+      field("list", "Vezes", numberField({ id: "times", name: "times", value: bill?.times ?? 2, min: 2, max: 99 }), "times", "counted"),
+      field("date", html`Vence no dia<small>1 a 31</small>`, numberField({ id: "due-day", name: "day", value: bill?.day ?? Number(today.slice(8)), min: 1, max: 31 }), "due-day"),
+      toggle("varies", "O valor muda todo mês", bill?.varies)
+    ],
     extra: paid?.map((payment) => html`<button type="button" class="btn" data-unpay="${bill.id} ${payment.month}">Desmarcar pagamento de ${lower(payment.month, today)}</button>`)
   });
 }
@@ -111,7 +124,7 @@ export function billForm(bill, today) {
 export const incomeForm = (income, today) => moneyForm({
   kind: "income", id: income?.id, title: income ? income.name : "Nova entrada", cents: income?.cents, remove: "Apagar entrada",
   fields: [nameField(income?.name), field("date", "Data", dateField("date", income?.date ?? today)),
-    html`<label class="row">${icon("repeat")}<span>Todo mês</span><input type="checkbox" role="switch" class="switch" name="monthly" ${(income?.monthly ?? true) && "checked"}></label>`]
+    toggle("monthly", "Todo mês", income?.monthly ?? true)]
 });
 
 export const goalForm = (goal, today) => moneyForm({
