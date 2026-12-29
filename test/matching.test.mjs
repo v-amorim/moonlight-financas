@@ -65,10 +65,10 @@ test("store names survive accents, truncation and the payment company's prefix",
   assert.deepEqual(["PIX ENVIADO", "COMPRA NO DEBITO 12/10"].map((text) => compareNames("Padaria", text)), ["unknown", "unknown"]);
 });
 
-test("the name floor sits between one shared word in two and three in five", () => {
+test("the name floor sits at three shared letters in five", () => {
   assert.equal(NAME_FLOOR, 0.6);
   assert.equal(compareNames("abcdef ghij", "abcdef wxyz"), "agrees");
-  assert.equal(compareNames("abcde fghij", "abcde vwxyz"), "differs");
+  assert.equal(compareNames("abcd efg", "abcd vwx"), "differs");
 });
 
 test("a cut word counts from four letters, and a word inside another from five", () => {
@@ -235,6 +235,12 @@ test("a card credit without a reason asks, unless the same store charged the sam
 
 test("money that comes back from the person who was paid asks", () => {
   assert.deepEqual(outcome(checking(line(DAY, -5000, "PIX ENVIADO LEO SOUZA"), line(addDays(DAY, 2), 5000, "PIX RECEBIDO LEO SOUZA"))), ["new", "ask maybe-refund"]);
+});
+
+test("money the house gives back asks, with what it had received", () => {
+  const { rows } = run(checking(line(DAY, 5000, "PIX RECEBIDO RUI LIMA"), line(addDays(DAY, 1), -5000, "PIX DEVOLVIDO")));
+  assert.deepEqual(rows.map(short), ["income", "ask maybe-refund"]);
+  assert.deepEqual(options(rows[1]), ["refund PIX RECEBIDO RUI LIMA"]);
 });
 
 test("a paid bill matches near the day it was marked, on both sides", () => {

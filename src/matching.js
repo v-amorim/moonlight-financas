@@ -471,7 +471,7 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
   function markRefunds() {
     const isExplicit = (line) => REFUND.test(line.plainText);
     const credits = undecided((line) => !line.isDebit && (isExplicit(line) || line.kind === "card" || !agreesWith(line, earned)));
-    const bought = lines.filter((line) => line.isDebit && !["transfer", "card-payment"].includes(result.get(line)?.status));
+    const bought = lines.filter((line) => line.isDebit && !isExplicit(line) && !["transfer", "card-payment"].includes(result.get(line)?.status));
     const edgeOf = (credit, debit) => {
       const days = daysBetween(debit.date, credit.date);
       const isTotal = debit.installment && isInstallmentOf(debit.cents, debit.installment.count, credit.cents);
@@ -489,6 +489,14 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
       else if (credit.kind === "card") ask(credit, "unknown-credit", candidates.length ? candidates : [{ status: "refund" }]);
       else if (candidates.length) ask(credit, "maybe-refund", candidates);
     }
+    for (const debit of undecided((line) => line.isDebit && isExplicit(line))) askReturned(debit);
+  }
+
+  // Money the house gave back, or a card payment the bank reversed.
+  function askReturned(debit) {
+    const received = lines.filter((line) => !line.isDebit && line.account === debit.account && line.cents === debit.cents && line.date <= debit.date && daysBetween(line.date, debit.date) <= REFUND_DAYS);
+    const candidates = received.map((line) => entryCandidate("refund", line, { days: daysBetween(line.date, debit.date), name: compareNames(line.text, debit.text) }));
+    ask(debit, "maybe-refund", candidates.length ? candidates : [{ status: "refund" }]);
   }
 
   function seriesOf(debits) {
