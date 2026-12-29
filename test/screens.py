@@ -1016,6 +1016,67 @@ def case_toast_waits(page, url):
     expect(undo).to_have_count(0)
 
 
+MOVES = """([selector, part]) => { document.querySelector(selector).click();
+  return [...document.querySelectorAll(part)].flatMap(e => e.getAnimations()).map(a => [a.animationName ?? a.transitionProperty, a.effect.getTiming().duration, a.effect.getTiming().delay]) }"""
+
+
+def case_motion(page, url):
+    moves = lambda selector, part: [move for move in page.evaluate(MOVES, [selector, part]) if move[0] not in ("display", "overlay")]
+    settle = lambda: page.wait_for_function("document.getAnimations().length === 0")
+
+    def check(found, wanted):
+        assert found == wanted, (found, wanted)
+
+    page.goto(f"{url}#contas")
+    page.reload()
+    check(moves("[data-pay]", "#toast"), [["drop", 250, 0]])
+    settle()
+    check(moves("[data-undo]", "#toast"), [["opacity", 150, 0]])
+    expect(page.locator("#toast")).to_be_empty()
+    page.goto(f"{url}#gasto")
+    choice = "#category-choice"
+    check(moves(choice, "#popup"), [["opacity", 200, 0]])
+    page.keyboard.press("Escape")
+    expect(page.locator("#popup")).to_be_hidden()
+    check(moves(choice, "#popup .option"), [["fade", 200, i * 20] for i in range(6)])
+    settle()
+    check(moves(choice, "#popup"), [["opacity", 150, 0]])
+    expect(page.locator("#popup")).to_have_css("pointer-events", "none")
+    page.get_by_label("Onde").press_sequentially("p")
+    settle()
+    page.get_by_label("Onde").press_sequentially("a")
+    assert page.evaluate("document.querySelector('#popup .option').getAnimations().length") == 0, "the items arrive again at each letter"
+    page.emulate_media(reduced_motion="reduce")
+    page.keyboard.press("Escape")
+    expect(page.locator("#popup")).to_be_hidden()
+    check(moves(choice, "#popup .option"), [])
+    page.goto(f"{url}#contas")
+    page.reload()
+    check(moves("[data-pay]", "#toast"), [["fade", 250, 0]])
+
+
+def case_press(page, url):
+    """A finger has no hover, so what is touched answers by itself."""
+    def pressed(control, fill, painted=None):
+        control.hover()
+        page.mouse.down()
+        expect(painted or control).to_have_css("background-color", fill)
+        page.mouse.move(0, 0)
+        page.mouse.up()
+
+    two_up, over_menu = "rgb(37, 42, 66)", "rgb(47, 54, 84)"
+    pressed(page.locator("a.panel").first, two_up)
+    pressed(page.locator(".latest a.row").first, two_up)
+    pressed(page.locator("#bar").get_by_role("link", name="Compras"), over_menu)
+    page.goto(f"{url}#contas")
+    pressed(page.locator(".tabs a").nth(1), two_up)
+    bill = page.locator(".row:has(> a)").first
+    pressed(bill.locator("> a"), two_up, bill)
+    page.goto(f"{url}#gasto")
+    page.locator("#category-choice").click()
+    pressed(page.get_by_role("option", name="Lanches"), over_menu)
+
+
 def case_typed_wrong(page, url):
     page.goto(f"{url}#conta")
     page.get_by_label("Valor em reais").fill("1.000,00")

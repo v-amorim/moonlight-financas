@@ -59,7 +59,9 @@ function show(control, nextKind, content) {
   popup.setAttribute("role", isGrid() ? "dialog" : "listbox");
   popup.setAttribute("aria-label", { date: "Calendário", month: "Meses", category: "Categorias" }[kind] ?? "Sugestões");
   popup.innerHTML = content;
-  if (!popup.matches(":popover-open")) popup.showPopover();
+  const opening = !popup.matches(":popover-open");
+  popup.toggleAttribute("data-opening", opening);
+  if (opening) popup.showPopover();
   opener.setAttribute("aria-expanded", "true");
   place();
 }
@@ -101,8 +103,6 @@ function choose(value) {
   if (!control.dataset.suggest) return setValue(valueOf(control), value);
   control.value = value;
   control.dispatchEvent(new Event("input", { bubbles: true }));
-  // The event counts as typing, and a longer name can still match.
-  closePopup();
 }
 
 function suggest(input) {
@@ -201,9 +201,10 @@ function onClick({ target, detail }) {
   }
 }
 
-function onInput({ target }) {
+function onInput({ target, isTrusted }) {
   if (target.hasAttribute("aria-invalid")) clearMissing(target);
-  if (target.dataset.suggest) suggest(target);
+  // A chosen name sends the same event as a typed one, and a longer name could still match it.
+  if (target.dataset.suggest && isTrusted) suggest(target);
   if (target.dataset.typed) closePopup();
   // Only at the end of the text, or the cursor would jump while a digit in the middle is changed.
   if (target.dataset.typed && target.selectionStart === target.value.length) target.value = slashed(target.value, target.dataset.typed);
@@ -237,6 +238,8 @@ export function startControls(suggestions) {
   document.addEventListener("pointerdown", (event) => { closedByTap = leave(event); });
   // The tap that closes a popup must not also close the dialog under it.
   document.addEventListener("click", (event) => { if (closedByTap && event.target instanceof HTMLDialogElement) event.stopPropagation(); }, true);
+  // Safari on a phone draws :active only when something listens for touches.
+  document.body.addEventListener("touchstart", () => {}, { passive: true });
   document.addEventListener("submit", () => closePopup(), true);
   document.addEventListener("invalid", (event) => {
     event.preventDefault();

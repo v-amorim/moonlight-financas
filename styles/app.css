@@ -1,5 +1,5 @@
 *, ::before, ::after { box-sizing: border-box; }
-html { background: var(--bg); color-scheme: dark; scrollbar-width: thin; scrollbar-color: var(--surface-4) var(--surface-2); }
+html { background: var(--bg); color-scheme: dark; -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: var(--surface-4) var(--surface-2); }
 body, h1, h2, p { margin: 0; }
 body { max-width: 480px; min-height: 100dvh; margin: 0 auto; color: var(--on-surface); font: 500 13px/1.4 var(--font-sans); }
 button, input { font: inherit; color: inherit; }
@@ -132,7 +132,9 @@ span.pay { display: grid; flex: none; place-items: center; width: 68px; }
 .well > button:disabled, #popup button:disabled { opacity: .38; cursor: default; }
 .well > [aria-expanded="true"] { background: var(--surface-3); }
 
-#popup { position: fixed; inset: auto; margin: 0; padding: var(--space-2); color: inherit; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elevation-floating); }
+#popup { position: fixed; inset: auto; margin: 0; padding: var(--space-2); color: inherit; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elevation-floating); opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease), display var(--motion-base) allow-discrete, overlay var(--motion-base) allow-discrete; }
+#popup:popover-open { opacity: 1; pointer-events: auto; transition-duration: var(--motion-open); }
+@starting-style { #popup:popover-open { opacity: 0; } }
 #popup button { border-radius: var(--radius-sm); }
 #popup button:focus { outline: none; }
 .option { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 44px; padding: 0 var(--space-2); font-size: 15px; text-align: left; }
@@ -215,8 +217,10 @@ canvas ~ .finder { background: #0d0e17c7; }
 #bar [aria-current] { background: var(--surface-3); color: var(--primary-70); }
 
 /* Never out of the page: a screen reader only speaks up for a notice whose box was already there. */
-#toast { position: fixed; bottom: calc(88px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; display: flex; opacity: 0; pointer-events: none; align-items: center; justify-content: space-between; gap: var(--space-3); width: calc(min(100vw, 480px) - 48px); min-height: 48px; padding: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elevation-floating); }
-#toast.on { opacity: 1; pointer-events: auto; }
+#toast { position: fixed; bottom: calc(88px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; display: flex; opacity: 0; pointer-events: none; align-items: center; justify-content: space-between; gap: var(--space-3); width: calc(min(100vw, 480px) - 48px); min-height: 48px; padding: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elevation-floating); transition: opacity var(--motion-base) var(--ease); }
+#toast.on { opacity: 1; pointer-events: auto; transition: none; animation: fade var(--motion-slow) var(--ease); }
+@keyframes fade { from { opacity: 0; } }
+@keyframes drop { from { opacity: 0; translate: -50% -16px; } }
 
 dialog { width: min(100vw, 480px); max-width: none; margin: auto auto 0; padding: var(--space-4) var(--space-6) calc(var(--space-6) + env(safe-area-inset-bottom)); color: inherit; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--elevation-floating); }
 dialog::backdrop { background: #00000099; }
@@ -288,9 +292,15 @@ dialog .stack { gap: var(--space-2); }
   .well > button:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 12%, transparent); }
   .well > button:hover:not(:disabled) svg { color: var(--primary-70); }
   .go:hover:not(:disabled), #bar .go:hover, #side .go:hover { background: var(--primary-60); }
-  a.panel:hover, a.row:hover, button.row:hover { background: var(--surface-2); }
+  a.panel:hover, a.row:hover, button.row:hover, a.cap:hover { background: var(--surface-2); }
   #bar a:not([aria-current]):hover, #side a:not([aria-current]):hover { background: var(--surface-3); }
 }
+/* A finger has no hover, so a press answers on its own. */
+a.panel:active, a.row:active, button.row:active, a.cap:active, .row:has(> a:active), .tabs a:active { background: var(--surface-3); }
+.btn:active:not(:disabled), .choice:active, #popup button:active:not(:disabled), #bar a:not([aria-current]):active, #side a:not([aria-current]):active { background: var(--surface-4); }
+.go:active:not(:disabled), #bar .go:active, #side .go:active { background: var(--primary-60); }
+.cross:active, .secret button:active, .well > button:active:not(:disabled) { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary-70); }
+.back:active { color: var(--on-surface); }
 @media (max-width: 359px) {
   .value input { max-width: 100%; font-size: 36px; }
 }
@@ -300,7 +310,12 @@ dialog .stack { gap: var(--space-2); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .btn:active:not(:disabled) { scale: .96; }
-  #popup { transition: opacity var(--motion-open) var(--ease); }
-  @starting-style { #popup:popover-open { opacity: 0; } }
+  #toast.on { animation-name: drop; }
+  #popup[data-opening] .option { animation: fade var(--motion-open) var(--ease) backwards; }
+  #popup .option:nth-child(2) { animation-delay: 20ms; }
+  #popup .option:nth-child(3) { animation-delay: 40ms; }
+  #popup .option:nth-child(4) { animation-delay: 60ms; }
+  #popup .option:nth-child(5) { animation-delay: 80ms; }
+  #popup .option:nth-child(6) { animation-delay: 100ms; }
   .switch, .switch::before { transition: background var(--motion-base) var(--ease), translate var(--motion-base) var(--ease); }
 }

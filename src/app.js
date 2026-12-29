@@ -178,8 +178,10 @@ function undoLast() {
 }
 
 function hideToast() {
-  $("#toast").classList.remove("on");
-  $("#toast").innerHTML = "";
+  const box = $("#toast");
+  box.classList.remove("on");
+  // The text stays until the fade ends, unless a new notice took the box meanwhile.
+  Promise.allSettled(box.getAnimations().map(({ finished }) => finished)).then(() => { if (!box.matches(".on")) box.innerHTML = ""; });
 }
 
 function focusValue() {
