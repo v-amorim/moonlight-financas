@@ -29,6 +29,7 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 | Nome do item | Um dicionário troca as abreviações da nota pelas palavras certas e separa o tamanho (litros, gramas, unidades), que conta na quantidade do estoque. O app já preenche o produto, e a pessoa só troca o que estiver errado: salvar a nota confirma cada nome novo, uma vez por loja. A loja (CNPJ) e o código do item guardam a ligação; se o texto mudar, o app pergunta de novo. Marcas diferentes contam como o mesmo produto. Sem confirmação, o valor entra no gasto e o item fica fora do estoque | Juntar só pelo texto: cada loja abrevia de um jeito |
 | Previsão do estoque | Um item só ganha data de fim depois da segunda compra ou do primeiro Acabou. Antes disso, mostra a data da compra | Estimar com uma compra só |
 | Estoque | Mercado, limpeza e higiene. Ritmo estimado pelas compras, corrigido com um toque | Baixa manual de cada item |
+| Cifra | Entradas, contas, assinaturas, metas e tetos são cifrados no aparelho com a senha da casa, como o extrato, antes de ir ao Firebase. Entra junto com o login. Avisos de vencimento só aparecem com o app aberto. Compras, itens, preços, estoque e lista ficam legíveis, para o Databricks | Guardar salário e contas em texto legível no Firebase |
 | Extrato | OFX do Nubank PF, cifrado no aparelho com a senha da casa. Perder a senha perde o extrato | Pluggy: um terceiro leria os dados |
 | Pix e boleto | Formulário, código do boleto e leitura do comprovante no próprio aparelho. Cifrados como o extrato | |
 | Duplicidade | Nota e extrato com mesmo valor e data próxima viram um gasto. Na dúvida, o app pergunta | Confirmar cada par |
@@ -41,7 +42,7 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 Cada etapa só avança depois do teste no celular.
 
 1. **Sefaz pela Cloudflare.** Publicar o Worker e ler cupons reais com `just probe`. Se a Sefaz recusar, a leitura do QR Code volta a ser decisão aberta.
-2. **Primeira versão.** Login, QR Code, categorias, lançamento manual, estoque e tetos. Os CSVs de 2025 do extrator antigo entram como histórico. O Worker passa a exigir o login do app.
+2. **Primeira versão.** Login com a senha da casa e a cifra, QR Code, categorias, lançamento manual, estoque, tetos e as outras funções da tabela. Os CSVs de 2025 do extrator antigo entram como histórico. O Worker passa a exigir o login do app.
 3. **Extrato.** OFX, união com as notas, boletos e comprovante de Pix. Testar também o Nubank para IAs, só com permissão de consulta.
 4. **Databricks.** Previsão, agente de sugestões e comparação com a média.
 
