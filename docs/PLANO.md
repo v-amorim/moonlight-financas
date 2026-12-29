@@ -9,6 +9,9 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 | Base | PWA no molde do academia: GitHub Pages, Firebase, login por pessoa | Securo e Actual com Grocy: exigem servidor ligado |
 | Quem vê | Todos da casa veem tudo | Extrato privado por pessoa |
 | Nota fiscal | QR Code, Cloudflare Worker, Sefaz, só pela chave e sem captcha. O Worker espera e repete quando a Sefaz derruba a conexão por excesso de pedidos. O CPF é descartado | Selenium com captcha. API oficial da Sefaz-SP: exige certificado digital do emitente |
+| Funções da primeira versão | Além de nota, gasto manual, estoque e tetos: contas e assinaturas com vencimento, entradas e saldo, metas de economia, relatórios, lista de compras, preço dos itens por loja, abrir e corrigir compras | Quem comprou, até existir o login |
+| Acabamento | Painéis, ícone por categoria e a linha do gasto do mês contra o teto. A lua que míngua conforme o teto é gasto é uma opção nos ajustes | Rosca por categoria, gasto por dia |
+| Computador | Menu lateral, gráfico e tetos à esquerda, para comprar e últimas compras à direita | Três colunas, calendário, só a coluna do celular |
 | Navegação | Barra embaixo com Início, Compras, Estoque e Adicionar, que serve para nota e gasto manual | Abrir na câmera, botões sem barra |
 | Início | Gasto do mês em destaque com o que resta embaixo, tetos e as duas últimas compras. Cada teto mostra nome, o que resta e uma barra fina | Só avisos, compras dentro de cada teto, tetos sem barra |
 | Gasto manual | Teclado já aberto no valor, com lugar, categoria e data preenchidos | Formulário comum, câmera e valor juntos |
