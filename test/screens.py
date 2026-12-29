@@ -42,7 +42,7 @@ def section(page, title):
 def case_fit(page, url):
     for width, height in ((360, 640), (390, 844), (1024, 768), (1280, 800), (1920, 1080)):
         page.set_viewport_size({"width": width, "height": height})
-        for name in ("inicio", "compras", "estoque", "nota", "gasto", "tetos", "dinheiro", "ajustes"):
+        for name in ("inicio", "compras", "estoque", "nota", "gasto", "tetos", "dinheiro", "ajustes", "compra/visit-9", "item/coffee", "item/rice"):
             page.goto(f"{url}#{name}")
             page.reload()
             assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
@@ -164,6 +164,51 @@ def case_purchases(page, url):
     expect(page.locator("#purchases .row")).to_have_count(everything)
 
 
+def case_opened(page, url):
+    add(page, "Ler nota")
+    page.get_by_role("button", name="Salvar R$").click()
+    before = month_total(page)
+    section(page, "Últimas compras").get_by_role("link", name="Mercado").first.click()
+    expect(page.locator("main")).to_contain_text("Desconto de R$ 7,75 já dividido entre os itens")
+    expect(page.locator("#page .row")).to_have_count(7)
+    snack = page.locator("#page .row", has_text="1 × 9,50")
+    snack.click()
+    page.get_by_label("Produto", exact=True).fill("Pão")
+    page.get_by_label("Categoria").select_option("Mercado")
+    page.get_by_role("button", name="Trocar produto").click()
+    expect(snack).to_contain_text("Pão")
+    page.get_by_role("button", name="Apagar compra").click()
+    expect(page.locator("#toast")).to_contain_text("Compra apagada: Mercado, R$ 180,00")
+    assert abs(before - month_total(page) - 180) <= 1
+    page.get_by_role("button", name="Desfazer").click()
+    assert month_total(page) == before
+    tab(page, "Compras")
+    page.get_by_role("link", name="Feira").first.click()
+    page.locator("#page .row").click()
+    expect(page.get_by_label("Produto", exact=True)).to_be_hidden()
+    page.get_by_label("Categoria").select_option("Casa")
+    page.get_by_role("button", name="Trocar categoria").click()
+    expect(page.locator("#page .row")).to_contain_text("Casa")
+    page.goto(f"{url}#compra/nothing")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Compras")
+
+
+def case_price(page, url):
+    page.goto(f"{url}#item/coffee")
+    expect(page.locator("main")).to_contain_text("Último preço por quilo")
+    expect(page.locator(".big")).to_have_text("R$ 33,80")
+    expect(page.get_by_role("img", name="Preço em cada compra")).to_be_visible()
+    out = page.evaluate("""() => { const box = document.querySelector(".prices").getBoundingClientRect();
+      return [...document.querySelectorAll(".prices text, .prices rect")].filter(e => { const r = e.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 }).length }""")
+    assert out == 0, "part of the price chart is cut"
+    stores = section(page, "Onde você pagou menos").locator(".row")
+    expect(stores).to_have_count(2)
+    expect(stores.first).to_contain_text("Atacado")
+    expect(page.locator("#bar [aria-current=page]")).to_have_text("Compras")
+    page.goto(f"{url}#item/rice")
+    expect(page.locator(".prices")).to_have_count(0)
+
+
 def case_stock(page, url):
     tab(page, "Casa")
     out = section(page, "Acabou")
@@ -204,6 +249,9 @@ CASES = {name[5:]: check for name, check in list(globals().items()) if name.star
 class Server(http.server.ThreadingHTTPServer):
     # A page asks for all its modules at once, and the default queue of 5 refuses some of them.
     request_queue_size = 128
+
+    def handle_error(self, *args):
+        """A page that moves on drops its open requests; a request it still needs shows up in requestfailed."""
 
 
 def run_case(name, url):

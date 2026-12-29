@@ -1,5 +1,6 @@
 import { localToday, money } from "./format.js";
 import { html, icon } from "./html.js";
+import { pricePage, purchasePage } from "./purchase.js";
 import { sampleData, sampleReceipt } from "./sample.js";
 import { setMoon, showsMoon } from "./settings.js";
 import { createStore } from "./store.js";
@@ -23,24 +24,33 @@ const PAGES = {
   gasto: () => expensePage(store, today),
   tetos: () => capsPage(store, today),
   dinheiro: () => moneyPage(),
-  ajustes: () => settingsPage(showsMoon())
+  ajustes: () => settingsPage(showsMoon()),
+  compra: (id) => purchasePage(store.purchase(id), today),
+  item: (id) => pricePage(store.prices(id), today)
 };
-const IN_BAR = new Set(["inicio", "compras", "estoque", "dinheiro"]);
-const currentPage = () => (location.hash.slice(1) in PAGES ? location.hash.slice(1) : "inicio");
+const IN_BAR = new Set(["inicio", "compras", "estoque", "dinheiro", "item"]);
+const PARENT = { compra: "compras", item: "compras" };
+const FIND = { compra: store.purchase, item: store.prices };
+
+function route() {
+  const [page, id] = location.hash.slice(1).split("/");
+  if (!(page in PAGES)) return { page: "inicio" };
+  return FIND[page] && !FIND[page](id) ? { page: PARENT[page] } : { page, id };
+}
 
 function render() {
-  const page = currentPage();
-  $("#page").innerHTML = PAGES[page]();
+  const { page, id } = route();
+  $("#page").innerHTML = PAGES[page](id);
   $("#bar").hidden = !IN_BAR.has(page);
-  $("#bar").innerHTML = bar(page);
-  $("#side").innerHTML = side(page);
+  $("#bar").innerHTML = bar(PARENT[page] ?? page);
+  $("#side").innerHTML = side(PARENT[page] ?? page);
 }
 
 function showPage() {
   today = localToday();
   render();
   scrollTo(0, 0);
-  if (currentPage() === "gasto") focusValue();
+  if (route().page === "gasto") focusValue();
   else $("#page").focus({ preventScroll: true });
 }
 
@@ -52,7 +62,7 @@ function go(page, { replace = false } = {}) {
 
 function goBack() {
   if (history.state?.inside) history.back();
-  else go("inicio", { replace: true });
+  else go(PARENT[route().page] ?? "inicio", { replace: true });
 }
 
 function toast(message, onUndo = null) {
@@ -82,26 +92,49 @@ function changeStock(mark, id, message) {
   render();
 }
 
-function openProduct(index) {
-  const line = draft.lines[index];
+// A typed expense has a category and no product, so the panel asks only for the category.
+function openProduct({ title, name = "", category }, save) {
   const dialog = $("#product");
-  $("#product-title").textContent = line.item.name;
-  $("#product-name").value = line.name;
+  const field = $("#product-name");
+  $("#product-title").textContent = title;
+  field.value = name;
+  field.disabled = field.hidden = $("[for=product-name]").hidden = !name;
   $("#product-names").innerHTML = html`${store.products().map((product) => html`<option value="${product.name}">`)}`;
-  $("#product-category").innerHTML = categoryOptions(line.category);
+  $("#product-category").innerHTML = categoryOptions(category);
+  $("#product [value=change]").textContent = name ? "Trocar produto" : "Trocar categoria";
   dialog.returnValue = "";
   dialog.onclose = () => {
-    const name = $("#product-name").value.trim();
-    if (dialog.returnValue !== "change" || !name) return;
-    Object.assign(line, { name, category: $("#product-category").value });
+    const typed = field.value.trim();
+    if (dialog.returnValue !== "change" || (name && !typed)) return;
+    save({ name: typed, category: $("#product-category").value });
     render();
   };
   dialog.showModal();
 }
 
+function changeDraft(index) {
+  const line = draft.lines[index];
+  openProduct({ title: line.item.name, name: line.name, category: line.category }, (choice) => Object.assign(line, choice));
+}
+
+function fixLine(index) {
+  const { id } = route();
+  const { store: place, lines } = store.purchase(id);
+  const { raw, name, category } = lines[index];
+  openProduct({ title: raw ?? place, name, category }, (choice) => store.changeLine(id, index, choice));
+}
+
+function removePurchase() {
+  const { id } = route();
+  const { store: place, totalCents } = store.purchase(id);
+  const restore = store.removePurchase(id);
+  goBack();
+  toast(`Compra apagada: ${place}, R$ ${money(totalCents)}`, restore);
+}
+
 function saveReceipt() {
   const { receipt } = draft;
-  const repeated = store.hasPurchase(receipt.key);
+  const repeated = store.purchase(receipt.key);
   if (!repeated) store.saveReceipt(draft);
   draft = null;
   go("inicio", { replace: true });
@@ -116,7 +149,9 @@ const ACTIONS = {
   clear: () => { query = ""; render(); $("#search").focus(); },
   out: (id) => changeStock(store.markOut, id, "acabou"),
   bought: (id) => changeStock(store.markBought, id, "comprado"),
-  change: (index) => openProduct(Number(index)),
+  change: changeDraft,
+  fix: fixLine,
+  removePurchase,
   saveReceipt
 };
 

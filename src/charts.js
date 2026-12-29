@@ -1,4 +1,4 @@
-import { monthOf, reais } from "./format.js";
+import { addDays, daysBetween, monthName, monthOf, reais } from "./format.js";
 import { html } from "./html.js";
 
 const MOON = 72;
@@ -27,6 +27,35 @@ export function monthChart(totals, cap, month, { width, height, kind }) {
     <path d="M${totals.map((cents, i) => `${x(i + 1)} ${y(cents)}`).join("L")}"/>
     <rect x="${x(totals.length) - 4}" y="${y(spent) - 4}" width="8" height="8"/>
     <text x="4" y="${height - 4}">1/${number}</text><text x="${width - 4}" y="${height - 4}" text-anchor="end">${days}/${number}</text></svg>`;
+}
+
+const COLORS = ["#7386d0", "#e9af90", "#b86cb3"];
+const LABEL_GAP = 14;
+const LABEL_LETTERS = 10;
+
+// One line per store, for the three stores with the most purchases.
+export function priceChart(entries) {
+  const [width, height, tail] = [308, 168, 72];
+  const prices = entries.map((entry) => entry.cents);
+  const [low, top] = [Math.min(...prices), Math.max(...prices)];
+  const first = `${monthOf(entries[0].date)}-01`;
+  const lastMonth = monthOf(entries.at(-1).date);
+  const span = daysBetween(first, `${lastMonth}-01`) + daysInMonth(lastMonth);
+  const x = (date) => 6 + daysBetween(first, date) / span * (width - 12 - tail);
+  const y = (cents) => 12 + (top === low ? 0.5 : (top - cents) / (top - low)) * (height - 44);
+
+  const lines = [...Map.groupBy(entries, (entry) => entry.store)].sort(([, a], [, b]) => b.length - a.length).slice(0, COLORS.length)
+    .map(([store, own], i) => ({ store, own, color: COLORS[i], end: y(own.at(-1).cents) })).sort((a, b) => a.end - b.end);
+  lines.forEach((line, i) => { line.label = i ? Math.max(line.end, lines[i - 1].label + LABEL_GAP) : line.end; });
+
+  const months = [];
+  for (let day = first; day <= entries.at(-1).date; day = addDays(day, daysInMonth(monthOf(day)))) months.push(day);
+  const step = Math.ceil(months.length / 6);
+  return html`<svg class="prices" viewBox="0 0 ${width} ${height}" role="img" aria-label="Preço em cada compra, por loja">
+    ${lines.map(({ store, own, color, end, label }) => html`<path d="M${own.map(({ date, cents }) => `${x(date).toFixed(1)} ${y(cents).toFixed(1)}`).join("L")}" stroke="${color}"/>
+      ${own.map(({ date, cents }) => html`<rect x="${(x(date) - 3).toFixed(1)}" y="${(y(cents) - 3).toFixed(1)}" width="6" height="6" fill="${color}"/>`)}
+      <rect x="${width - tail}" y="${(label - 4).toFixed(1)}" width="8" height="8" fill="${color}"/><text x="${width - tail + 12}" y="${(label + 4).toFixed(1)}">${store.length > LABEL_LETTERS ? `${store.slice(0, LABEL_LETTERS - 1)}…` : store}</text>`)}
+    ${months.map((day, i) => i % step === 0 && html`<text x="${(x(day) + x(addDays(day, 28))) / 2}" y="${height - 4}" text-anchor="middle">${monthName(monthOf(day), day).slice(0, 3).toLowerCase()}</text>`)}</svg>`;
 }
 
 // The lit part shrinks from full to new as `lit` goes from 1 to 0.

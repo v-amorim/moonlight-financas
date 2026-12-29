@@ -42,7 +42,9 @@ small { display: block; }
 .end { text-align: right; }
 .end b { display: block; font-size: 20px; font-weight: 600; }
 .chart { display: block; width: 100%; height: auto; stroke-width: 2; }
-.chart text { fill: var(--on-surface-muted); stroke: none; font: 500 12px var(--font-sans); }
+.prices { display: block; width: 100%; max-width: 560px; height: auto; stroke-width: 2; }
+.prices text, .prices rect { stroke: none; }
+.prices text, .chart text {fill: var(--on-surface-muted); stroke: none; font: 500 12px var(--font-sans); }
 .chart line { stroke: var(--on-surface-muted); stroke-width: 1; stroke-dasharray: 4 4; }
 .chart path { stroke: var(--primary); }
 .chart rect { fill: var(--primary-70); stroke: none; }
@@ -118,7 +120,7 @@ dialog .stack { gap: var(--space-2); }
   .overview .panel { padding: 0; border: 0; background: none; box-shadow: none; }
   .sky { margin: 0; }
   .columns { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: var(--space-6); }
-  #expense, #caps, #search, .head ~ .card { max-width: 640px; }
+  #expense, #caps, #search, .head ~ .card, .head ~ .panel, .head ~ section { max-width: 640px; }
   .foot { position: static; translate: none; width: auto; max-width: 640px; padding: 0; }
   dialog { width: 480px; margin: auto; padding: var(--space-6); border-radius: var(--radius-lg); }
 }

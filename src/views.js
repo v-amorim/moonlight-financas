@@ -3,16 +3,7 @@ import { monthChart, moon, runningTotals, stars } from "./charts.js";
 import { dayName, daysLeft, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { plain } from "./names.js";
-
-const row = (name, right, sub, picture) => html`<div class="row">${picture && tile(picture)}<div>${name}${sub && html`<small>${sub}</small>`}</div>${right}</div>`;
-const card = (content, kind = "") => html`<div class="card ${kind}">${content}</div>`;
-const panel = (title, content, kind = "") => html`<section class="panel ${kind}"><h2>${title}</h2>${content}</section>`;
-const linkRow = (page, name, picture) => html`<a class="row" href="#${page}">${tile(picture)}<span>${name}</span>${icon("next")}</a>`;
-const section = (title, content) => html`<section><h2 class="sec">${title}</h2>${content}</section>`;
-const amount = (cents) => html`<span class="num">${money(cents)}</span>`;
-const head = (title) => html`<div class="head"><button type="button" class="back" data-back aria-label="Voltar">${icon("back")}</button><h1>${title}</h1></div>`;
-const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-const sum = (lines) => lines.reduce((total, line) => total + line.cents, 0);
+import { amount, card, head, linkRow, panel, plural, row, section, sum } from "./parts.js";
 
 function capRow(name, spent, cap) {
   const left = cap - spent;
@@ -23,7 +14,7 @@ function capRow(name, spent, cap) {
 }
 
 const mainCategory = ({ lines }) => lines.reduce((best, line) => (line.cents > best.cents ? line : best)).category;
-const purchaseRow = (purchase, sub) => row(purchase.store, amount(purchase.totalCents), sub, mainCategory(purchase));
+const purchaseRow = (purchase, sub) => linkRow(`compra/${purchase.id}`, purchase.store, amount(purchase.totalCents), sub, mainCategory(purchase));
 
 const stockButton = (action, label, { id, name }) =>
   html`<button type="button" class="btn small" data-${action}="${id}" aria-label="${label}: ${name}">${label}</button>`;
@@ -151,7 +142,7 @@ export function capsPage(store, today) {
     </form>`;
 }
 
-export const moneyPage = () => html`<h1>Dinheiro</h1>${card([linkRow("tetos", "Tetos", "cap"), linkRow("ajustes", "Ajustes", "sliders")])}`;
+export const moneyPage = () => html`<h1>Dinheiro</h1>${card([linkRow("tetos", "Tetos", icon("next"), "", "cap"), linkRow("ajustes", "Ajustes", icon("next"), "", "sliders")])}`;
 
 export const settingsPage = (withMoon) => html`${head("Ajustes")}
   ${card(html`<label class="row"><span>Lua no Início<small>Míngua conforme o teto é gasto</small></span><input type="checkbox" role="switch" name="moon" class="switch" ${withMoon && "checked"}></label>`)}`;

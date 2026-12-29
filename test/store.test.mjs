@@ -72,6 +72,49 @@ test("a product corrected later also corrects the purchases saved under the wron
   assert.deepEqual(lines.map(({ name, category }) => [name, category]), [["Pão", "Mercado"], ["Pão", "Mercado"]]);
 });
 
+test("an opened purchase corrects the product everywhere, with its stock marks", () => {
+  const store = open();
+  store.saveReceipt(store.draftReceipt(sampleReceipt(TODAY)));
+  const { lines } = store.purchase("sample-receipt");
+  const wrong = lines.findIndex((line) => line.raw === "SALG ASSADO");
+  store.markOut(lines[wrong].productId, TODAY);
+  store.changeLine("sample-receipt", wrong, { name: "Pão", category: "Mercado" });
+  assert.deepEqual([lines[wrong].name, lines[wrong].category], ["Pão", "Mercado"]);
+  assert.equal(store.findProduct("Salgadinho assado"), undefined);
+  assert.ok(names(store.stock(TODAY).out).includes("Pão"));
+  assert.equal(store.draftReceipt(sampleReceipt(TODAY)).lines[wrong].name, "Pão");
+});
+
+test("an opened purchase changes only the category, for a product in all its purchases and for a typed expense", () => {
+  const store = open();
+  store.changeLine("visit-14", 0, { name: "Café", category: "Outros" });
+  const coffee = store.purchases().flatMap((purchase) => purchase.lines).filter((line) => line.name === "Café");
+  assert.deepEqual(coffee.map((line) => line.category), ["Outros", "Outros"]);
+  store.changeLine("expense-2", 0, { name: "", category: "Casa" });
+  assert.deepEqual(store.purchase("expense-2").lines, [{ category: "Casa", cents: 4500 }]);
+});
+
+test("deleting a purchase takes out its money and stock, and undoing brings both back", () => {
+  const store = open();
+  const before = [store.spent(MONTH), daysOf(store, "Arroz")];
+  const undo = store.removePurchase("visit-9");
+  assert.equal(store.purchase("visit-9"), undefined);
+  assert.equal(before[0].Mercado - store.spent(MONTH).Mercado, 5988 + 2890);
+  assert.equal(daysOf(store, "Arroz"), undefined);
+  undo();
+  assert.deepEqual([store.spent(MONTH), daysOf(store, "Arroz")], before);
+});
+
+test("the price is per kilo, litre or unit, before the discount, with the cheapest store first", () => {
+  const store = open();
+  store.saveReceipt(store.draftReceipt(sampleReceipt(TODAY)));
+  const coffee = store.prices("coffee");
+  assert.deepEqual(coffee.entries.map(({ store: place, cents }) => [place, cents]), [["Mercado", 3580], ["Atacado", 3380], ["Mercado", 3780]]);
+  assert.deepEqual(coffee.stores.map(({ store: place, cents }) => [place, cents]), [["Atacado", 3380], ["Mercado", 3780]]);
+  assert.deepEqual(["milk", "toilet-paper"].map((id) => [store.prices(id).unit, store.prices(id).entries.at(-1).cents]), [["ml", 499], ["un", 191]]);
+  assert.equal(store.prices("nothing"), null);
+});
+
 test("a store that reuses a code for another name asks again", () => {
   const store = open();
   const receipt = sampleReceipt(TODAY);

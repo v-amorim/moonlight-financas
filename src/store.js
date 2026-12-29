@@ -22,6 +22,7 @@ export function createStore({ products, purchases, links, caps, endings, restock
 
   const findProduct = (name) => data.products.find((product) => plain(product.name) === plain(name));
   const productById = (id) => data.products.find((product) => product.id === id);
+  const purchaseById = (id) => data.purchases.find((purchase) => purchase.id === id);
 
   function saveProduct({ name, category }) {
     const existing = findProduct(name);
@@ -31,12 +32,32 @@ export function createStore({ products, purchases, links, caps, endings, restock
     return product;
   }
 
+  const allLines = () => data.purchases.flatMap((purchase) => purchase.lines);
+
+  // The product of a store's item, also corrected in every purchase saved before.
+  function linkProduct(link, raw, choice) {
+    const product = saveProduct(choice);
+    const previous = data.links[link]?.raw === raw ? data.links[link].productId : product.id;
+    data.links[link] = { raw, productId: product.id };
+    for (const line of allLines()) {
+      if (line.productId === product.id || (line.link === link && line.raw === raw)) {
+        Object.assign(line, { productId: product.id, name: product.name, category: product.category });
+      }
+    }
+    if (previous !== product.id && !allLines().some((line) => line.productId === previous)) {
+      for (const entry of [...data.endings, ...data.restocks]) if (entry.productId === previous) entry.productId = product.id;
+      const linked = Object.values(data.links).some((other) => other.productId === previous);
+      if (!linked) data.products = data.products.filter((other) => other.id !== previous);
+    }
+    return product;
+  }
+
   return {
     products: () => data.products,
     findProduct,
     caps: () => data.caps,
     purchases: () => [...data.purchases].sort((a, b) => b.date.localeCompare(a.date)),
-    hasPurchase: (id) => data.purchases.some((purchase) => purchase.id === id),
+    purchase: purchaseById,
 
     spent(month) {
       const spent = {};
@@ -70,17 +91,12 @@ export function createStore({ products, purchases, links, caps, endings, restock
 
     saveReceipt({ receipt, lines }) {
       const saved = lines.map(({ item, size, name, category }) => {
-        const product = saveProduct({ name, category });
         const link = linkKey(receipt.store.cnpj, item.code);
-        const previous = data.links[link];
-        // A corrected product also corrects the purchases that were saved under the wrong one.
-        if (previous?.raw === item.name && previous.productId !== product.id) {
-          for (const line of data.purchases.flatMap((purchase) => purchase.lines)) {
-            if (line.link === link && line.raw === item.name) Object.assign(line, { productId: product.id, name: product.name, category });
-          }
-        }
-        data.links[link] = { raw: item.name, productId: product.id };
-        return { link, productId: product.id, name: product.name, raw: item.name, category, cents: item.totalCents, ...stockAmount(item, size) };
+        const product = linkProduct(link, item.name, { name, category });
+        return {
+          link, productId: product.id, name: product.name, raw: item.name, category, cents: item.totalCents, fullCents: item.totalCents,
+          quantity: item.quantity, soldBy: item.unit, unitPrice: item.unitPrice, ...stockAmount(item, size)
+        };
       });
       data.purchases.push({
         id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10),
@@ -90,6 +106,32 @@ export function createStore({ products, purchases, links, caps, endings, restock
 
     saveExpense({ store, category, date, cents }) {
       data.purchases.push({ id: crypto.randomUUID(), store: store.trim() || category, date, totalCents: cents, lines: [{ category, cents }] });
+    },
+
+    changeLine(purchaseId, index, { name, category }) {
+      const line = purchaseById(purchaseId).lines[index];
+      if (line.productId) linkProduct(line.link, line.raw, { name, category });
+      else line.category = category;
+    },
+
+    removePurchase(id) {
+      const purchase = purchaseById(id);
+      data.purchases = data.purchases.filter((other) => other !== purchase);
+      return () => { data.purchases.push(purchase); };
+    },
+
+    // What each purchase of the product cost per kilo, litre or unit, before the receipt's discount.
+    prices(productId) {
+      const product = productById(productId);
+      if (!product) return null;
+      const bought = data.purchases.flatMap(({ date, store, lines }) => lines
+        .filter((line) => line.productId === productId)
+        .map(({ amount, unit, fullCents }) => ({ date, store, unit, cents: Math.round(fullCents / amount * (unit === "un" ? 1 : 1000)) })))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const unit = bought.at(-1)?.unit;
+      const entries = bought.filter((entry) => entry.unit === unit);
+      const lastByStore = [...new Map(entries.map((entry) => [entry.store, entry])).values()];
+      return { product, unit, entries, stores: lastByStore.sort((a, b) => a.cents - b.cents) };
     },
 
     saveCaps(next) {

@@ -28,6 +28,11 @@ export function dayName(date, today) {
   return `${WEEKDAYS[new Date(toTime(date)).getUTCDay()]}, ${Number(date.slice(8))}`;
 }
 
+export function longDate(date, today) {
+  if (daysBetween(date, today) <= 1) return dayName(date, today);
+  return `${Number(date.slice(8))} de ${monthName(monthOf(date), today).toLowerCase()}`;
+}
+
 export function daysLeft(days) {
   if (days <= 0) return "Hoje";
   return days === 1 ? "Amanhã" : `${days} dias`;
