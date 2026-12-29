@@ -10,10 +10,19 @@ function lineSum({ quantity, soldBy, unitPrice }) {
   return `${quantity.toLocaleString("pt-BR", { maximumFractionDigits: 3 })}${weight} × ${money(unitPrice * 100)}`;
 }
 
-export function purchasePage({ store, date, totalCents, lines }, today) {
-  const discount = lines.reduce((all, line) => all + (line.fullCents ?? line.cents), 0) - totalCents;
+const LIST = new Intl.ListFormat("pt-BR");
+
+// What the total holds besides the items' own prices, which each line already carries.
+function sharedText(freight, tax, discount) {
+  const parts = [["frete", freight], ["seguro e taxas", tax], ["desconto", discount]].filter(([, cents]) => cents > 0).map(([name, cents]) => `${name} de R$ ${money(cents)}`);
+  const text = LIST.format(parts);
+  return text && `${text.charAt(0).toUpperCase()}${text.slice(1)} já ${parts.length > 1 ? "divididos" : "dividido"} entre os itens`;
+}
+
+export function purchasePage({ store, date, totalCents, freightCents = 0, taxCents = 0, lines }, today) {
+  const discount = lines.reduce((all, line) => all + (line.fullCents ?? line.cents), freightCents + taxCents) - totalCents;
   return html`${head(store)}
-    ${big(longDate(date, today), `R$ ${money(totalCents)}`, discount > 0 && `Desconto de R$ ${money(discount)} já dividido entre os itens`)}
+    ${big(longDate(date, today), `R$ ${money(totalCents)}`, sharedText(freightCents, taxCents, discount))}
     ${card(lines.map((line, index) => html`<button type="button" class="row" data-fix="${index}">${tile(line.category)}<span>${line.name ?? line.category}${line.productId && html`<small>${lineSum(line)}</small>`}</span>${amount(line.cents)}</button>`))}
     <div class="foot"><button type="button" class="btn remove" data-remove-purchase>${icon("trash")}${lines[0].productId ? "Apagar compra" : "Apagar gasto"}</button></div>`;
 }

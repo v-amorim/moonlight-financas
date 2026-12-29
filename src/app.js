@@ -47,7 +47,7 @@ const notes = createReceipts({
   request: account ? askWorker(account.worker, account.token) : async (key) => ({ status: "ready", receipt: { ...sampleReceipt(today), key } }),
   onChange: noteAnswered
 });
-const reader = startReader({ take: takeNote, redraw: render, toast });
+const reader = startReader({ take: takeNote, takeInvoice, redraw: render, toast });
 const readyNote = (key) => notes.find(key)?.status === "ready";
 
 const PAGES = {
@@ -227,6 +227,14 @@ function takeNote(key) {
   go(`ler/${key}`, { replace: true });
 }
 
+// The same note may come again, now from its XML.
+function takeInvoice(receipt) {
+  if (store.purchase(receipt.key)) return takeNote(receipt.key);
+  notes.keep(receipt);
+  draft = null;
+  go(`nota/${receipt.key}`, { replace: true });
+}
+
 function noteAnswered(key) {
   const here = route();
   if (stage !== "open" || here.page !== "ler" || here.id !== key) return showNews();
@@ -392,7 +400,7 @@ const ACTIONS = {
   removePurchase,
   saveReceipt,
   camera: reader.retry,
-  photo: reader.pickPhoto,
+  file: reader.pickFile,
   askAgain,
   leaveNote,
   pay: payBill,

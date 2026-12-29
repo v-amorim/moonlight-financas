@@ -5,7 +5,7 @@ import { addMonths, dueName, longDate, money, monthName, monthOf, reais } from "
 import { html, icon, tile } from "./html.js";
 import { dueSoon, goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
 import { plain } from "./names.js";
-import { amount, big, card, empty, head, linkRow, panel, plural, row, section } from "./parts.js";
+import { amount, big, card, empty, head, linkRow, minus, panel, plural, row, section } from "./parts.js";
 
 const PICTURES = [
   ["power", ["energia", "luz"]], ["drop", ["agua", "gas"]], ["wifi", ["internet", "wifi", "celular", "telefone"]], ["key", ["aluguel", "condominio"]],
@@ -60,7 +60,6 @@ export function balancePage(store, today) {
   const spentCents = Object.values(store.spent(month)).reduce((all, cents) => all + cents, 0);
   const { incomes, billCount, billCents, leftCents } = monthBalance({ bills: store.bills(), incomes: store.incomes(), spentCents, month });
   const later = store.incomes().filter((income) => monthOf(income.date) > month);
-  const minus = (cents) => html`<span class="num">− ${money(cents)}</span>`;
   const day = ({ date }) => `dia ${Number(date.slice(8))}`;
   const earned = incomes.length > 1
     ? incomes.map((income) => linkRow(`entrada/${income.id}`, income.name, amount(income.cents), `Entrada, ${day(income)}`, "wallet"))

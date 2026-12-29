@@ -35,11 +35,11 @@ export function scanPage(note, problem) {
   return html`<div class="scan" ${busy && "data-busy"}><h1 class="hidden">Ler nota</h1>${live && html`<video muted playsinline aria-label="Imagem da câmera"></video>`}
       <div class="finder">${frame}${held}</div>
       <div class="said" role="status">${said("")}</div>
-      ${!busy && html`<div class="ways"><button type="button" class="btn" data-photo>${icon("photo")}Escolher foto</button><button type="button" class="btn" data-go="chave">${icon("digits")}Digitar chave</button></div>`}
+      ${!busy && html`<div class="ways"><button type="button" class="btn" data-file>${icon("file")}Foto ou arquivo</button><button type="button" class="btn" data-go="chave">${icon("digits")}Digitar chave</button></div>`}
       <button type="button" class="round" data-leave-note aria-label="Fechar">${icon("close")}</button></div>
     <div class="desk"><h1>Ler nota</h1>
       <div class="drop">${note?.status === "refused" ? html`${icon("close")}<div role="status">${said("")}</div>${held}<button type="button" class="btn small" data-leave-note>Descartar nota</button>`
-        : note ? html`${held}<div role="status">${said("")}</div>` : html`${icon("photo")}<p>Arraste ou cole a imagem da nota</p><button type="button" class="btn" data-photo>Escolher foto</button>`}</div>
+        : note ? html`${held}<div role="status">${said("")}</div>` : html`${icon("file")}<p>Arraste ou cole a imagem, o PDF ou o XML da nota</p><button type="button" class="btn" data-file>Escolher arquivo</button>`}</div>
       <form id="link" class="joined"><input name="code" class="field" autocomplete="off" aria-label="Chave ou link da nota" placeholder="Chave ou link da nota"><button class="btn go">Ler nota</button></form></div>`;
 }
 

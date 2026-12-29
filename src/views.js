@@ -5,7 +5,7 @@ import { dayName, daysLeft, endsIn, money, monthName, monthOf, reais, shortDate,
 import { html, icon, tile } from "./html.js";
 import { duePanel } from "./money-pages.js";
 import { plain } from "./names.js";
-import { amount, card, empty, head, linkRow, panel, plural, row, section, sum } from "./parts.js";
+import { amount, card, empty, head, linkRow, minus, panel, plural, row, section, sum } from "./parts.js";
 import { BASES } from "./purchase.js";
 import { notesPanel } from "./scan-pages.js";
 
@@ -122,17 +122,26 @@ export function stockPage(store, today) {
       row(product.name, outButton(product), days === null ? `Comprado em ${shortDate(boughtOn)}` : endsIn(days), product.category))}</div>`;
 }
 
+// What the note charged or took off besides the items. A supermarket's receipt has only the discount.
+function extraRows({ freightCents, taxCents, discountCents }) {
+  const rows = [["Frete", freightCents], ["Seguro e taxas", taxCents], ["Desconto", discountCents]].filter(([, cents]) => cents);
+  return rows.length > 0 && html`<section><h2 class="sec">Frete e desconto</h2>${card(rows.map(([name, cents]) => row(name, name === "Desconto" ? minus(cents) : amount(cents))), "dense")}</section>`;
+}
+
+const gapNotice = (cents) => card(html`<div class="row">${icon("warning")}<span>${cents > 0 ? "Faltam" : "Sobram"} R$ ${money(Math.abs(cents))} nos itens<small>O total da nota está certo</small></span></div>`, "notice");
+
 export function receiptPage({ receipt, lines }, today) {
   const numbered = lines.map((line, index) => ({ ...line, index, cents: line.item.totalCents }));
   const fresh = numbered.filter((line) => line.isNew);
   const known = Map.groupBy(numbered.filter((line) => !line.isNew), (line) => line.category);
   const label = ({ item, name, size }) => `${item.quantity > 1 && Number.isInteger(item.quantity) ? `${item.quantity} ` : ""}${name}${size ? ` ${sizeText(size)}` : ""}`;
   return html`${head(`${receipt.store.name}, ${dayName(receipt.issuedAt.slice(0, 10), today).toLowerCase()}`)}
+    ${Boolean(receipt.gapCents) && gapNotice(receipt.gapCents)}
     <div class="columns">${fresh.length > 0 && section("Nomes novos nesta loja", card(fresh.map((line) =>
       row(label(line), html`<button type="button" class="btn small" data-change="${line.index}" aria-label="Trocar: ${line.name}">Trocar</button>`, `${line.item.name}, ${line.category}`))))}
     ${CATEGORIES.filter((name) => known.has(name)).map((name) => html`<section>
       <h2 class="sec between"><span>${name}</span>${amount(sum(known.get(name)))}</h2>
-      ${card(known.get(name).map((line) => html`<button type="button" class="row" data-change="${line.index}"><span>${label(line)}</span>${amount(line.cents)}</button>`), "dense")}</section>`)}</div>
+      ${card(known.get(name).map((line) => html`<button type="button" class="row" data-change="${line.index}"><span>${label(line)}</span>${amount(line.cents)}</button>`), "dense")}</section>`)}${extraRows(receipt)}</div>
     <div class="foot"><button type="button" class="btn go" data-save-receipt>Salvar R$ ${money(receipt.totalCents)}</button></div>`;
 }
 

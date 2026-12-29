@@ -22,11 +22,12 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 | Compra aberta | Página própria com total, desconto, a conta de cada item e Apagar compra. Tocar no item abre o Trocar | Painel sobre a lista |
 | Início | Gasto do mês em destaque com o que resta ao lado, a linha do mês, as contas atrasadas ou que vencem em até 7 dias (com Paguei; sem conta, o painel some), os três tetos mais apertados e as três últimas compras. Cada teto mostra nome, o que resta e uma barra fina | Só avisos, compras dentro de cada teto, tetos sem barra |
 | Gasto manual | Teclado já aberto no valor, com lugar, categoria e data preenchidos | Formulário comum, câmera e valor juntos |
-| Ler a nota | No celular, câmera em tela cheia que lê sozinha, com Escolher foto e Digitar chave embaixo. A chave se digita em onze caixas de 4 números. No computador, área para arrastar, colar ou escolher a foto e um campo para a chave ou o link. Enquanto a Sefaz responde, a imagem para e a moldura mostra que está buscando. Câmera bloqueada e nota recusada usam a mesma tela, sem a imagem | Cartão na página, painel sobre o Início, três abas, ler várias notas seguidas, voltar ao Início na hora |
-| Nota sem internet | O aparelho guarda a chave e busca os itens quando a internet volta. O Início mostra o painel Notas para conferir, que some quando não há nota. O app guarda os próprios arquivos no aparelho e abre sem internet a partir da segunda vez. Sair da conta apaga os itens e mantém a chave | Avisar e pedir o papel de novo, lista em Compras ou no Adicionar |
-| Conferir a nota | Dúvidas no topo, os outros itens em linhas juntas, com a soma de cada categoria | Uma dúvida por vez, salvar sem conferir |
+| Ler a nota | No celular, câmera em tela cheia que lê sozinha, com Foto ou arquivo e Digitar chave embaixo. A chave se digita em onze caixas de 4 números. No computador, área para arrastar, colar ou escolher a imagem, o PDF ou o XML e um campo para a chave ou o link. Enquanto a Sefaz responde, a imagem para e a moldura mostra que está buscando. Câmera bloqueada e nota recusada usam a mesma tela, sem a imagem | Cartão na página, painel sobre o Início, três abas, ler várias notas seguidas, voltar ao Início na hora |
+| Compra online | O PDF ou o XML da nota, lido no próprio aparelho. Do comprador, nada é guardado. O frete e o desconto se dividem entre os itens. Quando os itens não somam o total, um aviso aparece no topo, e o XML corrige | Serviço de terceiro que consulta a nota. Portal nacional: exige captcha |
+| Nota sem internet | O aparelho guarda a chave e busca os itens quando a internet volta. O Início mostra o painel Notas para conferir, que some quando não há nota. O app guarda os próprios arquivos no aparelho e abre sem internet a partir da segunda vez. Sair da conta apaga os itens e mantém a chave; a nota que veio de arquivo sai inteira, porque a Sefaz não a devolve pela chave | Avisar e pedir o papel de novo, lista em Compras ou no Adicionar |
+| Conferir a nota | Dúvidas no topo, os outros itens em linhas juntas, com a soma de cada categoria, e depois o frete e o desconto | Uma dúvida por vez, salvar sem conferir |
 | Tela do estoque | Por urgência: acabou, acaba esta semana, tem em casa. Botão Acabou em toda linha | Por categoria, lista de compras primeiro, quantidade com mais e menos |
-| Categorias | Regras por item, que aprendem com as correções | IA externa, categoria por loja |
+| Categorias | Regras por item, que aprendem com as correções. Item de compra online que nenhuma regra conhece vai para Outros | IA externa, categoria por loja |
 | Compras | Por dia, a mais nova no topo, com pesquisa. Abre com três meses, e Mostrar mais traz outros três; a pesquisa olha todos | Por loja, por categoria, calendário, um mês por vez, meses fechados |
 | Tetos | Todas as categorias numa lista de campos, salvas juntas | Um teto por vez, ajuste arrastando |
 | Nome do item | Um dicionário troca as abreviações da nota pelas palavras certas e separa o tamanho (litros, gramas, unidades), que conta na quantidade do estoque. O app já preenche o produto, e a pessoa só troca o que estiver errado: salvar a nota confirma cada nome novo, uma vez por loja. A loja (CNPJ) e o código do item guardam a ligação; se o texto mudar, o app pergunta de novo. Se a loja trocar o código, o app acha o produto pelo mesmo texto naquela loja; se o texto servir a dois produtos, pergunta. Marcas diferentes contam como o mesmo produto. Sem confirmação, o valor entra no gasto e o item fica fora do estoque | Juntar só pelo texto: cada loja abrevia de um jeito |
@@ -38,7 +39,7 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 | Pix e boleto | Formulário, código do boleto e leitura do comprovante no próprio aparelho. Cifrados como o extrato | |
 | Duplicidade | Nota e extrato com mesmo valor e data próxima viram um gasto. Na dúvida, o app pergunta | Confirmar cada par |
 | Alertas | Teto por categoria desde o início, comparação com a média após uns três meses | |
-| Databricks | Só compras e estoque, na etapa 4. O app funciona sem ele | Hospedar o app: o plano grátis desliga apps após 24 horas |
+| Databricks | Só compras e estoque, na etapa 5. O app funciona sem ele | Hospedar o app: o plano grátis desliga apps após 24 horas |
 | Fora | Conta PJ por enquanto. O extrator SAT fica em `self_development`, sem uso | |
 
 ## Etapas
@@ -46,7 +47,9 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 Cada etapa só avança depois do teste no celular.
 
 1. **Sefaz pela Cloudflare.** Publicar o Worker e ler cupons reais com `just probe`, com o login de uma pessoa da casa, porque o Worker recusa quem não entrou. Se a Sefaz recusar, a leitura do QR Code volta a ser decisão aberta.
-2. **Primeira versão.** Login com a senha da casa e a cifra, QR Code, categorias, lançamento manual, estoque, tetos e as outras funções da tabela. Os CSVs de 2025 do extrator antigo entram como histórico.3. **Extrato.** OFX, união com as notas, boletos e comprovante de Pix. Testar também o Nubank para IAs, só com permissão de consulta.
-4. **Databricks.** Previsão, agente de sugestões e comparação com a média.
+2. **Primeira versão.** Login com a senha da casa e a cifra, QR Code, categorias, lançamento manual, estoque, tetos e as outras funções da tabela. Os CSVs de 2025 do extrator antigo entram como histórico.
+3. **Compras online.** Nota por PDF e XML; depois código de barras, foto e chave.
+4. **Extrato.** OFX, união com as notas, boletos e comprovante de Pix. Testar também o Nubank para IAs, só com permissão de consulta.
+5. **Databricks.** Previsão, agente de sugestões e comparação com a média.
 
 As telas passam por um board do `pick` antes de serem construídas.

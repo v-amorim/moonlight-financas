@@ -7,6 +7,7 @@ export const card = (content, kind = "") => html`<div class="card ${kind}">${con
 export const panel = (title, content, kind = "") => html`<section class="panel ${kind}"><h2>${title}</h2>${content}</section>`;
 export const section = (title, content) => html`<section><h2 class="sec">${title}</h2>${content}</section>`;
 export const amount = (cents) => html`<span class="num">${money(cents)}</span>`;
+export const minus = (cents) => html`<span class="num">− ${money(cents)}</span>`;
 // The empty span takes the name of the page it leads to, which only the browser's history knows.
 export const backButton = (kind = "") => html`<button type="button" class="back ${kind}" data-back>${icon("back")}<span></span></button>`;
 export const head = (title) => html`<div class="head">${backButton()}<i aria-hidden="true">›</i><h1>${title}</h1></div>`;

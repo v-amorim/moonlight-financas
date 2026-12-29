@@ -1,6 +1,7 @@
 """Use the app in a headless browser, at phone and computer sizes, and check what each tap does. Usage: screens.py [case ...]"""
 import functools
 import http.server
+import json
 import re
 import sys
 import threading
@@ -29,7 +30,7 @@ def make_key(number):
     return base + str(0 if total % 11 < 2 else 11 - total % 11)
 
 
-# What the fake camera shows, and what "Escolher foto" picks: the QR Code of KEY, tilted, on a table.
+# What the fake camera shows, and what "Foto ou arquivo" picks: the QR Code of KEY, tilted, on a table.
 # A single JPEG, named .mjpeg because the browser opens no other name as a camera.
 PICTURE = ROOT / "test" / "receipt.mjpeg"
 KEY, OTHER_KEY = make_key(1100000001), make_key(2200000002)
@@ -356,16 +357,78 @@ def case_photo(page, url):
     page.reload()
     add(page, "Ler nota")
     with page.expect_file_chooser() as chooser:
-        shown(page.get_by_role("button", name="Escolher foto")).click()
+        shown(page.get_by_role("button", name="Foto ou arquivo")).click()
     chooser.value.set_files({"name": "x.jpg", "mimeType": "image/jpeg", "buffer": b"not an image"})
     expect(page.locator("#toast")).to_contain_text("Não deu para abrir a imagem")
     with page.expect_file_chooser() as chooser:
-        shown(page.get_by_role("button", name="Escolher foto")).click()
+        shown(page.get_by_role("button", name="Foto ou arquivo")).click()
     chooser.value.set_files({"name": "nota.jpg", "mimeType": "image/jpeg", "buffer": PICTURE.read_bytes()})
     expect(page.get_by_role("button", name="Salvar R$")).to_be_visible(timeout=10000)
     page.get_by_role("button", name="Voltar").click()
     page.goto(f"{url}#inicio")
     expect(section(page, "Notas para conferir")).to_contain_text("Conferir")
+
+
+INVOICE = ROOT / "test" / "invoice.xml"
+
+
+def draw_pdf(page, layout, changed=("", "")):
+    """The invented invoice of danfe.json as a PDF, with one text changed."""
+    pieces = json.loads((ROOT / "test" / "danfe.json").read_text(encoding="utf8"))[layout]
+    paper = page.context.new_page()
+    spans = "".join(f'<span style="left:{x}pt;top:{842 - y - 7}pt">{changed[1] if text == changed[0] else text.replace("&", "&amp;")}</span>' for y, x, _, text in pieces)
+    paper.set_content(f"<style>@page {{ size: 595pt 842pt; margin: 0 }} body {{ margin: 0 }} span {{ position: absolute; font: 5pt/7pt Arial; white-space: nowrap }}</style>{spans}")
+    data = paper.pdf(prefer_css_page_size=True)
+    paper.close()
+    return data
+
+
+def send(page, name, data, kind=""):
+    with page.expect_file_chooser() as chooser:
+        shown(page.get_by_role("button", name=re.compile("Foto ou arquivo|Escolher arquivo"))).click()
+    chooser.value.set_files({"name": name, "mimeType": kind, "buffer": data})
+
+
+def case_invoice(page, url):
+    page.add_init_script(SLOW_CAMERA)
+    page.reload()
+    before = month_total(page)
+    add(page, "Ler nota")
+    send(page, "boleto.pdf", b"%PDF-1.4 broken", "application/pdf")
+    expect(page.locator("#toast")).to_contain_text("Nenhuma nota neste arquivo", timeout=15000)
+    send(page, "nota.pdf", draw_pdf(page, "code column", ("389,99", "374,99")), "application/pdf")
+    expect(page.get_by_text("Faltam R$ 15,00 nos itens")).to_be_visible(timeout=15000)
+    page.goto(f"{url}#ler")
+    today = page.evaluate("new Date().toLocaleDateString('sv')")
+    send(page, "nota.xml", INVOICE.read_bytes().replace(b"2026-12-10T", f"{today}T".encode()))
+    save = page.get_by_role("button", name="Salvar R$ 1.704,89")
+    expect(save).to_be_visible()
+    expect(page.locator(".notice")).to_have_count(0)
+    expect(section(page, "Frete e desconto").locator(".row")).to_have_text(["Frete25,40", "Desconto− 100,00"])
+    fresh = section(page, "Nomes novos nesta loja")
+    expect(fresh.locator(".row").first).to_contain_text("2 Memória RAM Exemplo Fúria")
+    expect(fresh.locator(".row").first).to_contain_text("Eletrônicos")
+    expect(fresh.locator(".row").last).to_contain_text("Outros")
+    kept = page.evaluate("JSON.stringify(localStorage)")
+    assert "Pessoa Inventada" not in kept and "Rua Que Nao Existe" not in kept, "the buyer's name or address was kept"
+    save.click()
+    assert abs(month_total(page) - before - 1705) <= 1
+    section(page, "Últimas compras").get_by_role("link", name="LOJA EXEMPLO").click()
+    expect(page.locator("main")).to_contain_text("Frete de R$ 25,40 e desconto de R$ 100,00 já divididos entre os itens")
+    page.goto(f"{url}#ler")
+    send(page, "nota.pdf", draw_pdf(page, "code inside the description"), "application/pdf")
+    expect(page.locator("#toast")).to_contain_text("já estava salva", timeout=15000)
+
+
+def case_computer_invoice(page, url):
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(f"{url}#ler")
+    page.get_by_label("Chave ou link da nota").fill("42261200000000000191550010000012341000056782")
+    page.get_by_role("button", name="Ler nota").click()
+    expect(page.get_by_role("alert")).to_have_text("O app não busca esta nota pela chave. Envie o PDF ou o XML dela")
+    page.evaluate("""text => { const data = new DataTransfer(); data.items.add(new File([text], "nota.xml", { type: "text/xml" }));
+      document.querySelector(".drop").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }""", INVOICE.read_text(encoding="utf8"))
+    expect(page.get_by_role("button", name="Salvar R$ 1.704,89")).to_be_visible()
 
 
 def case_camera_stops(page, url):
@@ -1159,7 +1222,7 @@ def case_narrow(page, url):
     page.set_viewport_size({"width": 640, "height": 360})
     page.goto(f"{url}#ler")
     page.reload()
-    for name in ("Escolher foto", "Digitar chave"):
+    for name in ("Foto ou arquivo", "Digitar chave"):
         assert inside(page, shown(page.get_by_role("button", name=name))), (name, "is cut on a short screen")
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(f"{url}#tetos")

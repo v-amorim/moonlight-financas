@@ -1,14 +1,24 @@
 import { readKey } from "../worker/src/nfce.js";
 import { setBusy } from "./gate.js";
 import { html } from "./html.js";
+import { readInvoice } from "./invoice.js";
 import { readCamera, readImage } from "./scan.js";
 
 const KEY_LENGTH = 44;
 const COMPUTER = matchMedia("(min-width: 1024px)");
 const $ = (selector) => document.querySelector(selector);
 
-// Turns the camera, a picture, a pasted link or typed digits into a receipt key and hands it to `take`.
-export function startReader({ take, redraw, toast }) {
+const FILES = "image/*,.pdf,.xml,application/pdf,application/xml,text/xml";
+const REFUSED = {
+  "not-invoice": "Nenhuma nota neste arquivo. Envie o PDF ou o XML da nota",
+  unreadable: "Não deu para ler os itens deste PDF. Envie o XML da nota",
+  canceled: "Esta nota foi cancelada ou negada pela Sefaz",
+  returned: "Esta nota é de devolução",
+  "reader-unavailable": "O leitor de PDF não carregou. Confira a internet"
+};
+
+// Turns the camera, a picture, a pasted link or typed digits into a receipt key and hands it to `take`. A PDF or an XML already brings the whole receipt.
+export function startReader({ take, takeInvoice, redraw, toast }) {
   let watching = null;
   let problem = null;
   let still = null;
@@ -37,18 +47,31 @@ export function startReader({ take, redraw, toast }) {
   }
 
   async function readPhoto(image) {
-    const button = [...document.querySelectorAll("#page [data-photo]")].find((choice) => choice.offsetWidth);
-    const free = button && setBusy(button);
-    let key;
     try {
-      key = await readImage(image);
-      if (!key) toast("Nenhuma nota encontrada na imagem. Tente outra foto ou digite a chave");
+      const key = await readImage(image);
+      if (key) return () => take(key);
+      toast("Nenhuma nota encontrada na imagem. Tente outra foto ou digite a chave");
     } catch (error) {
       console.error(error);
       toast(error.name === "ReaderError" ? "O leitor de QR Code não carregou. Confira a internet" : "Não deu para abrir a imagem. Escolha outra");
     }
-    free?.();
-    if (key) take(key);
+  }
+
+  async function readDocument(file) {
+    try {
+      const receipt = await readInvoice(file);
+      return () => takeInvoice(receipt);
+    } catch (error) {
+      if (!(error.code in REFUSED)) throw error;
+      toast(REFUSED[error.code]);
+    }
+  }
+
+  async function readFile(file) {
+    const button = [...document.querySelectorAll("#page [data-file]")].find((choice) => choice.offsetWidth);
+    const free = button && setBusy(button);
+    const open = await (file.type.startsWith("image/") ? readPhoto : readDocument)(file).finally(() => free?.());
+    open?.();
   }
 
   function clearError(form) {
@@ -96,7 +119,7 @@ export function startReader({ take, redraw, toast }) {
       fillGroups($("#key"), event.clipboardData.getData("text"));
     } else if (file && $(".scan")) {
       event.preventDefault();
-      readPhoto(file);
+      readFile(file);
     }
   });
 
@@ -104,7 +127,7 @@ export function startReader({ take, redraw, toast }) {
     document.addEventListener(name, (event) => {
       if (!$(".scan") || !event.dataTransfer.types.includes("Files")) return;
       event.preventDefault();
-      if (name === "drop") readPhoto(event.dataTransfer.files[0]);
+      if (name === "drop") readFile(event.dataTransfer.files[0]);
     });
   }
 
@@ -120,9 +143,9 @@ export function startReader({ take, redraw, toast }) {
       redraw();
     },
 
-    pickPhoto() {
-      picker = Object.assign(document.createElement("input"), { type: "file", accept: "image/*" });
-      picker.onchange = () => readPhoto(picker.files[0]);
+    pickFile() {
+      picker = Object.assign(document.createElement("input"), { type: "file", accept: FILES });
+      picker.onchange = () => readFile(picker.files[0]);
       picker.click();
     },
 
@@ -130,9 +153,10 @@ export function startReader({ take, redraw, toast }) {
       let key;
       try {
         key = readKey(form.id === "key" ? digitsIn(form) : form.elements.code.value);
-      } catch {
+      } catch (error) {
         clearError(form);
-        const [text, place] = form.id === "key" ? ["Algum número não confere", form.querySelector(".groups")] : ["Nenhuma nota neste texto. Cole a chave de 44 números ou o link", form];
+        const [wrong, place] = form.id === "key" ? ["Algum número não confere", form.querySelector(".groups")] : ["Nenhuma nota neste texto. Cole a chave de 44 números ou o link", form];
+        const text = error.code === "needs-file" ? "O app não busca esta nota pela chave. Envie o PDF ou o XML dela" : wrong;
         place.insertAdjacentHTML("afterend", html`<small class="missing" id="code-error" role="alert">${text}</small>`);
         for (const field of form.querySelectorAll(".field")) {
           field.setAttribute("aria-invalid", "true");

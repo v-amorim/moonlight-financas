@@ -21,6 +21,8 @@ const PATHS = {
   box: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
   scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM13 13h1M16 16h0M16 13v0M13 16h0",
   photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h0",
+  file: "M6 3h8l4 4v14H6zM14 3v4h4",
+  warning: "M12 4L2.5 20h19zM12 10v5M12 17.5h0",
   digits: "M9 4L7 20M17 4l-2 16M4 9h16M4 15h16",
   close: "M6 6l12 12M18 6L6 18",
   eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 15a3 3 0 100-6 3 3 0 000 6",
