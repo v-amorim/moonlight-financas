@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { guessCategory } from "../src/categories.js";
+import { guessCategory, STOCKED } from "../src/categories.js";
 import { runningTotals } from "../src/charts.js";
 import { daysInMonth, dueName, longDate } from "../src/format.js";
 import { balancePage, billForm } from "../src/money-pages.js";
@@ -366,6 +366,10 @@ test("one text under two codes can be two products, and then a third code asks",
   assert.equal(snackOf(store.draftReceipt(withCode("204", "y"))).isNew, true);
   store.changeLine("first", draft.lines.length - 1, { name: "Coxinha", category: "Lanches" });
   assert.deepEqual(snackLines(store), ["Pão", "Coxinha"]);
+});
+
+test("keeps the new categories out of the stock", () => {
+  assert.deepEqual(["Saúde", "Transporte", "Educação", "Lazer", "Roupas", "Pets"].filter((name) => STOCKED.has(name)), []);
 });
 
 test("guesses the category from the clean name", () => {
