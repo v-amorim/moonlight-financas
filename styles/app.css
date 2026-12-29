@@ -42,7 +42,7 @@ small { display: block; }
 .row > .tile + a { display: grid; align-content: center; min-height: 48px; }
 .badge.ok { color: #1dd57d; background: color-mix(in srgb, var(--success) 16%, var(--surface-1)); }
 .bars { display: block; width: 100%; max-width: 560px; height: auto; }
-.bars rect { fill: var(--surface-4); stroke: none; }
+.bars rect { fill: var(--on-surface-dim); stroke: none; }
 .bars rect:last-of-type { fill: var(--primary); }
 .bars text { text-anchor: middle; }
 
@@ -110,7 +110,11 @@ small { display: block; }
 .row > .well { flex: none; width: 112px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); box-shadow: inset 0 2px 4px #0008; }
 [type="search"]::-webkit-search-cancel-button { appearance: none; width: 20px; height: 20px; background: var(--on-surface-muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); cursor: pointer; }
 [aria-invalid="true"].field { border-color: var(--error); }
-.missing { color: #fe8d9e; }
+.missing, .remove { color: #fe8d9e; }
+small > .badge { display: inline-block; }
+.btn.pay { width: 68px; padding: 0; }
+span.pay { display: grid; flex: none; place-items: center; width: 68px; }
+.row > .pay svg { color: var(--success); }
 
 .choice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--surface-3); font-size: 16px; }
 .choice[aria-expanded="true"] { background: var(--surface-4); }
@@ -136,6 +140,7 @@ small { display: block; }
 .option svg { color: var(--on-surface-muted); }
 #popup [aria-selected="true"], #popup [aria-selected="true"] svg, #popup [aria-pressed="true"] { background: var(--surface-3); color: var(--primary-70); }
 #popup[data-keys] button:focus, #popup[data-keys] button:focus svg { background: var(--surface-4); }
+#popup.grid[data-keys] button:focus { outline: 3px solid var(--primary); outline-offset: -3px; }
 .turn { display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
 .turn b { font-weight: 600; }
 .turn button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
@@ -152,7 +157,7 @@ small { display: block; }
 .switch:checked { background: var(--primary); }
 .switch:checked::before { translate: 12px; background: var(--on-primary); }
 
-.row > .tick { appearance: none; display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-xs); background: var(--bg); cursor: pointer; }
+.row > .tick { appearance: none; display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin: 0; border: 1px solid var(--on-surface-dim); border-radius: var(--radius-xs); background: var(--bg); cursor: pointer; }
 .tick:checked { background: var(--primary); }
 .tick:checked::before { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid var(--on-primary); border-width: 0 2px 2px 0; rotate: 45deg; }
 .tick + span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -213,7 +218,10 @@ canvas ~ .finder { background: #0d0e17c7; }
 dialog { width: min(100vw, 480px); max-width: none; margin: auto auto 0; padding: var(--space-4) var(--space-6) calc(var(--space-6) + env(safe-area-inset-bottom)); color: inherit; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--elevation-floating); }
 dialog::backdrop { background: #00000099; }
 html:has(dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
-dialog h2 { margin-bottom: var(--space-3); font-size: 20px; font-weight: 600; line-height: 32px; overflow-wrap: anywhere; }
+.titled { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
+/* The icon, not its touch area, lines up with the edge of what is under it. */
+.cross { display: grid; place-items: center; flex: none; width: 48px; height: 48px; margin: -8px -15px -8px 0; padding: 0; border-radius: 50%; }
+dialog h2 { min-width: 0; font-size: 20px; font-weight: 600; line-height: 32px; overflow-wrap: anywhere; }
 dialog .stack { gap: var(--space-2); }
 
 @media (max-width: 1023px) {
@@ -270,6 +278,7 @@ dialog .stack { gap: var(--space-2); }
 }
 @media (hover: hover) {
   .btn:hover:not(:disabled), .choice:hover { background: var(--surface-4); }
+  .cross:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary-70); }
   .back:hover { color: var(--on-surface); }
   .head .back:hover svg { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary-70); }
   #popup button:hover:not(:disabled) { background: var(--surface-3); }

@@ -38,7 +38,8 @@ export function scanPage(note, problem) {
       ${!busy && html`<div class="ways"><button type="button" class="btn" data-photo>${icon("photo")}Escolher foto</button><button type="button" class="btn" data-go="chave">${icon("digits")}Digitar chave</button></div>`}
       <button type="button" class="round" data-leave-note aria-label="Fechar">${icon("close")}</button></div>
     <div class="desk"><h1>Ler nota</h1>
-      <div class="drop">${note ? html`${held}<div role="status">${said("")}</div>` : html`${icon("photo")}<p>Arraste ou cole a imagem da nota</p><button type="button" class="btn" data-photo>Escolher foto</button>`}</div>
+      <div class="drop">${note?.status === "refused" ? html`${icon("close")}<div role="status">${said("")}</div>${held}<button type="button" class="btn small" data-leave-note>Descartar nota</button>`
+        : note ? html`${held}<div role="status">${said("")}</div>` : html`${icon("photo")}<p>Arraste ou cole a imagem da nota</p><button type="button" class="btn" data-photo>Escolher foto</button>`}</div>
       <form id="link" class="joined"><input name="code" class="field" autocomplete="off" aria-label="Chave ou link da nota" placeholder="Chave ou link da nota"><button class="btn go">Ler nota</button></form></div>`;
 }
 

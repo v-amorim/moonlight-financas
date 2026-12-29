@@ -20,16 +20,16 @@
 <div id="toast" role="status"></div>
 
 <dialog id="add" aria-labelledby="add-title">
-  <h2 id="add-title">Adicionar</h2>
+  <form method="dialog" class="titled"><h2 id="add-title">Adicionar</h2><button class="cross" aria-label="Fechar"></button></form>
   <div class="stack">
   </div>
 </dialog>
 
 <dialog id="product" aria-labelledby="product-title">
-  <h2 id="product-title"></h2>
+  <form method="dialog" class="titled"><h2 id="product-title"></h2><button class="cross" aria-label="Fechar"></button></form>
   <form method="dialog" class="stack">
     <label for="product-name">Produto</label>
-    <input id="product-name" class="field" data-suggest="products" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" required>
+    <input id="product-name" class="field" autofocus data-suggest="products" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" required>
     <label for="product-category">Categoria</label>
     <div id="product-choice"></div>
     <button class="btn go" value="change">Trocar produto</button>

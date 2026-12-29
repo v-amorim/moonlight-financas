@@ -932,6 +932,66 @@ def case_keyboard(page, url):
     expect(page.get_by_role("button", name="Categoria")).to_have_accessible_description("Mercado")
 
 
+def case_discard_on_computer(page, url):
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.evaluate("""key => localStorage.setItem("moonlight-financas:notes", JSON.stringify([{ key, readAt: "2026-01-15T21:42:00Z", status: "refused", error: "canceled" }]))""", KEY)
+    page.goto(f"{url}#inicio")
+    page.reload()
+    notes = section(page, "Notas para conferir")
+    notes.get_by_role("button", name="Conferir").click()
+    page.get_by_role("button", name="Descartar nota").click()
+    expect(page.locator("#toast")).to_contain_text("Nota descartada")
+    expect(notes).to_have_count(0)
+
+
+def case_first_steps(page, url):
+    expect(page.get_by_role("heading", name="Comece por aqui")).to_have_count(0)
+    enter(page, url)
+    steps = section(page, "Comece por aqui")
+    expect(steps.locator(".row")).to_have_text(["Ler a primeira nota", "Cadastrar as contas do mês", "Cadastrar as entradas"])
+    steps.get_by_role("link", name="Cadastrar as entradas").click()
+    page.get_by_label("Valor em reais").fill("5.000,00")
+    page.get_by_label("Nome").fill("Salário")
+    page.get_by_role("button", name="Salvar").click()
+    tab(page, "Início")
+    expect(steps.locator(".row")).to_have_count(2)
+    add(page, "Lançar gasto")
+    page.keyboard.type("1000")
+    page.get_by_label("Onde").fill("Feira")
+    page.get_by_role("button", name="Salvar gasto").click()
+    expect(section(page, "Últimas compras")).to_be_visible()
+    expect(steps).to_have_count(0)
+
+
+def case_looks(page, url):
+    """What was picked on the board: each mark that has to be seen, and how it looks."""
+    page.clock.set_fixed_time("2026-12-17T12:00:00")
+    page.goto(f"{url}#contas")
+    page.reload()
+    ends = page.evaluate("[...document.querySelectorAll('#page .card .num')].map(e => Math.round(e.getBoundingClientRect().right))")
+    assert len(ends) >= 5 and len(set(ends)) == 1, ("the amounts do not line up", ends)
+    expect(page.locator("span.pay svg")).to_have_count(3)
+    expect(page.locator(".badge")).to_have_count(0)
+    page.get_by_role("link", name="Aluguel").click()
+    expect(page.get_by_role("button", name="Apagar conta")).to_have_css("color", "rgb(254, 141, 158)")
+    page.get_by_role("button", name="Desmarcar pagamento").click()
+    expect(page.locator(".row", has_text="Aluguel").locator(".badge")).to_have_text("Venceu em 5 de dezembro")
+    page.goto(f"{url}#lista")
+    expect(page.locator(".tick").first).to_have_css("border-top-color", "rgb(126, 134, 164)")
+    page.goto(f"{url}#gasto")
+    page.get_by_role("button", name="Abrir calendário").press("Enter")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("#popup :focus")).to_have_css("outline-style", "solid")
+    page.keyboard.press("Escape")
+    page.goto(f"{url}#compra/visit-9")
+    for opened in (lambda: page.locator("#page .row").first.click(), lambda: (page.goto(f"{url}#inicio"), page.locator("#bar").get_by_role("button", name="Adicionar").click())):
+        opened()
+        expect(page.locator("dialog[open]")).to_be_visible()
+        assert page.evaluate("!document.activeElement.matches('.cross')"), "the button that closes took the focus"
+        page.locator("dialog[open]").get_by_role("button", name="Fechar").click()
+        expect(page.locator("dialog[open]")).to_have_count(0)
+
+
 def case_toast_waits(page, url):
     page.clock.install()
     page.goto(f"{url}#contas")

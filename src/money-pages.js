@@ -20,10 +20,12 @@ function billRow({ bill, month, date, cents, paidOn }, today, payable = month <=
   const paidDay = paidOn && `dia ${Number(paidOn.slice(8))}`;
   const paidText = month === monthOf(today) ? `Paga ${paidDay}` : `Conta de ${lower(month, today)}, paga ${paidDay}`;
   const dueText = payable ? dueName(date, today) : longDate(date, today);
-  const sub = paidOn ? paidText : dueText;
+  const sub = paidOn ? paidText : date < today ? html`<span class="badge">${dueText}</span>` : dueText;
   const text = html`${bill.name}<small>${sub}</small>`;
   return html`<div class="row">${tile(pictureOf(bill.name, "bill"))}${bill.ended ? html`<span>${text}</span>` : html`<a href="#conta/${bill.id}">${text}</a>`}${amount(cents)}
-    ${!paidOn && payable && html`<button type="button" class="btn small" data-pay="${bill.id} ${month}" aria-label="Paguei: ${bill.name}">Paguei</button>`}</div>`;
+    ${!paidOn && payable
+      ? html`<button type="button" class="btn small pay" data-pay="${bill.id} ${month}" aria-label="Paguei: ${bill.name}">Paguei</button>`
+      : html`<span class="pay">${paidOn && icon("check")}</span>`}</div>`;
 }
 
 export function duePanel(store, today) {
@@ -93,7 +95,7 @@ function moneyForm({ kind, id, title, cents, fields, remove, extra }) {
       <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="${money(cents ?? 0)}" style="width:${money(cents ?? 0).length}ch" aria-label="Valor em reais"></label>
       <div class="card">${fields}</div>
       <div class="foot"><button class="btn go" ${!cents && "disabled"}>Salvar</button></div>
-      ${extra}${id && html`<button type="button" class="btn" data-remove-money="${kind} ${id}">${icon("trash")}${remove}</button>`}
+      ${extra}${id && html`<button type="button" class="btn remove" data-remove-money="${kind} ${id}">${icon("trash")}${remove}</button>`}
     </form>`;
 }
 

@@ -273,6 +273,8 @@ function openProduct({ title, name = "", category }, save) {
   field.value = name;
   field.disabled = field.hidden = $("[for=product-name]").hidden = !name;
   $("#product-choice").innerHTML = categoryField(category, "product-category");
+  // Takes the focus when the name is hidden, or the button that closes would.
+  $("#product-category").autofocus = true;
   $("#product [value=change]").textContent = name ? "Trocar produto" : "Trocar categoria";
   dialog.returnValue = "";
   clearMissing(field);
@@ -490,8 +492,9 @@ startControls({
   places: () => [...new Set(store.purchases().map((purchase) => purchase.store))]
 });
 
-$("#add .stack").innerHTML = html`${[["ler", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]].map(([page, picture, name]) =>
-  html`<button type="button" class="btn" data-go="${page}">${icon(picture)}${name}</button>`)}`;
+$("#add .stack").innerHTML = html`${[["ler", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]].map(([page, picture, name], i) =>
+  html`<button type="button" class="btn" data-go="${page}" ${i === 0 && "autofocus"}>${icon(picture)}${name}</button>`)}`;
+for (const cross of document.querySelectorAll(".cross")) cross.innerHTML = icon("close");
 // Never on the development address, where a kept copy would hide the newest edit.
 if (location.protocol === "https:") navigator.serviceWorker.register("sw.js");
 showPage();

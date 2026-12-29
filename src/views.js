@@ -37,6 +37,10 @@ function monthOverview({ total, left, capTotal, month, today, purchases }) {
 const moonOverview = ({ left, capTotal, month, today }) => html`<div class="sky">${stars}${moon(left / capTotal)}
   <div class="big">${reais(Math.abs(left))}</div><div class="mute">${left < 0 ? "acima do" : "ainda cabem no"} teto de ${monthName(month, today).toLowerCase()}</div></div>`;
 
+const firstSteps = (store) => panel("Comece por aqui", [linkRow("ler", "Ler a primeira nota", icon("next"), "", "scan"),
+  !store.bills().length && linkRow("conta", "Cadastrar as contas do mês", icon("next"), "", "bill"),
+  !store.incomes().length && linkRow("entrada", "Cadastrar as entradas", icon("next"), "", "wallet")]);
+
 export function homePage(store, today, withMoon, notes) {
   const month = monthOf(today);
   const spent = store.spent(month);
@@ -57,6 +61,7 @@ export function homePage(store, today, withMoon, notes) {
         ? tightest.map(([name, cap]) => capRow(name, spent[name] ?? 0, cap))
         : row("Definir tetos", icon("next"))}</a>
     </div><div class="stack">
+      ${!purchases.length && firstSteps(store)}
       ${notesPanel(notes, today)}
       ${duePanel(store, today)}
       ${out.length + soon.length > 0 && panel("Para comprar", [

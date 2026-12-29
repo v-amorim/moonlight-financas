@@ -15,7 +15,7 @@ export function purchasePage({ store, date, totalCents, lines }, today) {
   return html`${head(store)}
     ${big(longDate(date, today), `R$ ${money(totalCents)}`, discount > 0 && `Desconto de R$ ${money(discount)} já dividido entre os itens`)}
     ${card(lines.map((line, index) => html`<button type="button" class="row" data-fix="${index}">${tile(line.category)}<span>${line.name ?? line.category}${line.productId && html`<small>${lineSum(line)}</small>`}</span>${amount(line.cents)}</button>`))}
-    <div class="foot"><button type="button" class="btn" data-remove-purchase>${icon("trash")}${lines[0].productId ? "Apagar compra" : "Apagar gasto"}</button></div>`;
+    <div class="foot"><button type="button" class="btn remove" data-remove-purchase>${icon("trash")}${lines[0].productId ? "Apagar compra" : "Apagar gasto"}</button></div>`;
 }
 
 export function pricePage({ product, unit, entries, stores }, today) {
