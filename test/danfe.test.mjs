@@ -96,6 +96,41 @@ test("never puts the buyer's name, CPF or address in the shop's name or in an it
   }
 });
 
+test("counts a tax the page leaves out only when the items and the total are both confirmed", () => {
+  const charged = piecesOf(CODE_COLUMN).map((piece) => ({ ...piece, text: piece.text.replace("1.704,89", "1.706,00") }));
+  assert.equal(parseDanfe(charged).taxCents, 111);
+  assert.equal(parseDanfe(swap(piecesOf(CODE_COLUMN), "1.704,89", "1.706,00")).taxCents, 0);
+  assert.equal(parseDanfe(swap(charged, "1.779,49", "1.800,00")).taxCents, 0);
+});
+
+const PARCEL_LABEL = [
+  [761, 114, 113, "LOJA EXEMPLO COMERCIO LTDA"], [754, 114, 128, "CNPJ:00.000.000/0001-91 IE:000000000"],
+  [692, 211, 191, "4226 1200 0000 0000 0191 5500 1000 0012 3410 0005 6782"], [677, 242, 129, "342260000000000 - 11/12/2026 09:15:30"],
+  [662, 260, 91, "Data de emissão: 10/12/2026"], [646, 2, 18, "ITEM"], [646, 578, 32, "VL. ITEM"],
+  [638, 1, 429, "70001 - Memória Exemplo, Preto &amp; Cinza - 2,0000 UN"], [634, 575, 35, "1.299,8000"], [630, 1, 60, "X 649,9000"],
+  [622, 1, 160, "00012 - 2 Pratos - 27,00 cm - 4,0000 UN X 12,0000"], [622, 585, 25, "48,0000"],
+  [607, 1, 74, "QTD. TOTAL DE ITENS"], [607, 607, 4, "2"], [599, 1, 56, "VALOR NOTA R$"], [599, 583, 27, "1.300,00"],
+  [584, 282, 49, "CONSUMIDOR"], [577, 210, 192, "CNPJ/CPF/ID Estrangeiro: 000.000.000-00 Pessoa Inventada"]
+].map(([y, x, width, text]) => ({ page: 1, y, x, width, text }));
+
+test("reads the simplified page of a parcel's label, and leaves the buyer out", () => {
+  assert.deepEqual(parseDanfe(PARCEL_LABEL), {
+    key: "42261200000000000191550010000012341000056782", storeName: "LOJA EXEMPLO COMERCIO LTDA", issuedAt: "2026-12-10T00:00:00-03:00",
+    items: [
+      { name: "Memória Exemplo, Preto & Cinza", code: "70001", quantity: 2, unit: "UN", unitPrice: 649.9, totalCents: 129980 },
+      { name: "2 Pratos - 27,00 cm", code: "00012", quantity: 4, unit: "UN", unitPrice: 12, totalCents: 4800 }
+    ],
+    totalCents: 130000, freightCents: 0, discountCents: 4780, taxCents: 0
+  });
+  assert.equal(parseDanfe(swap(PARCEL_LABEL, "2", "3")).discountCents, 0);
+  assert.throws(() => parseDanfe(swap(PARCEL_LABEL, "48,0000", "47,0000")), { code: "unreadable" });
+});
+
+test("a page whose items cannot be read still gives its key", () => {
+  const lost = piecesOf(CODE_COLUMN).filter(({ text }) => !text.startsWith("DESCRIÇÃO"));
+  assert.throws(() => parseDanfe(lost), { code: "unreadable", detail: "42261200000000000191550010000012341000056782" });
+});
+
 test("refuses a file that is not an invoice, and one whose items or total it cannot find", () => {
   assert.throws(() => parseDanfe([{ page: 1, x: 0, y: 0, width: 50, text: "Boleto de energia" }]), { code: "not-invoice" });
   assert.throws(() => parseDanfe(piecesOf(CODE_COLUMN).filter(({ text }) => !text.startsWith("DESCRIÇÃO"))), { code: "unreadable" });

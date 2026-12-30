@@ -515,6 +515,25 @@ def case_invoice(page, url):
     expect(page.locator("#toast")).to_contain_text("já estava salva", timeout=15000)
 
 
+def case_pdf_without_items(page, url):
+    """A scanned invoice, and one whose table cannot be read, both open the purchase by their key."""
+    page.add_init_script(SLOW_CAMERA)
+    page.reload()
+    paper = page.context.new_page()
+    paper.goto(f"{url}test/invoice-barcode.png")
+    scanned = paper.pdf(print_background=True)
+    paper.close()
+    add(page, "Ler nota")
+    send(page, "escaneada.pdf", scanned, "application/pdf")
+    expect(page.get_by_role("heading", name="Compra online")).to_be_visible(timeout=25000)
+    assert ONLINE_KEY in page.url
+    page.goto(f"{url}#ler")
+    send(page, "nota.pdf", draw_pdf(page, "code column", ("VALOR TOTAL DA NOTA", "OUTRA COISA")), "application/pdf")
+    expect(page.get_by_role("heading", name="Compra online")).to_be_visible(timeout=15000)
+    assert ONLINE_KEY in page.url
+    expect(page.locator("#toast")).to_contain_text("Não deu para ler os itens deste PDF")
+
+
 def case_arrival(page, url):
     """An online purchase waits on the home page, and its arrival offers the last day to return for the calendar."""
     page.add_init_script(SLOW_CAMERA)

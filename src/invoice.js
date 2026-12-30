@@ -1,7 +1,11 @@
 import { isKey, ReceiptError } from "../worker/src/nfce.js";
 import { parseDanfe } from "./danfe.js";
 
-const LIBRARY = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/";
+const PACKAGE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
+const LIBRARY = `${PACKAGE}legacy/build/`;
+// Scanners compress a page in formats the browser itself cannot open.
+const DECODERS = `${PACKAGE}wasm/`;
+const PICTURE_SIDE = 3400;
 // The authorized states of a note. Any other one was canceled or denied.
 const AUTHORIZED = new Set(["100", "150"]);
 const NORMAL = "1";
@@ -36,9 +40,17 @@ function getLibrary() {
   return opening;
 }
 
-async function readPieces(data) {
+async function drawPage(page) {
+  const { width, height } = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: PICTURE_SIDE / Math.max(width, height) });
+  const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(viewport.width), height: Math.round(viewport.height) });
+  await page.render({ canvas, viewport }).promise;
+  return canvas;
+}
+
+async function openPdf(data) {
   const library = await getLibrary();
-  const loading = library.getDocument({ data });
+  const loading = library.getDocument({ data, wasmUrl: DECODERS });
   try {
     const file = await loading.promise;
     const pieces = [];
@@ -48,7 +60,7 @@ async function readPieces(data) {
         if (str.trim()) pieces.push({ page, x: transform[4], y: Math.round(transform[5]), width, text: str });
       }
     }
-    return pieces;
+    return { pieces, picture: pieces.length ? null : await drawPage(await file.getPage(1)) };
   } catch (cause) {
     throw new ReceiptError(PDF_ERRORS[cause.name] ?? "reader-unavailable", cause.message);
   } finally {
@@ -104,9 +116,12 @@ function toReceipt({ storeName, ...note }) {
   return { ...note, store: { name: storeName, cnpj: key.slice(6, 20) }, gapCents: totalCents - explained };
 }
 
-// Everything happens on this device: the file also holds the buyer's CPF and address, and neither leaves this module.
+// The file holds the buyer's CPF and address, so nothing leaves this device. A scan has no text and fails with its first page as a picture.
 export async function readInvoice(file) {
   const data = new Uint8Array(await file.arrayBuffer());
   const isPdf = new TextDecoder().decode(data.slice(0, 1024)).includes("%PDF-");
-  return toReceipt(isPdf ? parseDanfe(await readPieces(data)) : parseXml(new TextDecoder().decode(data)));
+  if (!isPdf) return toReceipt(parseXml(new TextDecoder().decode(data)));
+  const { pieces, picture } = await openPdf(data);
+  if (picture) throw new ReceiptError("picture", picture);
+  return toReceipt(parseDanfe(pieces));
 }

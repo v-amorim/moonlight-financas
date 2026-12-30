@@ -65,8 +65,10 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
       const receipt = await readInvoice(file);
       return () => takeInvoice(receipt);
     } catch (error) {
+      if (error.code === "picture") return readPhoto(error.detail);
       if (!(error.code in REFUSED)) throw error;
       toast(REFUSED[error.code]);
+      if (error.code === "unreadable") return () => take(error.detail);
     }
   }
 

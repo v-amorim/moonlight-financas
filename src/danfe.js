@@ -20,6 +20,7 @@ const MARGIN = 30;
 // Every shop draws its own page, so each value is found by the label above it.
 const PRODUCTS = /^(v\w*\.? (total )?|total )(d[oe]s )?prod/;
 const TOTALS = {
+  products: PRODUCTS,
   total: /^(v\w*\.? )?total (d[ae] )?(nota|nf)|^v\w*\.? da (nota|nf)/,
   freight: /^(v\w*\.? )?(do )?frete$/,
   insurance: /^(v\w*\.? )?(do )?seguro$/,
@@ -38,6 +39,11 @@ const SHOP = /recebemos de\s+(.{1,80}?),?\s+(?:os|as)\s+(?:produtos|mercadorias|
 const BUYER_NAME = /^nome ?\/? ?razao social/;
 const BUYER_DATA = /\bcpf\b|\d{3}\.\d{3}\.\d{3}-\d{2}|\bdestinat[áa]rio\b/i;
 
+// The strip the buyer signs repeats the total, so it confirms the one read from the box of totals.
+const RECEIPT_TOTAL = /valor total:?\s+(?:r\$\s*)?(\d[\d.]*,\d{2})(?!\d)/gi;
+const ITEM_SENTENCE = /(\S.*?) - (.+?) - ([\d.]+,\d+) (\S+) X ([\d.]+,\d+)/gi;
+
+const sumOf = (items) => items.reduce((sum, { totalCents }) => sum + totalCents, 0);
 const right = ({ x, width }) => x + width;
 const readingOrder = (a, b) => b.y - a.y || a.x - b.x;
 const textOf = (pieces) => [...pieces].sort(readingOrder).map(({ text }) => text.trim()).join(" ");
@@ -160,7 +166,7 @@ function readItem(pieces, top, columns) {
   // Some shops print each line's total with its discount already taken.
   const totals = [toCents(onRow("total")), toCents(onRow("total")) + toCents(onRow("discount"))];
   const totalCents = totals.find((cents) => isProduct(cents, onRow("quantity"), onRow("unitPrice")));
-  if (totalCents === undefined) throw new ReceiptError("unreadable");
+  if (totalCents === undefined) return null;
   // Without a code the text tells the shop's items apart.
   return { name, code: code || name, quantity: toNumber(onRow("quantity")), unit, unitPrice: toNumber(onRow("unitPrice")), totalCents };
 }
@@ -221,30 +227,64 @@ function withoutBuyer(text, buyer) {
   return starts.length ? text.slice(0, Math.min(...starts)).trim() : text;
 }
 
-// The pieces of text of an invoice's PDF, each with its page and place, become the same receipt its XML gives.
+function readPage(pieces, text) {
+  const { total, products, freight, discount, ...taxes } = readTotals(pieces);
+  const items = [...Map.groupBy(pieces, ({ page }) => page).values()].flatMap(readTable);
+  const buyer = below(pieces, pieces.find(isLabel(BUYER_NAME)), /\S \S/);
+  const shop = text.match(SHOP)?.[1];
+  const isOnReceipt = [...text.matchAll(RECEIPT_TOTAL)].some(([, amount]) => toCents(amount) === total);
+  return {
+    storeName: shop && withoutBuyer(shop, buyer) === shop ? shop : null,
+    items: items.map((item) => item && { ...item, name: withoutBuyer(item.name, buyer), code: withoutBuyer(item.code, buyer) }),
+    total, freight, discount,
+    taxes: Object.values(taxes).reduce((sum, cents) => sum + cents, 0),
+    isProven: isOnReceipt && !items.includes(null) && sumOf(items) === products
+  };
+}
+
+// The simplified page for a parcel's label writes each item as one sentence, with its total at the right.
+function readParcelLabel(pieces, key) {
+  const [title, end, total] = [/^vl\.? item$/, /^qtd\.? total de itens/, /^valor (da )?nota/].map((label) => pieces.find(isLabel(label)));
+  if (!title || !end || !total) return null;
+  const beside = (label) => pieces.find((piece) => piece.page === label.page && piece.x > label.x && Math.abs(piece.y - label.y) <= SAME_LINE)?.text.trim();
+  const inTable = pieces.slice(pieces.indexOf(title) + 1, pieces.indexOf(end));
+  const isTotal = (piece) => right(piece) > title.x && /^[\d.]+,\d+$/.test(piece.text.trim());
+  const totals = inTable.filter(isTotal).map((piece) => toCents(piece.text));
+  // A public generator of this page escapes the ampersand twice.
+  const sentences = inTable.filter((piece) => !isTotal(piece)).map((piece) => piece.text.trim()).join(" ").replaceAll("&amp;", "&");
+  const items = [...sentences.matchAll(ITEM_SENTENCE)].map(([, code, name, quantity, unit, price], i) => (isProduct(totals[i], quantity, price)
+    ? { name, code, quantity: toNumber(quantity), unit, unitPrice: toNumber(price), totalCents: totals[i] } : null));
+  const cnpj = pieces.findIndex((piece) => /^cnpj\b/i.test(piece.text.trim()) && piece.text.replace(/\D/g, "").startsWith(key.slice(6, 20)));
+  return {
+    storeName: pieces[cnpj - 1]?.text.trim() ?? null,
+    items, total: toCents(beside(total)), freight: 0, discount: 0, taxes: 0,
+    isProven: items.length === totals.length && items.length === Number(beside(end))
+  };
+}
+
+// A file whose items cannot be read still fails with its key as the detail.
 export function parseDanfe(loose) {
   const pieces = joinCents(loose.flatMap(splitAmounts));
   const text = pieces.map((piece) => piece.text.trim()).join(" ");
   const key = findKey(text);
   if (!key) throw new ReceiptError("not-invoice");
 
-  const items = [...Map.groupBy(pieces, ({ page }) => page).values()].flatMap(readTable);
-  const amounts = readTotals(pieces);
+  const { storeName, items, total, freight, discount, taxes, isProven } = readParcelLabel(pieces, key) ?? readPage(pieces, text);
   const inMonth = [...text.matchAll(new RegExp(DATE, "g"))].find(([, , month, year]) => month === key.slice(4, 6) && year === `20${key.slice(2, 4)}`);
-  const issued = below(pieces, pieces.find(isLabel(/^(data|dt\.?) (d[ae] )?emissao/)), DATE);
-  const [, day, month, year] = issued?.match(DATE) ?? inMonth ?? [];
-  if (!items.length || amounts.total === null || !day) throw new ReceiptError("unreadable");
+  const issued = pieces.find(isLabel(/^(data|dt\.?) (d[ae] )?emissao/));
+  const [, day, month, year] = issued?.text.match(DATE) ?? below(pieces, issued, DATE)?.match(DATE) ?? inMonth ?? [];
+  if (!items.length || items.includes(null) || total === null || !day) throw new ReceiptError("unreadable", key);
 
-  const buyer = below(pieces, pieces.find(isLabel(BUYER_NAME)), /\S \S/);
-  const shop = text.match(SHOP)?.[1];
+  // Some pages leave a tax or the freight out. Once the items and the total are proven, what is left between them is that charge.
+  const rest = isProven ? total - sumOf(items) - freight - taxes + discount : 0;
   return {
     key,
-    storeName: shop && withoutBuyer(shop, buyer) === shop ? shop : "Compra online",
+    storeName: storeName ?? "Compra online",
     issuedAt: `${year}-${month}-${day}T00:00:00-03:00`,
-    items: items.map((item) => ({ ...item, name: withoutBuyer(item.name, buyer), code: withoutBuyer(item.code, buyer) })),
-    totalCents: amounts.total,
-    freightCents: amounts.freight ?? 0,
-    discountCents: amounts.discount ?? 0,
-    taxCents: amounts.insurance + amounts.other + amounts.ipi + amounts.replaced + amounts.replacedPoverty
+    items,
+    totalCents: total,
+    freightCents: freight ?? 0,
+    discountCents: discount + Math.max(0, -rest),
+    taxCents: taxes + Math.max(0, rest)
   };
 }
