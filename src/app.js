@@ -1,4 +1,5 @@
 import { findKey, isFetchableKey } from "../worker/src/nfce.js";
+import { cardForm, cardNamed, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NOT_CREDIT } from "./cards.js";
 import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
 import { fromDocuments } from "./documents.js";
 import { returnDeadline, returnEvent } from "./deadlines.js";
@@ -8,9 +9,11 @@ import { dateIn, localToday, longDate, money, monthOf, MONTHS, weekdayDate } fro
 import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
 import { itemCost, priceRises } from "./insights.js";
+import { creditCents } from "./installments.js";
 import { balancePage, billForm, billsPage, boletoPage, categoryOf, categoryPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
 import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentOf, side, tabs } from "./nav.js";
+import { endOpening, startOpening } from "./opening.js";
 import { backButton, card } from "./parts.js";
 import { lacksItems, pricePage, purchasePage, samePage } from "./purchase.js";
 import { startReader } from "./reader.js";
@@ -21,6 +24,7 @@ import { keyPage, productPage, scanPage } from "./scan-pages.js";
 import { setMoon, showsMoon } from "./settings.js";
 import { listPage, listTotal } from "./shopping.js";
 import { startSession } from "./session.js";
+import { startSlide } from "./slide.js";
 import { decide } from "./matching.js";
 import { isDoubt, statementPage } from "./statement-pages.js";
 import { nameOfEntry, pixIdOf, rowOf, rowsIn } from "./statements.js";
@@ -30,13 +34,11 @@ import { capsPage, expensePage, foundText, homePage, purchaseList, purchasesPage
 
 const TOAST_TIME = 5000;
 const MONTHS_AT_A_TIME = 3;
-const SLIDE_LENGTH = 60;
-const SCREEN_EDGE = 24;
 const $ = (selector) => document.querySelector(selector);
 
 let today = localToday();
 document.body.classList.add("locked");
-$("#page").innerHTML = gatePage("starting");
+startOpening();
 let loaded = true;
 const account = await connect().catch((error) => {
   console.error(error);
@@ -79,7 +81,7 @@ const PAGES = {
   mercado: () => cartPage(trip.cart(), store, today),
   codigo: () => productPage(reader.problem()),
   caixa: (key) => checkPage(trip.check(draftOf(key).receipt), draft.receipt),
-  nota: (key) => receiptPage(draftOf(key), priceRises(draftOf(key), store), today),
+  nota: (key) => receiptPage(draftOf(key), priceRises(draftOf(key), store), today, draftCard()),
   gasto: (id) => expensePage(store, today, findKey(id), id === READ && payment),
   boleto: () => boletoPage(store, payment.boleto, today),
   extrato: (part) => statementPage(bankRows(), Boolean(bankDraft), part, today),
@@ -96,11 +98,13 @@ const PAGES = {
   relatorios: () => reportsPage(store, today),
   conta: (id) => billForm(store.bill(id), today, id === READ && payment.boleto),
   entrada: (id) => incomeForm(store.income(id), today),
-  meta: (id) => goalForm(store.goal(id), today)
+  meta: (id) => goalForm(store.goal(id), today),
+  cartao: (id) => cardForm(store.card(id), today),
+  fatura: (address) => invoicePage(store, address, today)
 };
-const FIND = { categoria: categoryOf, compra: store.purchase, salvo: store.duplicateOf, mesma: store.duplicateOf, item: store.prices, boleto: () => payment?.boleto, conta: (id) => (id === READ ? payment?.boleto : store.bill(id)), entrada: store.income, meta: store.goal, ler: notes.find, nota: readyNote, caixa: (key) => readyNote(key) && trip.check(notes.find(key).receipt), extrato: () => bankDraft || bankRows().length };
+const FIND = { categoria: categoryOf, compra: store.purchase, salvo: store.duplicateOf, mesma: store.duplicateOf, item: store.prices, boleto: () => payment?.boleto, conta: (id) => (id === READ ? payment?.boleto : store.bill(id)), entrada: store.income, meta: store.goal, cartao: store.card, fatura: (address) => findInvoice(store, address), ler: notes.find, nota: readyNote, caixa: (key) => readyNote(key) && trip.check(notes.find(key).receipt), extrato: () => bankDraft || bankRows().length };
 const FORMS = new Set(["conta", "entrada", "meta"]);
-const NEEDS_NO_ID = new Set([...FORMS, "ler"]);
+const NEEDS_NO_ID = new Set([...FORMS, "cartao", "ler"]);
 
 function route() {
   const [page, id] = location.hash.slice(1).split("/");
@@ -151,12 +155,14 @@ function showPage() {
   today = localToday();
   render();
   shownHash = location.hash;
+  if (stage === "starting") startOpening();
+  else endOpening($("#page .top .moon"));
   if (stage !== "open") return;
   scrollTo(0, history.state?.scroll ?? 0);
   const { page, id } = route();
   const hasValue = id === READ && Boolean((payment?.boleto ?? payment?.pix)?.cents);
   if ((page === "gasto" || (FORMS.has(page) && (!id || id === READ))) && !hasValue) focusValue();
-  else if (page === "conta" && hasValue) $("#page [name=name]").focus();
+  else if ((page === "conta" && hasValue) || (page === "cartao" && !id)) $("#page [name=name]").focus();
   else if (page === "chave") $("#key .field").focus();
   else $("#page").focus({ preventScroll: true });
   if (page === "mercado" && scanned) trip.ask({ ean: scanned });
@@ -378,6 +384,8 @@ function draftOf(key) {
   return draft;
 }
 
+const draftCard = () => (creditCents(draft.receipt) ? store.card(draft.card) ?? lastCard(store) : undefined);
+
 function showMoreMonths() {
   const before = document.querySelectorAll("#purchases a").length;
   monthsShown += MONTHS_AT_A_TIME;
@@ -499,7 +507,8 @@ function unpayBill(value) {
 const MONEY = {
   bill: { find: store.bill, remove: store.endBill, done: "Conta apagada" },
   income: { find: store.income, remove: store.removeIncome, done: "Entrada apagada" },
-  goal: { find: store.goal, remove: store.removeGoal, done: "Meta apagada" }
+  goal: { find: store.goal, remove: store.removeGoal, done: "Meta apagada" },
+  card: { find: store.card, remove: store.removeCard, done: "Cartão apagado" }
 };
 
 function removeMoney(value) {
@@ -539,6 +548,17 @@ function saveMoney(form, fields) {
   }
 }
 
+const cardDays = (fields) => ({ closes: digitsOf(fields.get("closes")), due: digitsOf(fields.get("due")) });
+
+// The menus find a card by its name, so two cards never share one.
+function saveCard(form, fields) {
+  const name = fields.get("name").trim();
+  const { id } = form.dataset;
+  const other = cardNamed(store, name);
+  if (name === NOT_CREDIT || (other && other.id !== id)) return toast(`Já existe ${name}. Use outro nome`);
+  finishMoney("Cartão salvo", store.saveCard(id, { name, ...cardDays(fields) }));
+}
+
 function finishMoney(message, onUndo) {
   const parent = parentOf(route().page);
   if (history.state?.from?.page === parent) history.back();
@@ -573,7 +593,7 @@ function saveReceipt() {
   const { receipt } = draft;
   const repeated = isWhole(receipt.key);
   if (trip.check(receipt)) trip.end();
-  if (!repeated) store.saveReceipt(draft);
+  if (!repeated) store.saveReceipt({ ...draft, card: draftCard()?.id });
   notes.drop(receipt.key);
   draft = null;
   finishPurchase(receipt.key, repeated ? "Esta nota já estava salva" : `Compra salva: R$ ${money(receipt.totalCents)}`);
@@ -610,6 +630,7 @@ const ACTIONS = {
   pay: payBill,
   unpay: unpayBill,
   removeMoney,
+  invoice: (address) => go(`fatura/${address}`, { replace: true }),
   eye: (_, button) => toggleEye(button),
   retry: () => location.reload(),
   signOut
@@ -634,26 +655,7 @@ document.addEventListener("click", (event) => {
   ACTIONS[action]?.(value, target);
 });
 
-// A finger sliding sideways over the page opens the tab beside the current one.
-let slide = null;
-document.addEventListener("touchstart", ({ touches, target }) => {
-  const [{ clientX: x, clientY: y }] = touches;
-  // The phone keeps its screen edges for going back, and while someone types a finger moves the text.
-  const isTyping = document.activeElement.matches("input:not([type=checkbox]), textarea");
-  const isFree = touches.length === 1 && x > SCREEN_EDGE && x < innerWidth - SCREEN_EDGE && !isTyping && !target.closest("dialog, #bar, #popup");
-  slide = isFree ? { x, y } : null;
-}, { passive: true });
-document.addEventListener("touchend", ({ changedTouches }) => {
-  const start = slide;
-  slide = null;
-  if (!start) return;
-  const [across, down] = [changedTouches[0].clientX - start.x, changedTouches[0].clientY - start.y];
-  if (Math.abs(across) < SLIDE_LENGTH || Math.abs(across) < Math.abs(down) * 2) return;
-  const current = $("#page .tabs [aria-current]");
-  if (!current?.offsetWidth) return;
-  (across < 0 ? current.nextElementSibling : current.previousElementSibling)?.click();
-});
-document.addEventListener("touchcancel", () => { slide = null; });
+startSlide((page) => html`${tabs(page)}${PAGES[page]()}`);
 
 document.addEventListener("keydown", (event) => {
   const typing = event.target.matches("input, textarea") || document.querySelector("dialog[open]");
@@ -718,8 +720,10 @@ document.addEventListener("submit", (event) => {
     const paid = route().id === READ && payment;
     if (paid?.pix?.id && store.purchase(pixIdOf(paid.pix.id))) return takePayment(paid);
     payment = null;
-    const id = store.saveExpense({ key, payment: paid && (paid.pix ?? paid.boleto), store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents });
-    finishPurchase(id, `Gasto salvo: R$ ${money(cents)}`);
+    const id = store.saveExpense({ key, payment: paid && (paid.pix ?? paid.boleto), store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents, card: cardNamed(store, fields.get("payment"))?.id });
+    finishPurchase(id,`Gasto salvo: R$ ${money(cents)}`);
+  } else if (event.target.id === "credit-card") {
+    saveCard(event.target, fields);
   } else if (event.target.classList.contains("money")) {
     saveMoney(event.target, fields);
   } else if (event.target.id === "cart-item") {
@@ -746,7 +750,22 @@ document.addEventListener("visibilitychange", retryNotes);
 
 startControls({
   products: () => store.products().map((product) => product.name),
-  places: () => [...new Set(store.purchases().map((purchase) => purchase.store))]
+  places: () => [...new Set(store.purchases().map((purchase) => purchase.store))],
+  payment: () => [NOT_CREDIT, ...store.cards().map(({ name }) => name)],
+  card: () => store.cards().map(({ name }) => name)
+});
+
+// After the controls, which first settle what was typed.
+document.addEventListener("change", ({ target }) => {
+  if (target.name === "card") {
+    draft.card = cardNamed(store, target.value).id;
+    $("#falls").textContent = fallsText(draftCard(), draft.receipt.issuedAt.slice(0, 10));
+  } else if (target.form?.id === "expense" && $("#falls")) {
+    const fields = new FormData(target.form);
+    $("#falls").textContent = fallsText(cardNamed(store, fields.get("payment")), fields.get("date"));
+  } else if (target.form?.id === "credit-card") {
+    $("#card-today").textContent = invoiceOfToday(cardDays(new FormData(target.form)), today);
+  }
 });
 
 $("#return .go").innerHTML = html`${icon("date")}Pôr no calendário do celular`;

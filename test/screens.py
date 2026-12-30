@@ -138,12 +138,43 @@ def case_slide(page, url):
     phone.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
     now = page.locator(".tabs [aria-current=page]")
 
-    def slide(x, across, y=600, down=0):
+    def drag(x, across, y=600, down=0):
         phone.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
         for step in range(1, 9):
             phone.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + across * step / 8, "y": y + down * step / 8}]})
-        phone.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
+    def release():
+        phone.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        expect(page.locator(".beside")).to_have_count(0)
+
+    def slide(x, across, y=600, down=0):
+        drag(x, across, y, down)
+        release()
+
+    def left(selector):
+        return page.locator(selector).evaluate("e => e.getBoundingClientRect().left")
+
+    tab(page, "Casa")
+    content = "#page > :not(.tabs, h1) >> nth=0"
+    before = left(content)
+    drag(300, -120)
+    beside = page.locator(".beside")
+    expect(beside.locator(".tabs [aria-current]")).to_have_text("Lista")
+    moved = left(content)
+    assert abs(moved - before + 120) < 2 and abs(left(".beside") - 270) < 2, "the page and the one beside it must follow the finger"
+    page.wait_for_timeout(150)
+    release()
+    expect(now).to_have_text("Estoque")
+    assert left(content) == before, "a short drag goes back"
+    page.goto(f"{url}#tetos")
+    foot = page.locator("#page .foot")
+    rest = foot.bounding_box()
+    drag(300, 120)
+    held = foot.bounding_box()
+    assert abs(held["x"] - rest["x"] - 120) < 2 and abs(held["y"] - rest["y"]) < 2 and held["width"] == rest["width"], (rest, held)
+    page.wait_for_timeout(150)
+    release()
+    assert foot.bounding_box() == rest
     tab(page, "Casa")
     slide(300, -200)
     expect(now).to_have_text("Lista")
@@ -1442,6 +1473,87 @@ def case_balance(page, url):
     expect(trip).to_have_count(0)
 
 
+def case_credit_card(page, url):
+    """A card's closing day decides which month's balance pays for an expense and for a note, and its invoice lists them."""
+    page.clock.set_fixed_time("2026-12-17T12:00:00")
+    page.goto(f"{url}#gasto")
+    page.reload()
+    expect(page.get_by_text("Pagamento")).to_have_count(0)
+    page.goto(f"{url}#contas")
+    page.get_by_role("button", name="Novo cartão").click()
+    expect(page.get_by_label("Nome")).to_be_focused()
+    page.keyboard.type("Azul")
+    page.get_by_label("Fecha no dia").fill("25")
+    page.get_by_label("Vence no dia").fill("2")
+    page.get_by_label("Nome").focus()
+    expect(page.locator("#card-today")).to_have_text("Compra de hoje entra na fatura de 2 de janeiro")
+    check_sizes(page)
+    page.get_by_role("button", name="Salvar").click()
+    row = section(page, "Cartões").get_by_role("link", name="Azul")
+    expect(row).to_contain_text("Fecha dia 25, vence dia 2")
+    page.get_by_role("button", name="Novo cartão").click()
+    page.keyboard.type("Azul")
+    page.get_by_role("button", name="Salvar").click()
+    expect(page.locator("#toast")).to_contain_text("Já existe Azul")
+    page.get_by_label("Nome").fill("Verde")
+    page.get_by_role("button", name="Salvar").click()
+    expect(section(page, "Cartões").locator(".row")).to_have_count(2)
+    check_sizes(page)
+
+    page.goto(f"{url}#saldo")
+    before = reais(page.locator(".big"))
+    page.goto(f"{url}#inicio")
+    spent = month_total(page)
+    add(page, "Lançar gasto")
+    page.keyboard.type("9000")
+    pay = page.locator("#payment-choice")
+    expect(pay).to_have_text("Pix ou débito")
+    expect(page.locator("#falls")).to_have_text("")
+    pay.click()
+    expect(page.locator("#popup .option")).to_have_text(["Pix ou débito", "Azul", "Verde"])
+    page.get_by_role("option", name="Azul").click()
+    expect(page.locator("#falls")).to_have_text("Conta em janeiro")
+    check_sizes(page)
+    page.get_by_role("button", name="Salvar gasto").click()
+    assert month_total(page) == spent + 90, "the month's spending counts the day of the purchase"
+    page.goto(f"{url}#saldo")
+    assert reais(page.locator(".big")) == before, "the balance waits for the invoice"
+    check_sizes(page)
+    add(page, "Lançar gasto")
+    expect(pay).to_have_text("Azul")
+
+    page.goto(f"{url}#inicio")
+    add(page, "Ler nota")
+    paid = section(page, "Pagamento")
+    expect(paid).to_contain_text("Conta em janeiro")
+    expect(page.locator("#card-choice")).to_have_text("Azul")
+    paid.get_by_role("button", name="Aumentar").click()
+    check_sizes(page)
+    page.get_by_role("button", name="Salvar R$ 180,00").click()
+    page.goto(f"{url}#saldo")
+    assert reais(page.locator(".big")) == before
+    invoice = page.get_by_role("link", name="Fatura do Azul")
+    expect(invoice).to_contain_text("Venceu dia 2")
+    invoice.click()
+    expect(page.locator("#page")).to_contain_text("Nenhuma compra nesta fatura")
+    page.get_by_role("button", name="Próxima fatura").click()
+    expect(page.locator(".big")).to_have_text("R$ 180")
+    expect(page.locator("#page .card .row")).to_have_count(2)
+    expect(page.locator("#page .card")).to_contain_text("1 de 2")
+    check_sizes(page)
+    page.get_by_role("button", name="Próxima fatura").click()
+    expect(page.locator(".big")).to_have_text("R$ 90")
+    expect(page.get_by_role("button", name="Próxima fatura")).to_be_disabled()
+    page.get_by_role("button", name="Voltar").click()
+    expect(page.locator("h1")).to_have_text("Saldo e metas")
+    page.goto(f"{url}#contas")
+    row.click()
+    page.get_by_role("button", name="Apagar cartão").click()
+    expect(row).to_have_count(0)
+    page.get_by_role("button", name="Desfazer").click()
+    expect(row).to_be_visible()
+
+
 def case_reports(page, url):
     page.goto(f"{url}#relatorios")
     bars = page.locator(".bars rect")
@@ -2026,6 +2138,37 @@ def case_cannot_start(page, url):
     page.context.unroute("**/src/firebase.js")
     page.get_by_role("button", name="Tentar de novo").click()
     expect(page.locator("#bar")).to_be_visible()
+
+
+def case_opening(page, url):
+    """While the app loads the sky turns and the moon changes, then the moon lands on the one at the top of Início."""
+    slow = "export const connect = () => new Promise((done) => setTimeout(done, 1500, null));"
+    page.context.route("**/src/firebase.js", lambda route: route.fulfill(body=slow, content_type="text/javascript"))
+    opening = page.locator("#opening")
+    sky = "document.querySelector('#opening canvas').toDataURL()"
+    page.reload(wait_until="commit")
+    expect(page.get_by_label("Abrindo")).to_be_visible()
+    page.wait_for_timeout(300)
+    first = page.evaluate(sky)
+    page.wait_for_timeout(200)
+    assert page.evaluate(sky) != first, "the sky stands still"
+    page.wait_for_function("document.querySelector('#opening.leaving')")
+    top = page.locator(".top .moon")
+    landing = page.evaluate("""() => new Promise(done => { const moon = document.querySelector("#opening .moon"); let last; const watch = () => { if (!moon.isConnected) return done(last); const r = moon.getBoundingClientRect(); last = [r.x, r.y, r.width]; requestAnimationFrame(watch); }; watch(); })""")
+    expect(opening).to_have_count(0)
+    expect(top).to_be_visible()
+    rest = top.bounding_box()
+    assert abs(landing[0] - rest["x"]) < 12 and abs(landing[1] - rest["y"]) < 12 and landing[2] < 48, (landing, rest)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.emulate_media(reduced_motion="reduce")
+    page.reload(wait_until="commit")
+    expect(opening).to_be_visible()
+    page.wait_for_timeout(300)
+    first = page.evaluate(sky)
+    page.wait_for_timeout(200)
+    assert page.evaluate(sky) == first and opening.locator("animate").count() == 0, "reduced motion still moves"
+    expect(opening).to_have_count(0)
+    expect(page.locator("#side")).to_be_visible()
 
 
 SIZES = ((360, 640), (390, 844), (600, 960), (820, 1180), (1024, 768), (1280, 800), (1920, 1080))

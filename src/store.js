@@ -180,6 +180,8 @@ export function createStore(house) {
     bills: () => sealed.bills,
     incomes: allIncomes,
     goals: () => sealed.goals,
+    cards: () => sealed.cards,
+    card: (id) => sealed.cards.find((card) => card.id === id),
     bill: (id) => sealed.bills.find((bill) => bill.id === id),
     income: (id) => allIncomes().find((income) => income.id === id),
     goal: (id) => sealed.goals.find((goal) => goal.id === id),
@@ -243,7 +245,7 @@ export function createStore(house) {
       };
     },
 
-    saveReceipt({ receipt, lines, installments }) {
+    saveReceipt({ receipt, lines, installments, card }) {
       const links = lines.map(({ item }) => linkKey(receipt.store.cnpj, item.code));
       const previous = lines.map(({ item }, i) => linkedProduct(links[i], item.name));
       const saved = lines.map(({ item, size, name, category }, i) => {
@@ -260,7 +262,7 @@ export function createStore(house) {
       data.purchases = data.purchases.filter(({ id }) => id !== receipt.key);
       data.purchases.push({
         id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10), totalCents: receipt.totalCents,
-        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), ...(installments && { installments }), ...(arrivedOn && { arrivedOn }),
+        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), ...(installments && { installments }), ...(card && { card }), ...(arrivedOn && { arrivedOn }),
         lines: spreadTotal(saved, receipt.totalCents)
       });
       dropEndings(saved.map((line) => line.productId), receipt.issuedAt.slice(0, 10));
@@ -319,10 +321,10 @@ export function createStore(house) {
     },
 
     // `payment` marks what a bank slip or a Pix told, and its `id` is the one the bank gave the Pix.
-    saveExpense({ key, payment, store, category, date, cents, installments }) {
+    saveExpense({ key, payment, store, category, date, cents, installments, card }) {
       const id = payment?.id ? pixIdOf(payment.id) : key || crypto.randomUUID();
       (payment ? sealed.payments : data.purchases).push({
-        id, store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), lines: [{ category, cents }]
+        id, store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), ...(card && { card }), lines: [{ category, cents }]
       });
       return id;
     },
@@ -413,6 +415,8 @@ export function createStore(house) {
     saveGoal: (id, fields) => saveIn("goals", id, fields),
     removeIncome: (id) => (isFromBank(id) ? store.answer(decide(rowOf(bank().rows, id), { status: "transfer" })) : removeFrom("incomes", id)),
     removeGoal: (id) => removeFrom("goals", id),
+    saveCard: (id, fields) => saveIn("cards", id, fields),
+    removeCard: (id) => removeFrom("cards", id),
 
     markOut: (productId, date) => undoable(() => { data.endings.push({ productId, date }); }),
 

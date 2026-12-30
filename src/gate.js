@@ -14,7 +14,8 @@ const line = (error) => error && html`<small class="missing" id="gate-error" rol
 const LEAVE = html`<button type="button" class="btn quiet" data-sign-out>Sair da conta</button>`;
 
 const STAGES = {
-  starting: () => night("starting", html`${moon(0)}<span class="dots" role="status" aria-label="Abrindo"><i></i><i></i><i></i></span>`, ""),
+  // The opening covers the screen while this lasts.
+  starting: () => "",
   signIn: (error, { name = "", password = "" }) => night("signIn", html`${moon(0.7)}<h1>Moonlight Finanças</h1>`,
     html`${labeled("Nome", input("name", "Nome", error, { value: name, autocomplete: "username" }))}
       ${labeled("Senha", secret("Senha", error, { value: password, autocomplete: "current-password" }))}${line(error)}${go("Entrar")}`),

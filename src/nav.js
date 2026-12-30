@@ -11,7 +11,7 @@ const GROUPS = [
   ] }
 ];
 const SETTINGS = { id: "ajustes", picture: "sliders", name: "Ajustes" };
-const PARENT = { compra: "compras", item: "compras", conta: "contas", entrada: "saldo", meta: "saldo", mercado: "lista", codigo: "mercado" };
+const PARENT = { compra: "compras", item: "compras", conta: "contas", cartao: "contas", fatura: "saldo", entrada: "saldo", meta: "saldo", mercado: "lista", codigo: "mercado" };
 
 export const parentOf = (page) => PARENT[page] ?? "inicio";
 // Only the pages of the menu have a fixed name; the others are named by what they show.
@@ -29,7 +29,7 @@ export function bar(page) {
 
 export function tabs(page) {
   const pages = inBar(page) ? groupOf(page).pages : [];
-  return html`${pages.length > 1 && html`<nav class="tabs" aria-label="${groupOf(page).name}">${pages.map(({ id, name, tab }) => link(id, id === page && "page", tab ?? name))}</nav>`}`;
+  return html`${pages.length > 1 && html`<nav class="tabs" style="--count:${pages.length};--tab:${pages.findIndex(({ id }) => id === page)}" aria-label="${groupOf(page).name}">${pages.map(({ id, name, tab }) => link(id, id === page && "page", tab ?? name))}</nav>`}`;
 }
 
 export function side(page) {

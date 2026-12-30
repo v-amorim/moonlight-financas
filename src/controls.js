@@ -29,8 +29,8 @@ export function setValue(input, value) {
 }
 
 const DRAW = {
-  ...Object.fromEntries(Object.entries(MENUS).map(([name, menu]) => [name, () => choiceMenu(menu, valueOf(opener).value)])),
-  date:() => calendar(shown, { chosen: valueOf(opener).value, today: localToday(), max: valueOf(opener).dataset.max }),
+  ...Object.fromEntries(Object.entries(MENUS).map(([name, menu]) => [name, () => choiceMenu({ ...menu, names: sources[name]?.() ?? menu.names }, valueOf(opener).value)])),
+  date: () => calendar(shown, { chosen: valueOf(opener).value, today: localToday(), max: valueOf(opener).dataset.max }),
   month: () => monthGrid(shown, { chosen: valueOf(opener).value, today: localToday() })
 };
 const isGrid = () => kind === "date" || kind === "month";
@@ -100,7 +100,12 @@ function turn(count) {
 function choose(value) {
   const control = opener;
   closePopup({ refocus: true });
-  if (!control.dataset.suggest) return setValue(valueOf(control), value);
+  if (!control.dataset.suggest) {
+    const input = valueOf(control);
+    setValue(input, value);
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
   control.value = value;
   control.dispatchEvent(new Event("input", { bubbles: true }));
 }
@@ -230,7 +235,7 @@ function onChange({ target }) {
   }
 }
 
-// `suggestions` maps each data-suggest name to a function that lists the known names.
+// `suggestions` maps each data-suggest name, and each menu the house fills, to a function that lists the names.
 export function startControls(suggestions) {
   sources = suggestions;
   document.addEventListener("click", onClick);

@@ -1,8 +1,9 @@
+import { fallsText, NOT_CREDIT } from "./cards.js";
 import { CATEGORIES } from "./categories.js";
 import { monthChart, moon, runningTotals, stars } from "./charts.js";
 import { awaiting } from "./deadlines.js";
 import { choiceField, dateField, numberField } from "./fields.js";
-import { dateIn, dayName, daysLeft, endsIn, longDate, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
+import { dateIn, dayName, daysLeft, endsIn, longDate, money, monthName, monthOf, onDay, reais, shortDate, sizeText } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { creditCents } from "./installments.js";
 import { describeKey } from "./key.js";
@@ -76,7 +77,7 @@ export function homePage(store, today, withMoon, notes) {
       ${!purchases.length && firstSteps(store)}
       ${notesPanel(notes, store.statement().rows.filter(isDoubt).length, store.duplicates(), today)}
       ${onTheWay.length > 0 && panel("A caminho", onTheWay.map(({ id, store: place, date }) =>
-        row(place, html`<button type="button" class="btn small" data-arrived="${id}" aria-label="Chegou: ${place}">Chegou</button>`, `Comprado em ${longDate(date, today).toLowerCase()}`, "bag")), "arriving")}
+        row(place, html`<button type="button" class="btn small" data-arrived="${id}" aria-label="Chegou: ${place}">Chegou</button>`, `Comprado ${onDay(date, today)}`, "bag")), "arriving")}
       ${averagePanel(store, today)}
       ${duePanel(store, today)}
       ${out.length + soon.length > 0 && panel("Para comprar", [
@@ -145,12 +146,13 @@ function extraRows({ freightCents, taxCents, discountCents }) {
 
 const gapNotice = (cents) => card(html`<div class="row">${icon("warning")}<span>${cents > 0 ? "Faltam" : "Sobram"} R$ ${money(Math.abs(cents))} nos itens<small>O total da nota está certo</small></span></div>`, "notice");
 
-const creditRow = (installments) => section("Pagamento", card(html`<label class="row"><span>Cartão de crédito</span>
+const creditRow = (installments, paidWith, date) => section("Pagamento", card(html`${paidWith && html`<label class="row"><span>Cartão<small id="falls">${fallsText(paidWith, date)}</small></span>${choiceField("card", paidWith.name)}</label>`}
+  <label class="row"><span>${paidWith ? "Parcelas" : "Cartão de crédito"}</span>
   ${numberField({ id: "installments", name: "installments", value: installments?.count ?? 1, min: 1, max: 48, unit: ["vez", "vezes"] })}</label>`));
 
 const riseMark = ({ beforeCents, unit, store }) => html`<span class="up" title="Era R$ ${money(beforeCents)} por ${BASES[unit].name} em ${store}">${icon("up")}<span class="hidden">Subiu, era R$ ${money(beforeCents)} por ${BASES[unit].name} em ${store}</span></span>`;
 
-export function receiptPage({ receipt, lines, installments }, rises, today) {
+export function receiptPage({ receipt, lines, installments }, rises, today, paidWith) {
   const riseOf = (name) => rises.find((rise) => rise.name === name);
   const numbered = lines.map((line, index) => ({ ...line, index, cents: line.item.totalCents }));
   const fresh = numbered.filter((line) => line.isNew);
@@ -162,13 +164,13 @@ export function receiptPage({ receipt, lines, installments }, rises, today) {
       row(label(line), html`<button type="button" class="btn small" data-change="${line.index}" aria-label="Trocar: ${line.name}">Trocar</button>`, `${line.item.name}, ${line.category}`))))}
     ${CATEGORIES.filter((name) => known.has(name)).map((name) => html`<section>
       <h2 class="sec between"><span>${name}</span>${amount(sum(known.get(name)))}</h2>
-      ${card(known.get(name).map((line) => html`<button type="button" class="row" data-change="${line.index}"><span>${label(line)}</span>${riseOf(line.name) && riseMark(riseOf(line.name))}${amount(line.cents)}</button>`), "dense")}</section>`)}${extraRows(receipt)}${creditCents(receipt) > 0 && creditRow(installments)}</div>
+      ${card(known.get(name).map((line) => html`<button type="button" class="row" data-change="${line.index}"><span>${label(line)}</span>${riseOf(line.name) && riseMark(riseOf(line.name))}${amount(line.cents)}</button>`), "dense")}</section>`)}${extraRows(receipt)}${creditCents(receipt) > 0 && creditRow(installments, paidWith, receipt.issuedAt.slice(0, 10))}</div>
     <div class="foot"><button type="button" class="btn go" data-save-receipt>Salvar R$ ${money(receipt.totalCents)}</button></div>`;
 }
 
 const lastExpense = (store) => {
   const last = store.purchases().find((purchase) => !purchase.lines[0].productId);
-  return { place: last?.store, category: last?.lines[0].category ?? CATEGORIES[0] };
+  return { place: last?.store, category: last?.lines[0].category ?? CATEGORIES[0], paidWith: store.card(last?.card) };
 };
 
 // A key tells the shop and the month, so the day starts at the last one that can be.
@@ -187,7 +189,7 @@ function knownFromPayment({ boleto, pix }, store, today) {
 
 export function expensePage(store, today, key, payment) {
   const known = payment ? knownFromPayment(payment, store, today) : key ? knownFrom(key, store, today) : lastExpense(store);
-  const { title, place, category, date, cents, source } = { title: "Novo gasto", date: today, ...known };
+  const { title, place, category, date, cents, source, paidWith } = { title: "Novo gasto", date: today, paidWith: lastExpense(store).paidWith, ...known };
   const value = money(cents ?? 0);
   return html`${head(title)}
     <form id="expense" class="stack" data-key="${key}">
@@ -197,6 +199,7 @@ export function expensePage(store, today, key, payment) {
         <label class="row">${icon("pin")}<span>Onde</span><textarea name="store" class="well" rows="1" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" enterkeyhint="done">${place}</textarea></label>
         <label class="row">${icon("bag")}<span>Categoria</span>${choiceField("category", category)}</label>
         <label class="row">${icon("date")}<span>Data</span>${dateField("date", date, today)}</label>
+        ${!payment && store.cards().length > 0 && html`<label class="row">${icon("card")}<span>Pagamento<small id="falls">${fallsText(paidWith, date)}</small></span>${choiceField("payment", paidWith?.name ?? NOT_CREDIT)}</label>`}
       </div>
       ${source && html`<p class="mute source">${source}</p>`}
       <div class="foot"><button class="btn go" ${!cents && "disabled"}>Salvar gasto</button></div>

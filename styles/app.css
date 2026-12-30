@@ -11,7 +11,7 @@ a { color: inherit; text-decoration: none; }
 svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-#page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-6) 104px; }
+:is(#page, .beside) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-6) 104px; }
 h1 { min-width: 0; font-size: 20px; font-weight: 600; line-height: 32px; overflow-wrap: anywhere; }
 .back { display: flex; align-items: center; justify-self: start; gap: var(--space-1); min-height: 48px; margin: -8px 0 -4px -4px; padding: 0 var(--space-2) 0 0; border-radius: var(--radius-sm); font-size: 15px; text-align: left; overflow-wrap: anywhere; color: var(--on-surface-muted); }
 .back.lone { margin-bottom: -8px; }
@@ -50,10 +50,16 @@ small:has(br) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; 
 .bars rect:last-of-type { fill: var(--primary); }
 .bars text { text-anchor: middle; }
 
-.tabs { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.tabs { position: relative; display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .tabs a { position: relative; flex: 1; line-height: 32px; text-align: center; border-radius: var(--radius-sm); color: var(--on-surface-muted); }
 .tabs a::after { content: ""; position: absolute; inset: -8px 0; }
-.tabs [aria-current] { background: var(--surface-3); color: var(--primary-70); }
+.tabs::before { content: ""; position: absolute; inset: var(--space-1) auto var(--space-1) var(--space-1); width: calc((100% - var(--space-1) * (var(--count) + 1)) / var(--count)); border-radius: var(--radius-sm); background: var(--surface-3); transform: translateX(calc((100% + var(--space-1)) * (var(--tab) + var(--slid, 0)))); }
+.tabs [aria-current], .tabs .near { color: var(--primary-70); }
+.tabs:has(.near) [aria-current] { color: var(--on-surface-muted); }
+.beside { position: fixed; inset: 0; overflow: hidden; --slid: 0; transform: translateX(calc(var(--slide) + var(--side) * 100vw)); }
+.beside.tabless .tabs { visibility: hidden; }
+.sliding #page { overflow-x: clip; }
+.sliding #page > :not(.tabs) { transform: translateX(var(--slide)); }
 /* Without this the browser takes a sideways slide for its own scrolling and never tells the page how it ended. */
 html:has(.tabs) { touch-action: pan-y pinch-zoom; }
 
@@ -189,6 +195,10 @@ span.pay { display: grid; flex: none; place-items: center; width: 68px; }
 
 .locked :is(#bar, #side) { display: none; }
 .locked #page { max-width: 480px; margin: 0 auto; padding: 0 var(--space-6); }
+#opening { position: fixed; z-index: 1; inset: 0; background: var(--bg); overflow: hidden; }
+#opening.leaving { pointer-events: none; }
+#opening canvas { width: 100%; height: 100%; }
+#opening .moon { position: absolute; top: calc(50% - 80px); left: calc(50% - 80px); width: 160px; height: 160px; stroke: none; }
 .gate { display: grid; grid-template-rows: 1fr auto; min-height: 100dvh; }
 .gate .sky { display: grid; place-items: center; align-content: center; gap: var(--space-6); }
 .gate h1 { position: relative; font-size: 24px; }
@@ -273,7 +283,7 @@ dialog .stack { gap: var(--space-2); }
   .columns { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: var(--space-6); }
 }
 @media (min-width: 600px) and (max-width: 1023px) {
-  #page { gap: var(--space-4); padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-12) var(--space-24); }
+  :is(#page, .beside) { gap: var(--space-4); padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-12) var(--space-24); }
   .tabs { width: 100%; max-width: 480px; }
   /* Two columns only where each one gets the width of a phone's. */
   .home, .split { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: var(--space-6); }
@@ -344,6 +354,8 @@ a.panel:active, a.row:active, button.row:active, a.cap:active, .row:has(> a:acti
 }
 @media (prefers-reduced-motion: no-preference) {
   .btn:active:not(:disabled) { scale: .96; }
+  .landing :is(#page > :not(.tabs), .beside, #page > .tabs::before) { transition: transform var(--motion-slow) var(--ease); }
+  .landing #page > .tabs::before { transition: transform var(--motion-slow) var(--ease); }
   #toast.on { animation-name: drop; }
   #popup[data-opening] .option { animation: fade var(--motion-open) var(--ease) backwards; }
   #popup .option:nth-child(2) { animation-delay: 20ms; }

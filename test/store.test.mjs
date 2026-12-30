@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guessCategory, STOCKED } from "../src/categories.js";
 import { runningTotals } from "../src/charts.js";
-import { addMonths, daysInMonth, dueName, longDate } from "../src/format.js";
+import { addMonths, daysInMonth, dueName, longDate, onDay } from "../src/format.js";
 import { balancePage, billForm } from "../src/money-pages.js";
 import { fromDocuments, isSealed } from "../src/documents.js";
 import { decide } from "../src/matching.js";
@@ -696,6 +696,7 @@ test("buying on the day an item ran out brings it back, by Comprei or by receipt
 test("a later date is written with its month", () => {
   assert.deepEqual(["2027-01-05", "2026-12-30", "2026-12-29", "2026-12-28", "2026-12-01"].map((date) => longDate(date, TODAY)),
     ["5 de janeiro de 2027", "30 de dezembro", "Hoje", "Ontem", "1 de dezembro"]);
+  assert.deepEqual(["2026-12-29", "2026-12-28", "2026-12-01"].map((date) => onDay(date, TODAY)), ["hoje", "ontem", "em 1 de dezembro"]);
 });
 
 test("the running total grows day by day and ends at today, without other months", () => {

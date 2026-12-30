@@ -1,0 +1,67 @@
+import { numberField } from "./fields.js";
+import { addMonths, dateIn, longDate, monthName, monthOf, MONTHS, reais } from "./format.js";
+import { html, icon } from "./html.js";
+import { creditCents, installmentsOf, invoiceMonth, invoicesIn } from "./installments.js";
+import { amount, big, card as box, head, linkRow, minus, section } from "./parts.js";
+
+export const NOT_CREDIT = "Pix ou débito";
+const lower = (month) => MONTHS[month.slice(5) - 1].toLowerCase();
+const dayOf = (date) => Number(date.slice(8));
+
+export const cardNamed = (store, name) => store.cards().find((card) => card.name === name);
+export const fallsText = (card, date) => (card ? `Conta em ${lower(invoiceMonth(card, date))}` : "");
+
+// The card of the last purchase that has one, since a house tends to repeat it.
+export const lastCard = (store) => store.card(store.purchases().find(({ card }) => store.card(card))?.card) ?? store.cards()[0];
+
+export const cardsSection = (store) => html`${store.cards().length > 0 && section("Cartões", box(store.cards().map(({ id, name, closes, due }) =>
+  linkRow(`cartao/${id}`, name, icon("next"), `Fecha dia ${closes}, vence dia ${due}`, "card"))))}
+  <button type="button" class="btn" data-go="cartao">Novo cartão</button>`;
+
+export function invoiceOfToday({ closes, due }, today) {
+  const date = dateIn(invoiceMonth({ closes, due }, today), due);
+  return `Compra de hoje entra na fatura de ${dayOf(date)} de ${lower(monthOf(date))}`;
+}
+
+export function cardForm(card, today) {
+  const { id, name, closes, due } = card ?? { closes: 1, due: 8 };
+  const day = (field, value) => numberField({ id: `${field}-day`, name: field, value, min: 1, max: 31 });
+  return html`${head(card ? name : "Novo cartão")}
+    <form id="credit-card" class="stack money" data-id="${id}">
+      <div class="card">
+        <label class="row">${icon("pen")}<span>Nome</span><input name="name" class="well" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${name}"></label>
+        <label class="row" for="closes-day">${icon("date")}<span>Fecha no dia<small>1 a 31</small></span>${day("closes", closes)}</label>
+        <label class="row" for="due-day">${icon("bill")}<span>Vence no dia<small>1 a 31</small></span>${day("due", due)}</label>
+      </div>
+      <p class="mute" id="card-today">${invoiceOfToday({ closes, due }, today)}</p>
+      <div class="foot"><button class="btn go">Salvar</button></div>
+      ${id && html`<button type="button" class="btn remove" data-remove-money="card ${id}">${icon("trash")}Apagar cartão</button>`}
+    </form>`;
+}
+
+const dueText = (date, today) => `${date < today ? "Venceu" : "Vence"} ${date === today ? "hoje" : `dia ${dayOf(date)}`}`;
+
+export const invoiceRows = (invoices, today) => invoices.map(({ card, date, cents }) =>
+  linkRow(`fatura/${card.id}`, `Fatura do ${card.name}`, minus(cents), dueText(date, today), "card"));
+
+// An invoice's address is its card, and its month when it is not this one.
+export function findInvoice(store, address = "") {
+  const [id, month] = address.split("@");
+  const card = store.card(id);
+  return card && (!month || /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) ? { card, month } : null;
+}
+
+export function invoicePage(store, address, today) {
+  const { card, month = monthOf(today) } = findInvoice(store, address);
+  const [{ date, cents, entries }] = invoicesIn(store.purchases(), month, [card]);
+  const charged = store.purchases().filter((purchase) => purchase.card === card.id && creditCents(purchase))
+    .flatMap((purchase) => installmentsOf(purchase, [card]).map((installment) => installment.month));
+  const known = [...charged, monthOf(today), addMonths(monthOf(today), 1)].sort();
+  const turn = (count, label, picture, last) => html`<button type="button" data-invoice="${card.id}@${addMonths(month, count)}" aria-label="${label}" ${last && "disabled"}>${icon(picture)}</button>`;
+  return html`${head(`Fatura do ${card.name}`)}
+    <div class="turn">${turn(-1, "Fatura anterior", "back", month <= known[0])}<b aria-live="polite">${monthName(month, today)}</b>${turn(1, "Próxima fatura", "next", month >= known.at(-1))}</div>
+    ${big(`${date < today ? "Venceu" : "Vence"} ${date === today ? "hoje" : `em ${dayOf(date)} de ${lower(month)}`}`, reais(cents))}
+    ${entries.length ? box(entries.map(({ purchase, number, count, cents: part }) =>
+      linkRow(`compra/${purchase.id}`, purchase.store, amount(part), `${longDate(purchase.date, today)}${count > 1 ? `, ${number} de ${count}` : ""}`, purchase.lines[0].category)))
+      : html`<p class="mute">Nenhuma compra nesta fatura</p>`}`;
+}

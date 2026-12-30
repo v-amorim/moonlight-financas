@@ -42,6 +42,8 @@ export function longDate(date, today) {
   return `${Number(date.slice(8))} de ${monthName(monthOf(date), today).toLowerCase()}`;
 }
 
+export const onDay = (date, today) => longDate(date, today).toLowerCase().replace(/^(?=\d)/, "em ");
+
 export const weekdayDate = (date) => `${WEEKDAYS[new Date(toTime(date)).getUTCDay()]}, ${Number(date.slice(8))} de ${monthName(monthOf(date), date).toLowerCase()}`;
 
 export function dueName(date, today) {

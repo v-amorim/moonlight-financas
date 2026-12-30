@@ -1,4 +1,4 @@
-import { addMonths, monthOf } from "./format.js";
+import { addMonths, dateIn, monthOf } from "./format.js";
 import { plain } from "./names.js";
 
 // The first match wins: "Crédito em Loja" is money already paid, while "Crédito Loja" is the store's own card.
@@ -22,32 +22,52 @@ export function methodKind(method) {
 
 // Payments can add up to more than the total, because the change is left out of them.
 export function creditCents(purchase) {
-  if (!purchase.payments?.length) return purchase.installments ? purchase.totalCents : 0;
+  if (!purchase.payments?.length) return purchase.installments || purchase.card ? purchase.totalCents : 0;
   return Math.min(paidBy("credit", purchase), purchase.totalCents);
 }
 
 const mealCentsOf = (purchase) => Math.min(paidBy("meal", purchase), purchase.totalCents - creditCents(purchase));
 
-export function installmentsOf(purchase) {
+// The month whose invoice a purchase falls in, named by when it is due. The closing day itself is still in.
+export function invoiceMonth({ closes, due }, date) {
+  const month = monthOf(date);
+  const closing = date <= dateIn(month, closes) ? month : addMonths(month, 1);
+  return due > closes ? closing : addMonths(closing, 1);
+}
+
+export function installmentsOf(purchase, cards = []) {
   const total = creditCents(purchase);
   if (!total) return [];
-  const { count, first } = purchase.installments ?? { count: 1, first: monthOf(purchase.date) };
+  const card = cards.find(({ id }) => id === purchase.card);
+  const { count = 1, first: chosen = monthOf(purchase.date) } = purchase.installments ?? {};
+  const first = card ? invoiceMonth(card, purchase.date) : chosen;
   const base = Math.floor(total / count);
   return Array.from({ length: count }, (_, i) => ({ month: addMonths(first, i), number: i + 1, count, cents: i ? base : total - base * (count - 1) }));
 }
 
-const installmentsIn = (purchases, month) => purchases.flatMap((purchase) => installmentsOf(purchase)
+const installmentsIn = (purchases, month, cards) => purchases.flatMap((purchase) => installmentsOf(purchase, cards)
   .filter((installment) => installment.month === month)
   .map(({ number, count, cents }) => ({ purchase, number, count, cents })));
 
-export const splitIn = (purchases, month) => installmentsIn(purchases, month).filter(({ count }) => count > 1);
+// Installments of a purchase whose card nobody chose.
+export const splitIn = (purchases, month, cards = []) => installmentsIn(purchases, month, cards)
+  .filter(({ count, purchase }) => count > 1 && !cards.some(({ id }) => id === purchase.card));
+
+// What each card charges in the month.
+export function invoicesIn(purchases, month, cards) {
+  const entries = installmentsIn(purchases, month, cards);
+  return cards.map((card) => {
+    const own = entries.filter(({ purchase }) => purchase.card === card.id);
+    return { card, date: dateIn(month, card.due), cents: sum(own), entries: own };
+  });
+}
 
 // The balance counts only the month's installment; the cap and the month's spending count the whole purchase on its day.
-export function balanceSpent(purchases, month) {
+export function balanceSpent(purchases, month, cards = []) {
   const bought = purchases.filter(({ date }) => monthOf(date) === month);
   const mealCents = bought.reduce((all, purchase) => all + mealCentsOf(purchase), 0);
   const directCents = bought.reduce((all, purchase) => all + purchase.totalCents - creditCents(purchase), 0) - mealCents;
-  return { spentCents: directCents + sum(installmentsIn(purchases, month)), mealCents };
+  return { spentCents: directCents + sum(installmentsIn(purchases, month, cards)), mealCents };
 }
 
 export function upcoming(purchases, month, count) {

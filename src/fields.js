@@ -12,7 +12,10 @@ export const REPEATS = { month: "Todo mês", year: "Todo ano", times: "Em vezes"
 export const MENUS = {
   category: { label: "Categorias", names: CATEGORIES, pictured: true },
   repeat: { label: "Repetições", names: Object.values(REPEATS) },
-  yearMonth: { label: "Meses", names: MONTHS }
+  yearMonth: { label: "Meses", names: MONTHS },
+  // The house's own cards fill these when they open.
+  payment: { label: "Formas de pagamento", names: [] },
+  card: { label: "Cartões", names: [] }
 };
 
 export const choiceField = (name, value, id = `${name}-choice`) => html`<span class="pick"><button type="button" class="choice" id="${id}" data-pick="${name}" aria-haspopup="listbox" aria-expanded="false" aria-describedby="${id}-value">

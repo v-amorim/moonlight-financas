@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { cardForm, invoicePage } from "../src/cards.js";
 import { calendar, readTyped, slashed, written } from "../src/fields.js";
 import { balancePage, billForm, billsPage, boletoPage, categoryPage, goalForm, incomeForm, reportsPage } from "../src/money-pages.js";
 import { itemCost } from "../src/insights.js";
@@ -13,7 +14,7 @@ import { listPage } from "../src/shopping.js";
 import { createStore } from "../src/store.js";
 import { capsPage, expensePage, homePage, purchaseList, purchasesPage, stockPage } from "../src/views.js";
 
-const EMPTY = { products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], codes: {}, sealed: { caps: {}, bills: [], incomes: [], goals: [], statements: [], decisions: [], payments: [] } };
+const EMPTY = { products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], codes: {}, sealed: { caps: {}, bills: [], incomes: [], goals: [], cards: [], statements: [], decisions: [], payments: [] } };
 const NOTES = [
   { status: "waiting" }, { status: "waiting", error: "offline" }, { status: "waiting", error: "login-required" },
   { status: "refused", error: "rejected", detail: "Nota inexistente" }, { status: "refused", error: "canceled" }, { status: "ready", receipt: sampleReceipt("2026-12-29") }
@@ -31,6 +32,7 @@ function drawAll(store, today) {
     productPage(), productPage("NotAllowedError"), cartPage({ lines: [] }, store, today), ...CATEGORIES.map((name) => categoryPage(store, name, today)),
     ...PIXES.map((pix) => expensePage(store, today, null, { pix })), billForm(undefined, today), incomeForm(undefined, today), goalForm(undefined, today),
     ...store.purchases().map((purchase) => purchasePage(purchase, today)), ...store.products().map((product) => pricePage(store.prices(product.id), itemCost(product.id, store, today), today)),
+    cardForm(undefined, today), ...store.cards().flatMap((card) => [cardForm(card, today), invoicePage(store, card.id, today), invoicePage(store, `${card.id}@2030-01`, today)]),
     ...store.bills().map((bill) => billForm(bill, today)), ...store.goals().map((goal) => goalForm(goal, today))
   ].map(String);
 }
@@ -85,7 +87,10 @@ test("the purchases show some months at first, and a search looks through all of
 
 test("every page draws whole on the first day, the last day, in a short month, and with no data", () => {
   for (const today of ["2026-01-01", "2026-01-31", "2026-02-28", "2028-02-29", "2026-12-31"]) {
-    for (const data of [sampleData(today), EMPTY]) {
+    const withCards = sampleData(today);
+    withCards.sealed.cards.push({ id: "blue", name: "Azul", closes: 31, due: 5 }, { id: "red", name: "Vermelho", closes: 8, due: 31 });
+    withCards.purchases.forEach((purchase, i) => { purchase.card = ["blue", "red"][i % 3]; });
+    for (const data of [sampleData(today), withCards, EMPTY]) {
       for (const page of drawAll(createStore(data), today)) {
         assert.doesNotMatch(page, /undefined|NaN|Infinity|null|\[object/, `${today}: ${page.match(/.{0,80}(undefined|NaN|Infinity|null|\[object).{0,40}/)?.[0]}`);
       }

@@ -1,10 +1,11 @@
+import { cardsSection, invoiceRows } from "./cards.js";
 import { CATEGORIES } from "./categories.js";
 import { monthBars } from "./charts.js";
 import { choiceField, dateField, monthField, numberField, REPEATS } from "./fields.js";
 import { addMonths, dueName, longDate, money, monthName, monthOf, MONTHS, reais } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { heaviest } from "./insights.js";
-import { balanceSpent, splitIn } from "./installments.js";
+import { balanceSpent, invoicesIn, splitIn } from "./installments.js";
 import { aboveAverage, againstAverage, billPlan, dueSoon, goalPlan, listBills, monthBalance, nextPayments, spendingReport } from "./money.js";
 import { plain } from "./names.js";
 import { amount, big, card, empty, head, linkRow, minus, panel, plural, row, section } from "./parts.js";
@@ -58,13 +59,13 @@ export function categoryPage(store, category, today) {
 export function billsPage(store, today) {
   const month = monthOf(today);
   const entries = listBills(store.bills(), today);
-  if (!entries.length) return html`<h1>Contas</h1>${empty("Nenhuma conta ainda", "conta", "Nova conta")}`;
+  if (!entries.length) return html`<h1>Contas</h1>${empty("Nenhuma conta ainda", "conta", "Nova conta")}${cardsSection(store)}`;
   const current = entries.filter((entry) => entry.month <= month);
   const [open, paid] = [current.filter((entry) => !entry.paidOn), current.filter((entry) => entry.paidOn)];
   return html`<h1>Contas</h1><div class="split"><div class="stack">
       ${big(`Falta pagar em ${lower(month, today)}`, reais(total(open)))}
       <div>${track(current.length ? total(paid) / total(current) * 100 : 0)}<div class="between mute under"><span>${reais(total(paid))} pagos</span><span>${plural(current.length, "conta", "contas")}</span></div></div>
-    </div>${card(entries.map((entry) => billRow(entry, today)))}</div>`;
+    </div><div class="stack">${card(entries.map((entry) => billRow(entry, today)))}${cardsSection(store)}</div></div>`;
 }
 
 function boletoRow({ bill, date }, today) {
@@ -97,8 +98,10 @@ const nextSplit = (cents, nextCents, month) => (nextCents ? `${reais(nextCents)}
 
 export function balancePage(store, today) {
   const month = monthOf(today);
-  const { spentCents, mealCents } = balanceSpent(store.purchases(), month);
-  const [split, splitNext] = [month, addMonths(month, 1)].map((each) => splitIn(store.purchases(), each));
+  const cards = store.cards();
+  const { spentCents, mealCents } = balanceSpent(store.purchases(), month, cards);
+  const [split, splitNext] = [month, addMonths(month, 1)].map((each) => splitIn(store.purchases(), each, cards));
+  const invoices = invoicesIn(store.purchases(), month, cards);
   const { incomes, billCount, billCents, savings, savingCents, savedCents, leftCents } = monthBalance({ bills: store.bills(), incomes: store.incomes(), spentCents, month });
   const [first, ...others] = savings;
   const saving = first && linkRow(others.length ? "contas" : `conta/${first.bill.id}`, "Para guardar", minus(savingCents),
@@ -114,7 +117,8 @@ export function balancePage(store, today) {
       ${card([earned.length ? earned : linkRow("entrada", "Entradas", amount(0), "Nenhuma ainda", "wallet"),
         later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, `Entra em ${longDate(income.date, today)}`, "wallet")),
         linkRow("contas", "Contas", minus(billCents - savedCents), billCount ? billText : "Nenhuma conta", "bill"), saving,
-        linkRow("compras", "Compras", minus(spentCents - total(split)), mealCents ? `Fora R$ ${money(mealCents)} pagos com vale` : "", "bag"),
+        linkRow("compras", "Compras", minus(spentCents - total(split) - total(invoices)), mealCents ? `Fora R$ ${money(mealCents)} pagos com vale` : "", "bag"),
+        invoiceRows(invoices, today),
         split.length + splitNext.length > 0 && linkRow("compras", "Parcelas", minus(total(split)), nextSplit(total(split), total(splitNext), lower(addMonths(month, 1), today)), "list")])}
     </div>${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div>`;
 }

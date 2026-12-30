@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addMonths } from "../src/format.js";
-import { balanceSpent, creditCents, installmentsOf, methodKind, upcoming } from "../src/installments.js";
+import { balanceSpent, creditCents, installmentsOf, invoiceMonth, invoicesIn, methodKind, splitIn, upcoming } from "../src/installments.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { createStore } from "../src/store.js";
 
@@ -59,6 +59,32 @@ test("the balance takes the month's installment, the rest in full, and keeps mea
   assert.deepEqual(balanceSpent(purchases, MONTH), { spentCents: 30000 + 1000 + 700, mealCents: 5000 });
   assert.deepEqual(balanceSpent(purchases, "2027-01"), { spentCents: 33000, mealCents: 0 });
   assert.deepEqual(balanceSpent(purchases, "2027-09"), { spentCents: 0, mealCents: 0 });
+});
+
+test("a purchase falls in the invoice open on its day, named by the month it is due", () => {
+  const [late, early, last] = [{ closes: 25, due: 2 }, { closes: 8, due: 15 }, { closes: 31, due: 10 }];
+  for (const [card, date, month] of [
+    [late, "2026-12-25", "2027-01"], [late, "2026-12-26", "2027-02"], [early, "2026-12-08", "2026-12"], [early, "2026-12-09", "2027-01"],
+    [last, "2027-02-28", "2027-03"], [last, "2026-12-31", "2027-01"]
+  ]) assert.equal(invoiceMonth(card, date), month, `${card.closes} ${date}`);
+});
+
+test("the balance takes a card's purchase in the month of its invoice, and a removed card goes back to the month of the purchase", () => {
+  const store = createStore(sampleData(TODAY));
+  store.saveCard(undefined, { name: "Azul", closes: 8, due: 15 });
+  const [card] = store.cards();
+  const before = [MONTH, "2027-01"].map((month) => balanceSpent(store.purchases(), month, store.cards()).spentCents);
+  store.saveExpense({ store: "Loja", category: "Casa", date: "2026-12-20", cents: 9000, card: card.id });
+  store.saveReceipt({ ...store.draftReceipt(sampleReceipt(TODAY)), card: card.id, installments: { count: 3, first: MONTH } });
+  const spent = (month) => balanceSpent(store.purchases(), month, store.cards()).spentCents;
+  assert.deepEqual([MONTH, "2027-01"].map(spent), [before[0], before[1] + 9000 + 6000]);
+  const [invoice] = invoicesIn(store.purchases(), "2027-01", store.cards());
+  assert.deepEqual([invoice.card, invoice.date, invoice.cents, invoice.entries.map(({ number, count }) => [number, count])], [card, "2027-01-15", 15000, [[1, 3], [1, 1]]]);
+  assert.deepEqual(splitIn(store.purchases(), "2027-01", store.cards()), []);
+  const undo = store.removeCard(card.id);
+  assert.equal(spent(MONTH), before[0] + 9000 + 6000);
+  undo();
+  assert.equal(spent(MONTH), before[0]);
 });
 
 test("each month ahead lists the purchases behind its total", () => {

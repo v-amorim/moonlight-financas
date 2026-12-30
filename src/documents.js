@@ -2,14 +2,14 @@
 const byId = { id: (entry) => entry.id };
 const byDay = { id: ({ productId, date }) => `${productId} ${date}` };
 const LISTS = {
-  products: byId, purchases: byId, bills: byId, incomes: byId, goals: byId, restocks: byId,
+  products: byId, purchases: byId, bills: byId, incomes: byId, goals: byId, cards: byId, restocks: byId,
   endings: byDay, statements: byId, decisions: byId, payments: byId,
   added: { id: (name) => name, write: (name) => ({ name }), read: ({ name }) => name },
   cart: { id: ({ name }) => name }
 };
 const MAPS = { links: "link", caps: "cents", codes: "item" };
 export const KINDS = [...Object.keys(LISTS), ...Object.keys(MAPS)];
-const SEALED = new Set(["caps", "bills", "incomes", "goals", "statements", "decisions", "payments"]);
+const SEALED = new Set(["caps", "bills", "incomes", "goals", "cards", "statements", "decisions", "payments"]);
 
 const kindOf = (path) => path.split("/")[0];
 export const isSealed = (path) => SEALED.has(kindOf(path));
@@ -33,8 +33,8 @@ export function fromDocuments(documents) {
     if (kind in MAPS) house[kind][value.key] = value[MAPS[kind]];
     else house[kind].push((LISTS[kind].read ?? ((entry) => entry))(value));
   }
-  const { caps, bills, incomes, goals, statements, decisions, payments, ...data } = house;
-  return { ...data, sealed: { caps, bills, incomes, goals, statements, decisions, payments } };
+  const { caps, bills, incomes, goals, cards, statements, decisions, payments, ...data } = house;
+  return { ...data, sealed: { caps, bills, incomes, goals, cards, statements, decisions, payments } };
 }
 
 // Firestore returns fields in its own order, so equality ignores the order.
