@@ -521,6 +521,24 @@ test("a box holds its starting value and its moves, and only what is put or take
   assert.equal(store.box(id).cents, 271820);
 });
 
+test("a move already saved is corrected in its place or removed, and undoing brings it back", () => {
+  const store = open();
+  const id = openBox(store, "Viagem", 10000);
+  store.saveMove({ box: id, kind: "put", cents: 30000, date: "2026-12-05" });
+  const [move, start] = store.box(id).moves;
+  const undo = store.saveMove({ id: move.id, kind: "take", cents: 4000, date: "2026-12-06" });
+  assert.deepEqual(store.box(id).moves[0], { id: move.id, box: id, kind: "take", cents: 4000, date: "2026-12-06" });
+  assert.deepEqual([store.box(id).cents, leftWith(store)], [6000, 4000]);
+  undo();
+  assert.deepEqual([store.box(id).cents, leftWith(store)], [40000, -30000]);
+  store.saveMove({ id: start.id, kind: "start", cents: 20000, date: start.date });
+  assert.deepEqual([store.box(id).cents, leftWith(store)], [50000, -30000]);
+  const restore = store.removeMove(move.id);
+  assert.deepEqual([store.box(id).cents, store.box(id).moves.length, leftWith(store)], [20000, 1, 0]);
+  restore();
+  assert.equal(store.box(id).cents, 50000);
+});
+
 test("boxes and their moves reach the other device sealed, and two devices' moves add up", () => {
   const store = open();
   const id = openBox(store, "Presentes", 5000);
@@ -571,6 +589,24 @@ test("the statement asks which box the money went to, counts the answer once, an
   assert.equal(leftWith(store), -30000);
   undo();
   assert.equal(createStore(fromDocuments(store.documents())).statement().rows.length, 3);
+});
+
+test("a move the bank told changes its box or leaves the boxes, and the statement does not ask again", () => {
+  const store = open();
+  const [trip, gifts] = [openBox(store, "Viagem"), openBox(store, "Presentes")];
+  store.saveBox("", { name: "Nova" }, { cents: 0, date: TODAY });
+  store.saveStatement(statement(invested("1", "2026-12-05", -30000)));
+  const [line] = asked(store);
+  store.answer(decide(line, line.candidates[0]));
+  const { id } = store.box(trip).moves[0];
+  const held = () => [store.box(trip).cents, store.box(gifts).cents, leftWith(store), asked(store).length];
+  assert.deepEqual([store.bankMove(id).box, store.bankMove(id).boxes.map(({ name }) => name)], [trip, ["Viagem", "Presentes"]], "a box typed in later is not offered");
+  const undo = store.changeBox(id, gifts);
+  assert.deepEqual(held(), [0, 30000, -30000, 0]);
+  undo();
+  assert.deepEqual(held(), [30000, 0, -30000, 0]);
+  store.changeBox(id);
+  assert.deepEqual(held(), [0, 0, 0, 0]);
 });
 
 test("a move typed by hand explains one line of the bank, and a house with no box is not asked", () => {

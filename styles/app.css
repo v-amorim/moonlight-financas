@@ -142,6 +142,8 @@ span.pay { display: grid; flex: none; place-items: center; width: 68px; }
 .choice svg { color: var(--on-surface-muted); }
 #product-choice .choice { width: 100%; height: 48px; }
 #product-warranty:empty, #take-last:empty, #move-limit:empty { display: none; }
+/* What a box already held when it was typed in is none of the three. */
+.kinds:not(:has(:checked)) { display: none; }
 #take .card { background: none; }
 .twin { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
 .twin .big { font-size: 32px; }

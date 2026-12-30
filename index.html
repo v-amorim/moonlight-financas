@@ -75,7 +75,13 @@
     <div class="card" id="move-date"></div>
     <p id="move-limit" class="mute" role="status"></p>
     <button class="btn go" value="save"></button>
+    <button class="btn remove" value="remove"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14"/></svg>Apagar movimento</button>
   </form>
+</dialog>
+
+<dialog id="which" aria-labelledby="which-title">
+  <form method="dialog" class="titled"><h2 id="which-title" tabindex="-1" autofocus>De qual caixinha é?</h2><button class="cross" aria-label="Fechar"></button></form>
+  <form method="dialog" class="stack"></form>
 </dialog>
 <script type="module" src="src/app.js"></script>
 </body>

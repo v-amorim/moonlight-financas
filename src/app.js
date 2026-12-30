@@ -1,5 +1,6 @@
 import { findKey, isFetchableKey } from "../worker/src/nfce.js";
-import { boxForm, boxPage, moveButton, moveDate, movedText } from "./box-pages.js";
+import { bankMoveChoice, boxForm, boxPage, moveButton, moveDate, movedText } from "./box-pages.js";
+import { SIGNS } from "./boxes.js";
 import { cardForm, cardNamed, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NO_CARD, NOT_CREDIT, voucherName, voucherNamed, voucherPayment } from "./cards.js";
 import { anchorOf, createRates, estimateYield } from "./cdi.js";
 import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
@@ -30,7 +31,7 @@ import { startSession } from "./session.js";
 import { startSlide } from "./slide.js";
 import { decide } from "./matching.js";
 import { isDoubt, statementPage } from "./statement-pages.js";
-import { nameOfEntry, pixIdOf, rowOf, rowsIn } from "./statements.js";
+import { isFromBank, nameOfEntry, pixIdOf, rowOf, rowsIn } from "./statements.js";
 import { createStore } from "./store.js";
 import { createTrip } from "./trip.js";
 import { isVoucher, OTHER_INCOME } from "./vouchers.js";
@@ -520,30 +521,61 @@ function askPaid(name, cents, pay) {
 
 const readMove = () => {
   const fields = new FormData($("#move .stack"));
-  return { kind: fields.get("kind"), cents: digitsOf(fields.get("value")), date: fields.get("date") };
+  return { kind: fields.get("kind") ?? "start", cents: digitsOf(fields.get("value")), date: fields.get("date") };
 };
 
 function openMove(value) {
   const [kind, id] = value.split(" ");
-  const { name, cents: held } = store.box(id);
+  const box = store.box(id);
+  askMove({ title: box.name, kind, held: box.cents, earned: earnedBy(box).cents }, () => {
+    const move = readMove();
+    toast(movedText(move.kind, move.cents, box.name), store.saveMove({ box: id, ...move }));
+  });
+}
+
+function correctMove(id) {
+  if (isFromBank(id)) return askBox(id);
+  const box = store.box(route().id);
+  const move = box.moves.find((each) => each.id === id);
+  // Without this move, so that one taken out can be typed again.
+  const held = Math.max(0, box.cents - SIGNS[move.kind] * move.cents);
+  askMove({ ...move, title: "Mudar movimento", held }, (answer) => {
+    if (answer === "remove") toast("Movimento apagado", store.removeMove(id));
+    else toast("Movimento salvo", store.saveMove({ id, box: box.id, ...readMove() }));
+  });
+}
+
+function askMove({ id = "", title, kind, cents = 0, date, held, earned = 0 }, done) {
   const dialog = $("#move");
   const input = $("#move [name=value]");
-  dialog.dataset.earned = earnedBy(store.box(id)).cents;
-  $("#move-title").textContent = name;
-  $(`#move [value=${kind}]`).checked = true;
-  $("#move-date").innerHTML = moveDate(today);
-  setMoveCents(0);
-  dialog.dataset.held = held;
+  Object.assign(dialog.dataset, { id, held, earned });
+  $("#move-title").textContent = title;
+  for (const choice of document.querySelectorAll("#move [name=kind]")) choice.checked = choice.value === kind;
+  $("#move-date").innerHTML = moveDate(today, date);
+  $("#move .remove").hidden = !id;
+  setMoveCents(cents);
   drawMove();
   dialog.returnValue = "";
   dialog.onclose = () => {
-    if (dialog.returnValue !== "save") return;
-    const move = readMove();
-    toast(movedText(move.kind, move.cents, name), store.saveMove({ box: id, ...move }));
+    if (!dialog.returnValue) return;
+    done(dialog.returnValue);
     render();
   };
   dialog.showModal();
   input.setSelectionRange(input.value.length, input.value.length);
+}
+
+function askBox(id) {
+  const dialog = $("#which");
+  $("#which .stack").innerHTML = bankMoveChoice(store.bankMove(id), store, today);
+  dialog.returnValue = "";
+  dialog.onclose = () => {
+    if (!dialog.returnValue) return;
+    const box = store.box(dialog.returnValue);
+    toast(box ? `Agora em ${box.name}` : "Fora das caixinhas", store.changeBox(id, box?.id));
+    render();
+  };
+  dialog.showModal();
 }
 
 function setMoveCents(cents) {
@@ -567,7 +599,7 @@ function drawMove() {
   const held = Number($("#move").dataset.held);
   const isTooMuch = kind === "take" && cents > held;
   $("#move-limit").textContent = isTooMuch ? `Esta caixinha tem R$ ${money(held)}` : "";
-  $("#move .go").textContent = moveButton(kind, cents);
+  $("#move .go").textContent = $("#move").dataset.id ? "Salvar" : moveButton(kind, cents);
   $("#move .go").disabled = !cents || isTooMuch;
 }
 
@@ -734,6 +766,7 @@ const ACTIONS = {
   leaveNote,
   pay: payBill,
   move: openMove,
+  correct: correctMove,
   unpay: unpayBill,
   removeMoney,
   invoice: (address) => go(`fatura/${address}`, { replace: true }),

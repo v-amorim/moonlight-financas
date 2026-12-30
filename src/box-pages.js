@@ -1,8 +1,9 @@
 import { dateField } from "./fields.js";
 import { longDate, money } from "./format.js";
-import { html, icon } from "./html.js";
+import { html, icon, tile } from "./html.js";
 import { amount, big, card, head, linkRow, minus, pictureOf, plus, row, section, sum } from "./parts.js";
 import { ownerField, ownerText, withOwner } from "./people.js";
+import { isFromBank, nameOfEntry } from "./statements.js";
 
 const MOVES = {
   start: { done: "Já estava guardado", picture: "box", signed: plus },
@@ -24,6 +25,11 @@ export function movedRow({ putCents, takeCents }) {
   return row("Caixinhas", putCents < takeCents ? plus(takeCents - putCents) : minus(putCents - takeCents), text[0].toUpperCase() + text.slice(1), "box");
 }
 
+function moveRow({ id, kind, cents, date }, today) {
+  const { done, signed, picture } = MOVES[kind];
+  return html`<button type="button" class="row" data-correct="${id}">${tile(picture)}<span>${done}<small>${longDate(date, today)}${isFromBank(id) && ", do extrato"}</small></span>${signed(cents)}</button>`;
+}
+
 // `estimate` is what the CDI says it earned since the last value known for sure.
 export function boxPage({ id, name, cents, yieldCents, moves }, today, estimate = null) {
   const button = (kind, look) => html`<button type="button" class="btn ${look}" data-move="${kind} ${id}">${MOVES[kind].act}</button>`;
@@ -31,8 +37,7 @@ export function boxPage({ id, name, cents, yieldCents, moves }, today, estimate 
     ${big("Guardado", `R$ ${money(cents)}`, yieldCents > 0 && `Rendeu R$ ${money(yieldCents)} até hoje`)}
     ${estimate?.cents > 0 && html`<p class="mute" id="estimate">Pelo CDI, rendeu mais R$ ${money(estimate.cents)} desde ${longDate(estimate.from, today).toLowerCase()}. É uma estimativa, antes do imposto</p>`}
     <div class="twin">${button("take")}${button("put", "go")}</div>
-    ${moves.length > 0 && section("Movimentos", card(moves.map(({ kind, cents: moved, date }) =>
-      row(MOVES[kind].done, MOVES[kind].signed(moved), longDate(date, today), MOVES[kind].picture))))}
+    ${moves.length > 0 && section("Movimentos", card(moves.map((move) => moveRow(move, today))))}
     <div class="foot"><button type="button" class="btn" data-go="caixinha/${id}">${icon("pen")}Mudar nome ou apagar</button></div>`;
 }
 
@@ -48,7 +53,15 @@ export const boxForm = (box, store) => html`${head(box ? box.name : "Nova caixin
     ${box && html`<button type="button" class="btn remove" data-remove-money="box ${box.id}">${icon("trash")}Apagar caixinha</button>`}
   </form>`;
 
-export const moveDate = (today) => html`<label class="row">${icon("date")}<span>Data</span>${dateField("date", today, today)}</label>`;
+// The bank gives the value and the day, so only the box can be wrong.
+export const bankMoveChoice = ({ entry, box, boxes }, store, today) => html`${card([
+  row(nameOfEntry(entry), amount(Math.abs(entry.cents)), `No extrato, ${longDate(entry.date, today).toLowerCase()}`, "wallet"),
+  boxes.map((each) => (each.id === box
+    ? row(each.name, icon("check"), "Está nesta", pictureOfBox(each))
+    : row(each.name, html`<button class="btn small" value="${each.id}">É esta</button>`, ownerText(store, each), pictureOfBox(each))))])}
+  <button class="btn" value="none">Nenhuma</button>`;
+
+export const moveDate = (today, date = today) => html`<label class="row">${icon("date")}<span>Data</span>${dateField("date", date, today)}</label>`;
 export const moveButton = (kind, cents) => `${MOVES[kind].act} R$ ${money(cents)}`;
 
 export function movedText(kind, cents, name) {

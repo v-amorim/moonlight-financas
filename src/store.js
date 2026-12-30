@@ -483,7 +483,15 @@ export function createStore(house) {
       const box = keep("boxes", id, { ...fields, ...(start && { since: start.date }) });
       if (start?.cents) keep("moves", null, { box: box.id, kind: "start", ...start });
     }),
-    saveMove: (fields) => saveIn("moves", null, fields),
+    saveMove: ({ id = null, ...fields }) => saveIn("moves", id, fields),
+    removeMove: (id) => removeFrom("moves", id),
+    // The line of the bank a move came from, with the boxes it may have gone to.
+    bankMove(id) {
+      const { entry, box } = rowOf(bank().rows, id);
+      return { entry, box, boxes: allBoxes().filter((each) => each.id === box || each.since < entry.date) };
+    },
+    // With no box, the money only moved between the accounts of the house.
+    changeBox: (id, box) => store.answer(decide(rowOf(bank().rows, id), box ? { status: "box", box } : { status: "transfer" })),
     removeBox: (id) => removeFrom("boxes", id),
     savePerson: (id, fields) => saveIn("people", id, fields),
     removePerson: (id) => removeFrom("people", id),
