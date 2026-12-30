@@ -1,5 +1,4 @@
 import { isKey } from "../worker/src/nfce.js";
-import { savedPayment } from "./cards.js";
 import { priceChart } from "./charts.js";
 import { longDate, money, reais } from "./format.js";
 import { html, icon, tile } from "./html.js";
@@ -48,8 +47,7 @@ export const sameRows = (pairs) => [...Map.groupBy(pairs, ({ records }) => recor
 const joinedCard = (id, joined, today) => card(joined.map((other, i) =>
   row(isPix(other.id) ? "Pago por Pix" : "Junto com outro gasto", i === 0 && html`<button type="button" class="btn small" data-separate="${id}">Separar</button>`, longDate(other.date, today))));
 
-// `cards` comes only for a purchase that may have been paid with one.
-export function purchasePage(purchase, today, joined = [], cards = null, voucherPart = null) {
+export function purchasePage(purchase, today, joined = [], paymentPart = null) {
   const { store, date, totalCents, freightCents = 0, taxCents = 0, lines } = purchase;
   const discount = lines.reduce((all, line) => all + (line.fullCents ?? line.cents), freightCents + taxCents) - totalCents;
   return html`${head(store)}
@@ -57,7 +55,7 @@ export function purchasePage(purchase, today, joined = [], cards = null, voucher
     ${card(lines.map((line, index) => html`<button type="button" class="row" data-fix="${index}">${tile(line.category)}<span>${line.name ?? line.category}${line.productId && html`<small>${lineSum(line)}</small>`}</span>${amount(line.cents)}</button>`))}
     ${joined.length > 0 && joinedCard(purchase.id, joined, today)}
     ${lacksItems(purchase) && fileRow("Faltam os itens", "Vêm no PDF ou no XML da nota")}
-    ${cards && savedPayment(purchase, cards)}${voucherPart}
+    ${paymentPart}
     <div class="foot"><button type="button" class="btn remove" data-remove-purchase>${icon("trash")}${lines[0].productId ? "Apagar compra" : "Apagar gasto"}</button></div>`;
 }
 

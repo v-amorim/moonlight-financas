@@ -6,6 +6,7 @@ import { amount, big, card as box, head, linkRow, minus, section } from "./parts
 import { ownerField, ownerLine, withOwner } from "./people.js";
 
 export const NOT_CREDIT = "Pix ou débito";
+export const CASH = "Dinheiro";
 export const NO_CARD = "Sem cartão";
 const lower = (month) => MONTHS[month.slice(5) - 1].toLowerCase();
 const dayOf = (date) => Number(date.slice(8));
@@ -14,21 +15,36 @@ export const cardNamed = (store, name) => store.cards().find((card) => card.name
 const countsIn = (month) => `Conta em ${lower(month)}`;
 export const fallsText = (card, date) => (card ? countsIn(invoiceMonth(card, date)) : "");
 
+const installmentsRow = (installments, label = "Parcelas") => html`<label class="row"><span>${label}</span>
+  ${numberField({ id: "installments", name: "installments", value: installments?.count ?? 1, min: 1, max: 48, unit: ["vez", "vezes"] })}</label>`;
+
 const creditSection = (installments, name, falls) => section("Pagamento", box(html`${name && html`<label class="row"><span>Cartão<small id="falls">${falls}</small></span>${choiceField("card", name)}</label>`}
-  <label class="row"><span>${name ? "Parcelas" : "Cartão de crédito"}</span>
-  ${numberField({ id: "installments", name: "installments", value: installments?.count ?? 1, min: 1, max: 48, unit: ["vez", "vezes"] })}</label>`));
+  ${installmentsRow(installments, name ? "Parcelas" : "Cartão de crédito")}`));
 
 // A house with no card still says in how many times it paid the note.
 export const notePayment = (installments, card, date) => creditSection(installments, card?.name, fallsText(card, date));
 
-export function savedPayment(purchase, cards) {
-  const card = cards.find(({ id }) => id === purchase.card);
-  return creditSection(purchase.installments, card?.name ?? NO_CARD, countsIn(installmentsOf(purchase, cards)[0]?.month ?? monthOf(purchase.date)));
-}
+const savedFalls = (purchase, cards) => countsIn(installmentsOf(purchase, cards)[0]?.month ?? monthOf(purchase.date));
+
+export const savedPayment = (purchase, cards) => creditSection(purchase.installments, cards.find(({ id }) => id === purchase.card)?.name ?? NO_CARD, savedFalls(purchase, cards));
 
 // Two people may have the same kind of voucher, so the owner is part of what it is called.
 export const voucherName = (store, voucher) => withOwner(store, voucher, "") ? `${voucher.name}, ${withOwner(store, voucher, "")}` : voucher.name;
 export const voucherNamed = (store, name) => store.vouchers().find((voucher) => voucherName(store, voucher) === name);
+
+export const paymentNames = (store) => [NOT_CREDIT, CASH, ...store.cards().map(({ name }) => name), ...store.vouchers().map((voucher) => voucherName(store, voucher))];
+export const paymentNamed = (store, name) => ({ card: cardNamed(store, name)?.id, voucher: voucherNamed(store, name)?.id, cash: name === CASH || undefined });
+
+function nameOfPayment(store, { cash, voucher, ...purchase }) {
+  if (cash) return CASH;
+  const paid = store.vouchers().find(({ id }) => id === voucher);
+  if (voucher) return paid ? voucherName(store, paid) : "Escolher";
+  return store.card(purchase.card)?.name ?? (creditCents(purchase) ? NO_CARD : NOT_CREDIT);
+}
+
+// No note says how a typed expense was paid, so any way of paying can be chosen.
+export const typedPayment = (store, purchase) => section("Pagamento", box(html`<label class="row"><span>Pago com<small id="falls">${!purchase.cash && !purchase.voucher && savedFalls(purchase, store.cards())}</small></span>${choiceField("payment", nameOfPayment(store, purchase))}</label>
+  ${creditCents(purchase) > 0 && installmentsRow(purchase.installments)}`));
 
 // Asked only when more than one voucher may have paid.
 export const voucherPayment = (store, able, chosen) => able.length > 1 && section("Pagamento", box(html`<label class="row"><span>Vale</span>

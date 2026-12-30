@@ -743,7 +743,8 @@ test("an expense typed as paid with a voucher leaves the balance alone and comes
   const id = store.saveExpense({ store: "Restaurante", category: "Comidas e lanches", date: TODAY, cents: 4500, voucher });
   assert.deepEqual(holds(store), [25500]);
   assert.deepEqual(spent(), { ...before, mealCents: before.mealCents + 4500 });
-  assert.equal(store.takesCard(id), false);
+  store.setPayment(id, { cash: true })();
+  assert.deepEqual([holds(store), store.takesPayment(id)], [[25500], true]);
   store.removeIncome(voucher);
   assert.deepEqual(spent(), { ...before, mealCents: before.mealCents + 4500 }, "it never came out of the account");
 });

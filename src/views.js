@@ -196,7 +196,7 @@ export function expensePage(store, today, key, payment) {
         <label class="row">${icon("pin")}<span>Onde</span><textarea name="store" class="well" rows="1" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" enterkeyhint="done">${place}</textarea></label>
         <label class="row">${icon("bag")}<span>Categoria</span>${choiceField("category", category)}</label>
         <label class="row">${icon("date")}<span>Data</span>${dateField("date", date, today)}</label>
-        ${!payment && store.cards().length + store.vouchers().length > 0 && html`<label class="row">${icon("card")}<span>Pagamento<small id="falls">${fallsText(paidWith, date)}</small></span>${choiceField("payment", paidWith?.name ?? NOT_CREDIT)}</label>`}
+        ${!payment && html`<label class="row">${icon("card")}<span>Pagamento<small id="falls">${fallsText(paidWith, date)}</small></span>${choiceField("payment", paidWith?.name ?? NOT_CREDIT)}</label>`}
       </div>
       ${source && html`<p class="mute source">${source}</p>`}
       <div class="foot"><button class="btn go" ${!cents && "disabled"}>Salvar gasto</button></div>

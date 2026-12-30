@@ -40,7 +40,7 @@ function chargesUntold(rows, purchases) {
   const told = new Set(rows.flatMap(({ record, candidates = [] }) => [record, ...candidates.map((candidate) => candidate.record)]).filter(Boolean).flatMap(({ key, same = [] }) => [key, ...same]));
   const starts = new Map();
   for (const { account, entry } of rows) if (!(starts.get(account) < entry.date)) starts.set(account, entry.date);
-  return purchases.filter((purchase) => !purchase.payments?.length && !purchase.card && !purchase.installments && !purchase.voucher && !told.has(`purchase:${purchase.id}`))
+  return purchases.filter((purchase) => !purchase.payments?.length && !purchase.card && !purchase.installments && !purchase.voucher && !purchase.cash && !told.has(`purchase:${purchase.id}`))
     .map(({ date, totalCents }) => boughtBefore(date, totalCents, ({ account }) => date >= starts.get(account)));
 }
 

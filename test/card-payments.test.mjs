@@ -82,6 +82,31 @@ test("an expense with no payment told, which the statement does not show, was on
   assert.deepEqual(two.unknown(MONTH), [0], "each payment takes only what it needs");
 });
 
+test("an expense paid in cash is never part of an invoice, marked when typed or later", () => {
+  const { store, spend, send, unknown } = house();
+  spend("2026-12-05", 20000, { cash: true });
+  const later = spend("2026-12-06", 7000);
+  send(account(entry("2026-12-01", -100, "Compra no débito - PADARIA"), paid("2026-12-10", 90000)));
+  assert.deepEqual(unknown(MONTH), [83000]);
+  store.setPayment(later, { cash: true });
+  assert.deepEqual(unknown(MONTH), [90000]);
+});
+
+test("a withdrawal and what was paid with it leave the balance once", () => {
+  const { store, spend, send } = house();
+  const total = () => Object.values(store.spent(MONTH)).reduce((all, cents) => all + cents, 0);
+  send(account(entry("2026-12-05", -20000, "Saque em dinheiro - BANCO24HORAS")));
+  assert.equal(total(), 20000, "what nobody typed was still spent");
+  spend("2026-12-04", 1000, { cash: true });
+  assert.equal(total(), 21000, "cash from before the withdrawal did not come from it");
+  spend("2026-12-05", 4200, { cash: true });
+  spend("2026-12-06", 3000);
+  assert.equal(total(), 24000, "only what was paid in cash comes off it");
+  const note = store.draftReceipt({ ...sampleReceipt(TODAY), issuedAt: "2026-12-07T10:00:00-03:00", payments: [{ method: "Dinheiro", cents: 18000 }] });
+  store.saveReceipt(note);
+  assert.equal(total(), 1000 + 4200 + 3000 + 18000, "past the withdrawal, the cash counts by itself");
+});
+
 test("two records of one purchase explain an invoice as one", () => {
   const { store, spend, send, unknown } = house();
   spend("2026-12-05", 10000);

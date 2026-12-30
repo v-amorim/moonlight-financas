@@ -1,7 +1,7 @@
 import { findKey, isFetchableKey } from "../worker/src/nfce.js";
 import { bankMoveChoice, boxForm, boxPage, moveButton, moveDate, movedText } from "./box-pages.js";
 import { SIGNS } from "./boxes.js";
-import { cardForm, cardNamed, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NO_CARD, NOT_CREDIT, voucherName, voucherNamed, voucherPayment } from "./cards.js";
+import { cardForm, cardNamed, CASH, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NO_CARD, NOT_CREDIT, paymentNamed, paymentNames, savedPayment, typedPayment, voucherName, voucherNamed, voucherPayment } from "./cards.js";
 import { anchorOf, createRates, estimateYield } from "./cdi.js";
 import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
 import { fromDocuments } from "./documents.js";
@@ -96,8 +96,7 @@ const PAGES = {
   tetos: () => capsPage(store, today),
   ajustes: () => settingsPage(store, showsMoon(), Boolean(account)),
   pessoa: (id) => personForm(store.person(id), store.people()),
-  compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id), store.takesCard(id) && store.cards(),
-    voucherPayment(store, store.vouchersFor(store.purchase(id)), store.voucherOf(store.purchase(id)))),
+  compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id), paymentOf(store.purchase(id))),
   salvo: (id) => samePage(id, store.duplicateOf(id), today, true),
   mesma: (id) => samePage(id, store.duplicateOf(id), today, false),
   item: (id) => pricePage(store.prices(id), itemCost(id, store, today), today),
@@ -401,6 +400,9 @@ function draftOf(key) {
 
 const draftCard = () => (creditCents(draft.receipt) ? store.card(draft.card) ?? lastCard(store) : undefined);
 
+const paymentOf = (purchase) => (store.takesPayment(purchase.id) ? typedPayment(store, purchase)
+  : html`${store.takesCard(purchase.id) && savedPayment(purchase, store.cards())}${voucherPayment(store, store.vouchersFor(purchase), store.voucherOf(purchase))}`);
+
 // The voucher used last, since a house tends to repeat it. With a single one there is nothing to choose.
 function draftVoucher() {
   const able = store.vouchersFor(draft.receipt);
@@ -686,7 +688,7 @@ function saveCard(form, fields) {
   const name = fields.get("name").trim();
   const { id } = form.dataset;
   const other = cardNamed(store, name);
-  if ([NOT_CREDIT, NO_CARD].includes(name) || voucherNamed(store, name) || (other && other.id !== id)) return toast(`Já existe ${name}. Use outro nome`);
+  if ([NOT_CREDIT, CASH, NO_CARD].includes(name) || voucherNamed(store, name) || (other && other.id !== id)) return toast(`Já existe ${name}. Use outro nome`);
   finishMoney("Cartão salvo", store.saveCard(id, { name, ...cardDays(fields), ...ownerIn(fields) }));
 }
 
@@ -857,7 +859,7 @@ document.addEventListener("submit", (event) => {
     const paid = route().id === READ && payment;
     if (paid?.pix?.id && store.purchase(pixIdOf(paid.pix.id))) return takePayment(paid);
     payment = null;
-    const id = store.saveExpense({ key, payment: paid && (paid.pix ?? paid.boleto), store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents, card: cardNamed(store, fields.get("payment"))?.id, voucher: voucherNamed(store, fields.get("payment"))?.id });
+    const id = store.saveExpense({ key, payment: paid && (paid.pix ?? paid.boleto), store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents, ...paymentNamed(store, fields.get("payment")) });
     finishPurchase(id,`Gasto salvo: R$ ${money(cents)}`);
   } else if (event.target.id === "credit-card") {
     saveCard(event.target, fields);
@@ -896,13 +898,18 @@ startControls({
   places: () => [...new Set(store.purchases().map((purchase) => purchase.store))],
   owner: () => ownerNames(store),
   voucher: () => store.vouchersFor(route().page === "compra" ? store.purchase(route().id) : draft.receipt).map((voucher) => voucherName(store, voucher)),
-  payment: () => [NOT_CREDIT, ...store.cards().map(({ name }) => name), ...store.vouchers().map((voucher) => voucherName(store, voucher))],
+  payment: () => paymentNames(store),
   card: () => [...(route().page === "compra" ? [NO_CARD] : []), ...store.cards().map(({ name }) => name)]
 });
 
 function changePayment({ name, value }) {
   const { id } = route();
   const { store: place, date, installments } = store.purchase(id);
+  if (name === "payment") {
+    const restore = store.setPayment(id, paymentNamed(store, value));
+    render();
+    return toast(`${value}: ${place}`, restore);
+  }
   if (name === "card") {
     const restore = store.setCard(id, cardNamed(store, value)?.id);
     render();
@@ -919,7 +926,7 @@ function changePayment({ name, value }) {
 
 // After the controls, which first settle what was typed.
 document.addEventListener("change", ({ target }) => {
-  if (["card", "installments", "voucher"].includes(target.name) && route().page === "compra") {
+  if (["payment", "card", "installments", "voucher"].includes(target.name) && route().page === "compra") {
     changePayment(target);
   } else if (target.name === "type") {
     chooseType(target);

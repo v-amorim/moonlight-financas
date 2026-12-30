@@ -52,6 +52,8 @@ export function createStore(house) {
   const allPurchases = () => [...ownPurchases(), ...bank().purchases];
   const allIncomes = () => [...sealed.incomes, ...bank().incomes];
   const joinedTo = (id) => bank().joined.get(id) ?? [];
+  // A Pix and a bank slip are money that already left the account.
+  const isPaid = (id) => joinedTo(id).some((other) => sealed.payments.some((paid) => paid.id === other.id));
   // A note and the Pix that paid it are one expense.
   const countedPurchases = () => allPurchases().filter(({ id }) => !bank().hidden.has(id));
 
@@ -355,10 +357,10 @@ export function createStore(house) {
     },
 
     // `payment` marks what a bank slip or a Pix told, and its `id` is the one the bank gave the Pix.
-    saveExpense({ key, payment, store, category, date, cents, installments, card, voucher }) {
+    saveExpense({ key, payment, store, category, date, cents, installments, card, voucher, cash }) {
       const id = payment?.id ? pixIdOf(payment.id) : key || crypto.randomUUID();
       (payment ? sealed.payments : data.purchases).push({
-        id, store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), ...(card && { card }), ...(voucher && { voucher }), lines: [{ category, cents }]
+        id, store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), ...(card && { card }), ...(voucher && { voucher }), ...(cash && { cash }), lines: [{ category, cents }]
       });
       return id;
     },
@@ -369,13 +371,25 @@ export function createStore(house) {
       else delete purchase.installments;
     }),
 
-    // A Pix, a bank slip and a line of the statement are money that already left the account.
+    // A note that says it was paid with credit still leaves the card to be chosen.
     takesCard(id) {
       const purchase = data.purchases.find((each) => each.id === id);
-      if (!purchase || !sealed.cards.length || purchase.voucher) return false;
-      const isPaid = joinedTo(id).some((other) => sealed.payments.some((paid) => paid.id === other.id));
-      return Boolean(purchase.card) || (!isPaid && (!purchase.payments?.length || creditCents(purchase) > 0));
+      if (!purchase?.payments?.length || !sealed.cards.length) return false;
+      return Boolean(purchase.card) || (!isPaid(id) && creditCents(purchase) > 0);
     },
+
+    takesPayment(id) {
+      const purchase = data.purchases.find((each) => each.id === id);
+      if (!purchase || purchase.payments?.length) return false;
+      return Boolean(purchase.card || purchase.voucher || purchase.cash) || !isPaid(id);
+    },
+
+    // Only a card splits a purchase, so any other way of paying drops the installments.
+    setPayment: (purchaseId, { card, voucher, cash }) => undoable(() => {
+      const purchase = purchaseById(purchaseId);
+      for (const name of ["card", "voucher", "cash", ...(card ? [] : ["installments"])]) delete purchase[name];
+      Object.assign(purchase, card && { card }, voucher && { voucher }, cash && { cash });
+    }),
 
     // With no card, the purchase counts again in its own month.
     setCard: (purchaseId, card) => undoable(() => {

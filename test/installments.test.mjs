@@ -107,16 +107,37 @@ test("only a purchase that may have been paid with a card asks for one", () => {
   const store = createStore(sampleData(TODAY));
   const expense = { store: "Loja", category: "Casa", date: TODAY, cents: 1000 };
   const typed = store.saveExpense(expense);
-  assert.equal(store.takesCard(typed), false, "the house has no card");
+  assert.deepEqual([store.takesCard(typed), store.takesPayment(typed)], [false, true], "no note says how a typed expense was paid");
   store.saveCard(undefined, { name: "Azul", closes: 8, due: 15 });
   const [{ id: card }] = store.cards();
   const boleto = store.saveExpense({ ...expense, payment: {} });
   const note = (key, method) => store.saveReceipt(store.draftReceipt({ ...sampleReceipt(TODAY), key, payments: [{ method, cents: 18000 }] }));
   note("credit", CREDIT);
   note("pix", "Pix");
-  assert.deepEqual([typed, "credit", "pix", boleto, "nobody"].map(store.takesCard), [true, true, false, false, false]);
+  assert.deepEqual([typed, "credit", "pix", boleto, "nobody"].map(store.takesCard), [false, true, false, false, false]);
+  assert.deepEqual([typed, "credit", "pix", boleto, "nobody"].map(store.takesPayment), [true, false, false, false, false]);
   store.setCard("pix", card);
   assert.equal(store.takesCard("pix"), true, "a card already chosen can be taken away");
+});
+
+test("a typed expense changes how it was paid, keeps only the newest way, and each step can be undone", () => {
+  const store = createStore(sampleData(TODAY));
+  store.saveCard(undefined, { name: "Azul", closes: 8, due: 15 });
+  const [{ id: card }] = store.cards();
+  const id = store.saveExpense({ store: "Feira", category: "Mercado", date: "2026-12-20", cents: 9000, cash: true });
+  const spent = () => balanceSpent(store.purchases(), MONTH, store.cards()).spentCents;
+  const ways = () => ["card", "voucher", "cash", "installments"].filter((name) => name in store.purchase(id));
+  const inCash = spent();
+  assert.deepEqual(ways(), ["cash"]);
+  store.setPayment(id, { card });
+  store.setInstallments(id, 3, MONTH);
+  assert.deepEqual([ways(), spent()], [["card", "installments"], inCash - 9000]);
+  const undo = store.setPayment(id, { cash: true });
+  assert.deepEqual([ways(), spent()], [["cash"], inCash], "cash leaves the balance on its own day, at once");
+  undo();
+  assert.deepEqual(ways(), ["card", "installments"]);
+  store.setPayment(id, {});
+  assert.deepEqual([ways(), spent()], [[], inCash]);
 });
 
 test("one time leaves no installments behind", () => {

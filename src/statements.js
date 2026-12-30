@@ -1,6 +1,7 @@
 import { unknownPayments } from "./card-payments.js";
 import { guessCategory } from "./categories.js";
 import { daysBetween } from "./format.js";
+import { cashCents } from "./installments.js";
 import { ACCOUNT_LATE_DAYS, compareNames, reconcile, shopWords } from "./matching.js";
 import { listBills } from "./money.js";
 import { plain } from "./names.js";
@@ -78,6 +79,25 @@ function readBoxes(rows, boxes, moves) {
   };
 }
 
+const isWithdrawal = ({ kind, entry }) => kind !== "card" && /\bsaques?\b/.test(plain(entry.text)) && !/\bcompras?\b/.test(plain(entry.text));
+
+// What is left of each withdrawal after the expenses paid in cash from that day on, the newest withdrawal first.
+function cashLeft(rows, purchases) {
+  const matched = new Set(rows.flatMap(({ record }) => (record ? [record.key, ...(record.same ?? [])] : [])));
+  const left = new Map(rows.filter((row) => isBankExpense(row) && isWithdrawal(row)).sort((a, b) => b.entry.date.localeCompare(a.entry.date)).map((row) => [row, Math.abs(row.entry.cents)]));
+  const spent = purchases.filter((purchase) => cashCents(purchase) > 0 && !matched.has(`purchase:${purchase.id}`)).sort((a, b) => a.date.localeCompare(b.date));
+  for (const purchase of spent) {
+    let cents = cashCents(purchase);
+    for (const [row, held] of left) {
+      if (row.entry.date > purchase.date) continue;
+      const part = Math.min(cents, held);
+      left.set(row, held - part);
+      cents -= part;
+    }
+  }
+  return left;
+}
+
 // What the bank tells is never copied into a record: a note that comes later explains its line, and the expense leaves by itself.
 export function readStatements({ statements, decisions, purchases, bills, incomes, boxes = [], moves = [], people = [], cards = [], settled = new Set() }) {
   const { rows: read, duplicates, joined } = reconcile({ accounts: statements, purchases, bills: withOpenBills(bills, statements), incomes, decisions, people: people.map(({ name }) => name) });
@@ -93,6 +113,7 @@ export function readStatements({ statements, decisions, purchases, bills, income
   // A paid bill already counts, so no purchase joined to it does.
   const hidden = new Set(joined.flatMap((record) => [...(paysBill(record) ? [record.id] : []), ...purchasesIn(record).map(({ id }) => id)]));
   const isSettled = joined.filter((record) => purchasesIn(record).some(({ id }) => settled.has(id))).map(({ id }) => id);
+  const left = cashLeft(rows, purchases.filter(({ id }) => !hidden.has(id)));
   return {
     rows,
     moves: found,
@@ -101,8 +122,8 @@ export function readStatements({ statements, decisions, purchases, bills, income
     // The purchases one expense stands for, under the id of the one that is shown and counted.
     joined: new Map(joined.map((record) => [record.id, purchasesIn(record)])),
     hidden,
-    purchases: rows.filter(isBankExpense).map((row) => {
-      const [name, cents] = [nameOfEntry(row.entry), Math.abs(row.entry.cents)];
+    purchases: rows.filter((row) => isBankExpense(row) && left.get(row) !== 0).map((row) => {
+      const [name, cents] = [nameOfEntry(row.entry), left.get(row) ?? Math.abs(row.entry.cents)];
       return { id: idOf(row.key), store: name, date: row.entry.date, totalCents: cents, lines: [{ category: categoryOf(row, name, decisions, purchases), cents }] };
     }),
     incomes: rows.filter(isBankIncome).map(({ key, entry }) => ({ id: idOf(key), name: nameOfEntry(entry), date: entry.date, cents: entry.cents, monthly: false }))
