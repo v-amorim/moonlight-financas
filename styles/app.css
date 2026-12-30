@@ -209,7 +209,28 @@ span.pay { display: grid; flex: none; place-items: center; width: 68px; }
 #opening { position: fixed; z-index: 1; inset: 0; background: var(--bg); overflow: hidden; }
 #opening.leaving { pointer-events: none; }
 #opening canvas { width: 100%; height: 100%; }
-#opening .moon { position: absolute; top: calc(50% - 80px); left: calc(50% - 80px); width: 160px; height: 160px; stroke: none; }
+#opening :is(.moon, .eclipse) { position: absolute; top: calc(50% - 80px); left: calc(50% - 80px); width: 160px; height: 160px; stroke: none; }
+#opening.ready:not(.leaving) { cursor: pointer; }
+#opening .skip { position: absolute; inset: auto 0 40px; margin: 0; font-size: 13px; text-align: center; color: var(--on-surface-muted); animation: fade .3s; }
+.eclipse { overflow: visible; }
+.eclipse stop { stop-color: var(--warning); }
+.eclipse .warm { opacity: 0; }
+.eclipse .corona { opacity: .3; }
+.eclipse .rays { opacity: 0; }
+.eclipse :is(.warm, .corona, .passing, .rays) { transform-box: fill-box; transform-origin: center; }
+.eclipse .passing { transform: scale(.763); }
+.sunlit { fill: var(--warning); }
+.moonlit { fill: var(--secondary); }
+.shadow { fill: color-mix(in srgb, var(--secondary) 30%, var(--bg)); }
+.sign { stroke: none; }
+.rays { stroke: var(--warning); stroke-width: 2; }
+.craters { fill: color-mix(in srgb, var(--secondary) 76%, var(--bg)); }
+small .sign { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+.signs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.signs label { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 48px; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--on-surface-muted); cursor: pointer; }
+.signs .sign { width: 20px; height: 20px; }
+.signs label:has(:checked) { background: var(--surface-3); color: var(--primary-70); outline: 2px solid var(--primary); }
+.signs label:has(:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
 .gate { display: grid; grid-template-rows: 1fr auto; min-height: 100dvh; }
 .gate .sky { display: grid; place-items: center; align-content: center; gap: var(--space-6); }
 .gate h1 { position: relative; font-size: 24px; }
@@ -365,7 +386,18 @@ a.panel:active, a.row:active, button.row:active, a.cap:active, .row:has(> a:acti
   .row > :is(.switch, .tick) { appearance: auto; }
   #popup button:focus { outline: 2px solid; }
 }
+@keyframes pass { 0%, 11% { transform: translate(135px, -115px); animation-timing-function: cubic-bezier(.45, 0, .25, 1); } 81%, 100% { transform: scale(.763); } }
+@keyframes withdraw { 0%, 50% { opacity: 1; transform: none; } 73%, 100% { opacity: 0; transform: scale(.9); } }
+@keyframes darken { 0%, 27% { opacity: 0; } 65%, 100% { opacity: 1; } }
+@keyframes cool { 0%, 42% { opacity: .3; } 77%, 100% { opacity: 0; } }
+@keyframes corona { 0%, 71% { opacity: 0; transform: scale(.82); animation-timing-function: cubic-bezier(.05, .7, .1, 1); } }
 @media (prefers-reduced-motion: no-preference) {
+  .eclipse { animation: fade .25s; }
+  .eclipse .rays { animation: withdraw 2.6s both; }
+  .eclipse .passing { animation: pass 2.6s both; }
+  .eclipse .shadow { animation: darken 2.6s both; }
+  .eclipse .warm { animation: cool 2.6s both; }
+  .eclipse .corona { animation: corona 2.6s both; }
   .btn:active:not(:disabled) { scale: .96; }
   .landing :is(#page > :not(.tabs), .beside, #page > .tabs::before) { transition: transform var(--motion-slow) var(--ease); }
   .landing #page > .tabs::before { transition: transform var(--motion-slow) var(--ease); }

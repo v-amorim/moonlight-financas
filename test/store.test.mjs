@@ -627,10 +627,10 @@ test("the statement asks which box the money went to, counts the answer once, an
   const id = openBox(store, "Viagem", 10000);
   const file = statement(invested("1", "2026-12-05", -30000), invested("2", "2026-12-10", 5000), invested("3", "2026-12-01", -700));
   store.saveStatement(file);
-  assert.deepEqual([asked(store).length, store.box(id).cents, leftWith(store)], [2, 10000, 0], "the day the box was typed in is already in its value");
+  assert.deepEqual([asked(store).length, store.box(id).cents, leftWith(store)], [2, 10000, -25700], "the money left the month before anyone says which box, and the day the box was typed in is already in its value");
   const [put, take] = asked(store);
   const undo = store.answer(decide(put, put.candidates[0]));
-  assert.deepEqual([store.box(id).cents, leftWith(store), asked(store).length], [40000, -30000, 1]);
+  assert.deepEqual([store.box(id).cents, leftWith(store), asked(store).length], [40000, -25700, 1]);
   store.saveStatement(structuredClone(file));
   assert.equal(store.box(id).cents, 40000);
   store.answer(decide(take, { status: "transfer" }));
@@ -638,7 +638,7 @@ test("the statement asks which box the money went to, counts the answer once, an
   store.saveMove({ box: id, kind: "put", cents: 30000, date: "2026-12-06" });
   assert.equal(store.box(id).cents, 40000, "typed after the answer");
   store.removeBox(id);
-  assert.equal(leftWith(store), -30000);
+  assert.equal(leftWith(store), -25700);
   undo();
   assert.equal(createStore(fromDocuments(store.documents())).statement().rows.length, 3);
 });
@@ -658,7 +658,13 @@ test("a move the bank told changes its box or leaves the boxes, and the statemen
   undo();
   assert.deepEqual(held(), [30000, 0, -30000, 0]);
   store.changeBox(id);
-  assert.deepEqual(held(), [0, 0, 0, 0]);
+  assert.deepEqual(held(), [0, 0, -30000, 0], "in no box, but still set aside");
+});
+
+test("money invested in a house with no box leaves the month's balance", () => {
+  const store = open();
+  store.saveStatement(statement(invested("1", "2026-12-05", -400000), invested("2", "2026-12-20", 214007)));
+  assert.deepEqual([leftWith(store), leftWith(store, "2027-01")], [-185993, 0]);
 });
 
 test("a move typed by hand explains one line of the bank, and a house with no box is not asked", () => {

@@ -33,7 +33,7 @@ function drawAll(store, today) {
     ...BOLETOS.flatMap((boleto) => [boletoPage(store, boleto, today), billForm(undefined, today, boleto), expensePage(store, today, null, { boleto })]),
     productPage(), productPage("NotAllowedError"), cartPage({ lines: [] }, store, today), ...CATEGORIES.map((name) => categoryPage(store, name, today)),
     ...PIXES.map((pix) => expensePage(store, today, null, { pix })), billForm(undefined, today), incomeForm(undefined, today, store), goalForm(undefined, today, store),
-    ...store.incomes().map((income) => incomeForm(income, today, store)), settingsPage(store, true, true), personForm(), ...store.people().map(personForm),
+    ...store.incomes().map((income) => incomeForm(income, today, store)), settingsPage(store, true, true), personForm(), ...store.people().map((person) => personForm(person, store.people())),
     boxForm(undefined, store), ...store.boxes().flatMap((box) => [boxPage(box, today), boxPage(box, today, { cents: 1230, from: today }), boxForm(box, store)]),
     ...store.purchases().map((purchase) => purchasePage(purchase, today)), ...store.products().map((product) => pricePage(store.prices(product.id), itemCost(product.id, store, today), today)),
     cardForm(undefined, today, store), ...store.cards().flatMap((card) => [cardForm(card, today, store), invoicePage(store, card.id, today), invoicePage(store, `${card.id}@2030-01`, today)]),

@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { balancePage } from "../src/money-pages.js";
+import { sampleData, sampleReceipt } from "../src/sample.js";
+import { createStore } from "../src/store.js";
+
+const TODAY = "2026-12-29";
+const [NOVEMBER, MONTH, JANUARY] = ["2026-11", "2026-12", "2027-01"];
+const entry = (date, cents, text) => ({ id: `${date}${cents}`, date, cents, kind: cents < 0 ? "debit" : "credit", type: "", text });
+const file = (kind, number, ...entries) => ({ kind, bank: "260", number, currency: "BRL", balanceCents: null, balanceDate: null, entries });
+const paid = (date, cents) => entry(date, -cents, "Pagamento de fatura");
+const account = (...entries) => file("checking", "1234", ...entries);
+
+function house(...cards) {
+  const store = createStore({ ...sampleData(TODAY), purchases: [] });
+  for (const [name, closes, due] of cards) store.saveCard(undefined, { name, closes, due });
+  const ids = store.cards().map(({ id }) => id);
+  return {
+    store, ids,
+    spend: (date, cents, rest) => store.saveExpense({ store: "Loja", category: "Casa", date, cents, ...rest }),
+    send: (...statements) => store.saveStatement({ statements, decisions: [] }),
+    unknown: (...months) => months.map(store.unknownCardCents)
+  };
+}
+
+test("an invoice the app knows nothing of leaves the balance, in the month it was due", () => {
+  const { store, send, unknown } = house();
+  const left = () => Number(String(balancePage(store, TODAY)).match(/class="big">R\$ ([\d.,]+)/)[1].replace(/\D/g, ""));
+  const before = left();
+  send(account(paid("2026-12-03", 150000), paid("2026-12-15", 65300)));
+  assert.deepEqual([unknown(MONTH, JANUARY), before - left()], [[215300, 0], 2153]);
+  assert.match(String(balancePage(store, TODAY)), /Fatura paga/);
+  const early = house(["Azul", 25, 2]);
+  early.send(account(paid("2026-12-30", 50000)));
+  assert.deepEqual(early.unknown(MONTH, JANUARY), [0, 50000], "paid days before it was due");
+});
+
+test("a purchase on a card explains its invoice once, however the invoice was paid", () => {
+  const parts = house(["Azul", 1, 10]);
+  parts.spend("2026-10-20", 100000, { card: parts.ids[0] });
+  parts.send(account(paid("2026-11-10", 40000), paid("2026-11-28", 60000)));
+  assert.deepEqual(parts.unknown(NOVEMBER, MONTH), [0, 0], "in two payments, the second near the next invoice");
+  const late = house(["Azul", 1, 5], ["Verde", 1, 12]);
+  late.spend("2026-10-20", 50000, { card: late.ids[0] });
+  late.send(account(paid("2026-11-10", 50000)));
+  assert.deepEqual(late.unknown(NOVEMBER, MONTH), [0, 0], "late, near another card's day");
+  const other = house(["Azul", 25, 2], ["Verde", 8, 15]);
+  other.spend("2026-12-10", 20000, { card: other.ids[0] });
+  other.spend("2026-12-10", 7000, { card: other.ids[1] });
+  other.send(account(paid("2026-12-30", 50000)));
+  assert.deepEqual(other.unknown(JANUARY), [30000], "another card's invoice, weeks away, explains nothing");
+  const note = house();
+  note.store.saveReceipt(note.store.draftReceipt({ ...sampleReceipt(TODAY), issuedAt: "2026-11-20T10:00:00-03:00", payments: [{ method: "Cartão de Crédito", cents: 18000 }] }));
+  note.send(account(paid("2026-12-10", 50000)));
+  assert.deepEqual(note.unknown(MONTH), [32000], "a note paid with credit, with no card chosen");
+});
+
+test("the card's own file explains the payment, with or without the line that says it was received", () => {
+  for (const received of [[], [entry("2026-12-10", 90000, "Pagamento recebido")]]) {
+    const { send, unknown } = house();
+    send(account(paid("2026-12-10", 90000)), file("card", "9876", entry("2026-11-20", -60000, "LOJA AZUL"), entry("2026-12-12", -5000, "LOJA VERDE"), ...received));
+    assert.deepEqual(unknown(MONTH), [30000]);
+  }
+});
+
+test("an expense with no payment told, which the statement does not show, was on the card and counts once", () => {
+  const { store, spend, send, unknown } = house();
+  spend("2026-12-05", 20000);
+  spend("2026-12-06", 7000);
+  spend("2026-12-07", 3000, { payment: {} });
+  spend("2026-11-30", 1000);
+  spend("2026-12-11", 500);
+  send(account(entry("2026-12-01", -100, "Compra no débito - PADARIA"), entry("2026-12-06", -7000, "Compra no débito - LOJA"), paid("2026-12-10", 90000)));
+  assert.deepEqual(unknown(MONTH), [70000]);
+  store.saveStatement({ statements: [file("checking", "5678", entry("2026-12-05", -20000, "Compra no débito - LOJA"))], decisions: [] });
+  assert.deepEqual(unknown(MONTH), [90000], "the other person's account paid it");
+
+  const two = house();
+  two.spend("2026-12-05", 10000);
+  two.spend("2026-12-06", 30000);
+  two.send(account(entry("2026-12-01", -100, "Compra no débito - PADARIA"), paid("2026-12-10", 10000), paid("2026-12-11", 30000)));
+  assert.deepEqual(two.unknown(MONTH), [0], "each payment takes only what it needs");
+});
+
+test("two records of one purchase explain an invoice as one", () => {
+  const { store, spend, send, unknown } = house();
+  spend("2026-12-05", 10000);
+  spend("2026-12-05", 10000);
+  const [pair] = store.duplicates();
+  store.answerDuplicate(pair, true);
+  send(account(entry("2026-12-01", -100, "Compra no débito - PADARIA"), paid("2026-12-10", 50000)));
+  assert.deepEqual(unknown(MONTH), [40000]);
+});

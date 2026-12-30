@@ -43,7 +43,8 @@ export function createStore(house) {
   const readBank = (more = { statements: [], decisions: [] }) => readStatements({
     statements: [...sealed.statements, ...more.statements], decisions: [...inOrder(sealed.decisions), ...more.decisions],
     purchases: ownPurchases(), bills: sealed.bills, incomes: sealed.incomes.filter((income) => !isVoucher(income)),
-    boxes: sealed.boxes, moves: sealed.moves, people: sealed.people
+    boxes: sealed.boxes, moves: sealed.moves, people: sealed.people,
+    cards: sealed.cards, settled: new Set(sealed.payments.map(({ id }) => id))
   });
   const bank = () => (kept ??= readBank());
   // An expense read from a bank slip or a Pix is sealed like the statement.
@@ -207,6 +208,7 @@ export function createStore(house) {
     goals: allGoals,
     boxes: allBoxes,
     moves: allMoves,
+    unknownCardCents: (month) => bank().unknownPayments.filter((payment) => payment.month === month).reduce((all, { cents }) => all + cents, 0),
     people: () => sealed.people,
     vouchers: allVouchers,
     voucherCents: (voucher, today) => voucherCents(voucher, voucherHouse(today)),

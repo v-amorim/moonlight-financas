@@ -118,7 +118,7 @@ export function dueSoon(bills, today) {
 // A voucher pays only for food, so it never adds to what is left of the month.
 export const monthIncomes = (incomes, month) => incomes.filter((income) => !isVoucher(income)).filter(({ date, monthly }) => (monthly ? monthOf(date) <= month : monthOf(date) === month));
 
-export function monthBalance({ bills, incomes, moves = [], spentCents, month }) {
+export function monthBalance({ bills, incomes, moves = [], spentCents, unknownCents = 0, month }) {
   const { putCents, takeCents } = movedIn(moves, month);
   const own = monthBills(bills, month);
   const total = (entries) => entries.reduce((all, entry) => all + entry.cents, 0);
@@ -131,7 +131,7 @@ export function monthBalance({ bills, incomes, moves = [], spentCents, month }) 
     .reduce((all, { bill }) => all + yearShare(bill, month).savedCents, 0);
   return {
     incomes: earned, incomeCents, billCount: own.length, billCents, savings, savingCents, savedCents, spentCents, putCents, takeCents,
-    leftCents: incomeCents - billCents + savedCents - savingCents - spentCents - putCents + takeCents
+    leftCents: incomeCents - billCents + savedCents - savingCents - spentCents - unknownCents - putCents + takeCents
   };
 }
 

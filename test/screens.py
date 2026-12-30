@@ -1100,8 +1100,8 @@ def case_statement_boxes(page, url):
     page.get_by_role("button", name="Salvar extrato").click()
     page.goto(f"{url}#saldo")
     expect(page.locator("a.row", has_text="Viagem")).to_contain_text("300,00")
-    expect(page.locator("#page .row", has_text="Guardou 300,00")).to_contain_text("− 300,00")
-    assert reais(page.locator(".big")) == before - 300
+    expect(page.locator("#page .row", has_text="Guardou 300,00 e resgatou 150,00")).to_contain_text("− 150,00")
+    assert reais(page.locator(".big")) == before - 150, "money taken back counts even out of the boxes"
 
     page.locator("a.row", has_text="Viagem").click()
     told, dialog = page.locator("#page .card .row"), page.locator("#which")
@@ -1125,7 +1125,7 @@ def case_statement_boxes(page, url):
     expect(page.locator("#toast")).to_contain_text("Fora das caixinhas")
     expect(page.locator(".big")).to_have_text("R$ 0,00")
     page.goto(f"{url}#saldo")
-    assert reais(page.locator(".big")) == before
+    assert reais(page.locator(".big")) == before - 150, "in no box, but still set aside"
 
 
 def case_cdi(page, url):
@@ -1757,9 +1757,18 @@ def case_owners_and_vouchers(page, url):
         page.get_by_role("button", name="Nova pessoa").click()
         expect(page.get_by_label("Nome")).to_be_focused()
         page.keyboard.type(name)
+        expect(page.get_by_role("radio", name="Sol" if name == "Ana" else "Lua")).to_be_checked()
+        check_sizes(page)
         page.keyboard.press("Enter")
         expect(section(page, "Pessoas da casa").get_by_role("link", name=name)).to_be_visible()
     check_sizes(page)
+    for name, picture in (("Ana", "Lua"), ("Davi", "Sol")):
+        page.get_by_role("link", name=name).click()
+        page.locator(".signs label", has_text=picture).click()
+        page.get_by_role("button", name="Salvar").click()
+        page.get_by_role("link", name=name).click()
+        expect(page.get_by_role("radio", name=picture)).to_be_checked()
+        page.goto(f"{url}#ajustes")
     page.get_by_role("button", name="Nova pessoa").click()
     page.keyboard.type("Ana")
     page.keyboard.press("Enter")
@@ -1770,10 +1779,12 @@ def case_owners_and_vouchers(page, url):
     before = reais(left)
     salary = page.locator("a.row", has_text="Salário")
     expect(salary).to_contain_text("Da casa, dia")
+    expect(salary.locator("small .sign .shadow")).to_be_visible()
     salary.click()
     choose(page, "De quem", "Ana")
     page.get_by_role("button", name="Salvar").click()
     expect(salary).to_contain_text("Ana, dia")
+    expect(salary.locator("small .sign .moonlit")).to_be_visible()
 
     held = page.get_by_label("Saldo hoje")
     for owner, cents in (("Ana", "41230"), ("Davi", "10000")):
@@ -2541,7 +2552,7 @@ def case_cannot_start(page, url):
 
 
 def case_opening(page, url):
-    """While the app loads the sky turns and the moon changes, then the moon lands on the one at the top of Início."""
+    """The moon covers the sun even when the app loads first, a tap skips the rest, and the eclipse lands on the moon at the top of Início."""
     slow = "export const connect = () => new Promise((done) => setTimeout(done, 1500, null));"
     page.context.route("**/src/firebase.js", lambda route: route.fulfill(body=slow, content_type="text/javascript"))
     opening = page.locator("#opening")
@@ -2554,11 +2565,28 @@ def case_opening(page, url):
     assert page.evaluate(sky) != first, "the sky stands still"
     page.wait_for_function("document.querySelector('#opening.leaving')")
     top = page.locator(".top .moon")
-    landing = page.evaluate("""() => new Promise(done => { const moon = document.querySelector("#opening .moon"); let last; const watch = () => { if (!moon.isConnected) return done(last); const r = moon.getBoundingClientRect(); last = [r.x, r.y, r.width]; requestAnimationFrame(watch); }; watch(); })""")
+    landing = page.evaluate("""() => new Promise(done => { const moon = document.querySelector("#opening .eclipse"); let last; const watch = () => { if (!moon.isConnected) return done(last); const r = moon.getBoundingClientRect(); last = [r.x, r.y, r.width]; requestAnimationFrame(watch); }; watch(); })""")
     expect(opening).to_have_count(0)
     expect(top).to_be_visible()
     rest = top.bounding_box()
     assert abs(landing[0] - rest["x"]) < 12 and abs(landing[1] - rest["y"]) < 12 and landing[2] < 48, (landing, rest)
+    page.context.unroute("**/src/firebase.js")
+    page.reload(wait_until="commit")
+    hint = opening.locator(".skip")
+    expect(hint).to_have_text("Clique para pular")
+    box = hint.bounding_box()
+    assert box["y"] + box["height"] <= 844 and hint.evaluate("e => e.scrollWidth <= innerWidth"), box
+    lasted = page.evaluate("""() => new Promise(done => { const from = performance.now(); const watch = () => document.querySelector("#opening:not(.leaving)") ? requestAnimationFrame(watch) : done(performance.now() - from); watch(); })""")
+    assert lasted > 500, "the eclipse is cut short"
+    expect(opening).to_have_count(0)
+    for skip in (lambda: opening.click(position={"x": 30, "y": 60}), lambda: page.keyboard.press("Enter")):
+        page.reload(wait_until="commit")
+        expect(hint).to_be_visible()
+        skip()
+        page.wait_for_function("!document.querySelector('#opening:not(.leaving)')", timeout=300)
+        expect(page.locator("h1, .top b").first).to_be_visible()
+        expect(opening).to_have_count(0)
+    page.context.route("**/src/firebase.js", lambda route: route.fulfill(body=slow, content_type="text/javascript"))
     page.set_viewport_size({"width": 1440, "height": 900})
     page.emulate_media(reduced_motion="reduce")
     page.reload(wait_until="commit")
@@ -2566,7 +2594,7 @@ def case_opening(page, url):
     page.wait_for_timeout(300)
     first = page.evaluate(sky)
     page.wait_for_timeout(200)
-    assert page.evaluate(sky) == first and opening.locator("animate").count() == 0, "reduced motion still moves"
+    assert page.evaluate(sky) == first and not page.evaluate("document.querySelector('#opening').getAnimations({ subtree: true }).length"), "reduced motion still moves"
     expect(opening).to_have_count(0)
     expect(page.locator("#side")).to_be_visible()
 
@@ -2592,6 +2620,9 @@ def run_case(name, url):
             "--headless=new", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", f"--use-file-for-fake-video-capture={PICTURE}"])
         page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
         page.set_default_timeout(4000)
+        # Every other case starts past the opening, the way a person does: with a tap.
+        if name != "opening":
+            page.add_init_script("""new MutationObserver(() => document.querySelector("#opening.ready:not(.leaving)")?.click()).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] })""")
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("requestfailed", lambda request: "ERR_ABORTED" not in request.failure and errors.append(f"{request.failure} {request.url}"))
         page.on("response", lambda response: response.status >= 400 and "favicon" not in response.url and errors.append(f"{response.status} {response.url}"))

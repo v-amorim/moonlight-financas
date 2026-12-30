@@ -1,3 +1,4 @@
+import { unknownPayments } from "./card-payments.js";
 import { guessCategory } from "./categories.js";
 import { daysBetween } from "./format.js";
 import { ACCOUNT_LATE_DAYS, compareNames, reconcile, shopWords } from "./matching.js";
@@ -53,6 +54,7 @@ export const isBankExpense = ({ status, refundedBy }) => status === "new" && !re
 export const isBankIncome = ({ status, record }) => status === "income" && !record;
 
 const kindOfMove = ({ cents }) => (cents < 0 ? "put" : "take");
+const moveOf = ({ key, entry }, box) => ({ id: idOf(key), box, kind: kindOfMove(entry), cents: Math.abs(entry.cents), date: entry.date });
 
 // The bank says money was invested or taken back, and only the person knows which box. A move typed by hand explains its line.
 function readBoxes(rows, boxes, moves) {
@@ -64,15 +66,20 @@ function readBoxes(rows, boxes, moves) {
     return typed && free.delete(typed);
   }
   const found = rows.filter((row) => row.status === "box" && !claim(row))
-    .map(({ key, box, entry }) => ({ id: idOf(key), box, kind: kindOfMove(entry), cents: Math.abs(entry.cents), date: entry.date }));
+    .map((row) => moveOf(row, row.box));
   // What a box held when it was typed in already counts the moves up to that day.
   const able = ({ entry }) => boxes.filter(({ since }) => since < entry.date);
-  const isAsked = (row) => row.isInvestment && able(row).length > 0 && !claim(row);
-  return { found, rows: rows.map((row) => (isAsked(row) ? { ...row, status: "ask", reason: "which-box", candidates: able(row).map(({ id }) => ({ status: "box", box: id })) } : row)) };
+  // Money set aside left the month even when no box of the house holds it.
+  const loose = rows.filter((row) => row.status === "transfer" && row.isInvestment && !claim(row));
+  const asked = new Set(loose.filter((row) => !row.isAnswered && able(row).length > 0));
+  return {
+    found: [...found, ...loose.map((row) => moveOf(row, null))],
+    rows: rows.map((row) => (asked.has(row) ? { ...row, status: "ask", reason: "which-box", candidates: able(row).map(({ id }) => ({ status: "box", box: id })) } : row))
+  };
 }
 
 // What the bank tells is never copied into a record: a note that comes later explains its line, and the expense leaves by itself.
-export function readStatements({ statements, decisions, purchases, bills, incomes, boxes = [], moves = [], people = [] }) {
+export function readStatements({ statements, decisions, purchases, bills, incomes, boxes = [], moves = [], people = [], cards = [], settled = new Set() }) {
   const { rows: read, duplicates, joined } = reconcile({ accounts: statements, purchases, bills: withOpenBills(bills, statements), incomes, decisions, people: people.map(({ name }) => name) });
   const { rows, found } = readBoxes(read, boxes, moves);
   const byKey = new Map(purchases.map((purchase) => [`purchase:${purchase.id}`, purchase]));
@@ -83,14 +90,17 @@ export function readStatements({ statements, decisions, purchases, bills, income
   const isQuestion = ({ records: [first, second] }) => (second.kind === "bill"
     ? paidBills.has(second.key) && !first.isNote && !paysBill(first)
     : !(isPix(first.id) && isPix(second.id)));
+  // A paid bill already counts, so no purchase joined to it does.
+  const hidden = new Set(joined.flatMap((record) => [...(paysBill(record) ? [record.id] : []), ...purchasesIn(record).map(({ id }) => id)]));
+  const isSettled = joined.filter((record) => purchasesIn(record).some(({ id }) => settled.has(id))).map(({ id }) => id);
   return {
     rows,
     moves: found,
+    unknownPayments: unknownPayments({ rows, purchases: purchases.filter(({ id }) => !hidden.has(id)), settled: new Set([...settled, ...isSettled]), cards }),
     duplicates: duplicates.filter(isQuestion),
     // The purchases one expense stands for, under the id of the one that is shown and counted.
     joined: new Map(joined.map((record) => [record.id, purchasesIn(record)])),
-    // A paid bill already counts, so no purchase joined to it does.
-    hidden: new Set(joined.flatMap((record) => [...(paysBill(record) ? [record.id] : []), ...purchasesIn(record).map(({ id }) => id)])),
+    hidden,
     purchases: rows.filter(isBankExpense).map((row) => {
       const [name, cents] = [nameOfEntry(row.entry), Math.abs(row.entry.cents)];
       return { id: idOf(row.key), store: name, date: row.entry.date, totalCents: cents, lines: [{ category: categoryOf(row, name, decisions, purchases), cents }] };

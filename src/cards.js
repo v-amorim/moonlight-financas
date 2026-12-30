@@ -3,7 +3,7 @@ import { addMonths, dateIn, longDate, monthName, monthOf, MONTHS, reais } from "
 import { html, icon } from "./html.js";
 import { creditCents, installmentsOf, invoiceMonth, invoicesIn } from "./installments.js";
 import { amount, big, card as box, head, linkRow, minus, section } from "./parts.js";
-import { ownerField, withOwner } from "./people.js";
+import { ownerField, ownerLine, withOwner } from "./people.js";
 
 export const NOT_CREDIT = "Pix ou débito";
 export const NO_CARD = "Sem cartão";
@@ -38,7 +38,7 @@ export const voucherPayment = (store, able, chosen) => able.length > 1 && sectio
 export const lastCard = (store) => store.card(store.purchases().find(({ card }) => store.card(card))?.card) ?? store.cards()[0];
 
 export const cardsSection = (store) => html`${store.cards().length > 0 && section("Cartões", box(store.cards().map((card) =>
-  linkRow(`cartao/${card.id}`, card.name, icon("next"), withOwner(store, card, `Fecha dia ${card.closes}, vence dia ${card.due}`), "card"))))}
+  linkRow(`cartao/${card.id}`, card.name, icon("next"), ownerLine(store, card, `Fecha dia ${card.closes}, vence dia ${card.due}`), "card"))))}
   <button type="button" class="btn" data-go="cartao">Novo cartão</button>`;
 
 export function invoiceOfToday({ closes, due }, today) {
@@ -66,7 +66,7 @@ export function cardForm(card, today, store) {
 const dueText = (date, today) => `${date < today ? "Venceu" : "Vence"} ${date === today ? "hoje" : `dia ${dayOf(date)}`}`;
 
 export const invoiceRows = (store, invoices, today) => invoices.map(({ card, date, cents }) =>
-  linkRow(`fatura/${card.id}`, `Fatura do ${card.name}`, minus(cents), withOwner(store, card, dueText(date, today)), "card"));
+  linkRow(`fatura/${card.id}`, `Fatura do ${card.name}`, minus(cents), ownerLine(store, card, dueText(date, today)), "card"));
 
 // An invoice's address is its card, and its month when it is not this one.
 export function findInvoice(store, address = "") {

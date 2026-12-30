@@ -2,7 +2,7 @@ import { dateField } from "./fields.js";
 import { longDate, money } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { amount, big, card, head, linkRow, minus, pictureOf, plus, row, section, sum } from "./parts.js";
-import { ownerField, ownerText, withOwner } from "./people.js";
+import { ownerField, ownerLine } from "./people.js";
 import { isFromBank, nameOfEntry } from "./statements.js";
 
 const MOVES = {
@@ -14,7 +14,7 @@ const MOVES = {
 const pictureOfBox = ({ name }) => pictureOf(name, "box");
 
 export const boxesSection = (store) => html`${store.boxes().length > 0 && html`<section><h2 class="sec between"><span>Caixinhas</span>${amount(sum(store.boxes()))}</h2>
-    ${card(store.boxes().map((box) => linkRow(`guardado/${box.id}`, box.name, amount(box.cents), ownerText(store, box), pictureOfBox(box))))}</section>`}
+    ${card(store.boxes().map((box) => linkRow(`guardado/${box.id}`, box.name, amount(box.cents), ownerLine(store, box), pictureOfBox(box))))}</section>`}
   <button type="button" class="btn" data-go="caixinha">Nova caixinha</button>`;
 
 // What went into the boxes and came out of them in the month. What they earned stays out of it.
@@ -58,7 +58,7 @@ export const bankMoveChoice = ({ entry, box, boxes }, store, today) => html`${ca
   row(nameOfEntry(entry), amount(Math.abs(entry.cents)), `No extrato, ${longDate(entry.date, today).toLowerCase()}`, "wallet"),
   boxes.map((each) => (each.id === box
     ? row(each.name, icon("check"), "Está nesta", pictureOfBox(each))
-    : row(each.name, html`<button class="btn small" value="${each.id}">É esta</button>`, ownerText(store, each), pictureOfBox(each))))])}
+    : row(each.name, html`<button class="btn small" value="${each.id}">É esta</button>`, ownerLine(store, each), pictureOfBox(each))))])}
   <button class="btn" value="none">Nenhuma</button>`;
 
 export const moveDate = (today, date = today) => html`<label class="row">${icon("date")}<span>Data</span>${dateField("date", date, today)}</label>`;
@@ -73,7 +73,7 @@ export function movedText(kind, cents, name) {
 // Ticked boxes are the goal's. One that serves another goal says so, since a tick here takes it from there.
 export function goalBoxes(store, goal) {
   const other = (box) => box.goal && box.goal !== goal?.id && store.goal(box.goal);
-  const sub = (box) => withOwner(store, box, other(box) ? `Na meta ${other(box).name}` : "");
+  const sub = (box) => ownerLine(store, box, other(box) ? `Na meta ${other(box).name}` : "");
   return store.boxes().length > 0 && section("Caixinhas desta meta", card(store.boxes().map((box) => html`<label class="row keep">
     <input type="checkbox" class="tick" name="box" value="${box.id}" ${goal && box.goal === goal.id && "checked"}>
     <span>${box.name}${sub(box) && html`<small>${sub(box)}</small>`}</span>${amount(box.cents)}</label>`)));

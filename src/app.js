@@ -95,7 +95,7 @@ const PAGES = {
   categoria: (slug) => categoryPage(store, categoryOf(slug), today),
   tetos: () => capsPage(store, today),
   ajustes: () => settingsPage(store, showsMoon(), Boolean(account)),
-  pessoa: (id) => personForm(store.person(id)),
+  pessoa: (id) => personForm(store.person(id), store.people()),
   compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id), store.takesCard(id) && store.cards(),
     voucherPayment(store, store.vouchersFor(store.purchase(id)), store.voucherOf(store.purchase(id)))),
   salvo: (id) => samePage(id, store.duplicateOf(id), today, true),
@@ -168,7 +168,7 @@ function showPage() {
   render();
   shownHash = location.hash;
   if (stage === "starting") startOpening();
-  else endOpening($("#page .top .moon"));
+  else endOpening(() => $("#page .top .moon"));
   if (stage !== "open") return;
   scrollTo(0, history.state?.scroll ?? 0);
   const { page, id } = route();
@@ -661,7 +661,7 @@ function savePerson({ dataset: { id } }, fields) {
   const name = fields.get("name").trim();
   const other = ownerNamed(store, name);
   if (name === HOUSE || (other && other !== id)) return toast(`Já existe ${name}. Use outro nome`);
-  finishMoney("Pessoa salva", store.savePerson(id, { name }));
+  finishMoney("Pessoa salva", store.savePerson(id, { name, sign: fields.get("sign") }));
 }
 
 function saveMoney(form, fields) {

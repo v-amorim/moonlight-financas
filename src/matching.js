@@ -477,7 +477,7 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
       ask(debit, "maybe-transfer", [entryCandidate("transfer", edge.col, edge)]);
       ask(edge.col, "maybe-transfer", [entryCandidate("transfer", debit, edge)]);
     }
-    for (const line of [...debits, ...credits]) if (isOpen(line) && !pending.has(line) && isInvestment(line)) result.set(line, { status: "transfer", counterpart: null, isInvestment: true });
+    for (const line of [...debits, ...credits]) if (isOpen(line) && !pending.has(line) && isInvestment(line)) result.set(line, { status: "transfer", counterpart: null });
   }
 
   function markRefunds() {
@@ -563,7 +563,8 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
     const unexplained = { status: line.isDebit ? "new" : "income", record: null };
     const outcome = result.get(line) ?? (pending.has(line) ? { status: "ask", ...pending.get(line) } : unexplained);
     const refund = lines.find((other) => result.get(other)?.status === "refund" && result.get(other).counterpart === key);
-    return { key, account, kind: line.kind, entry, ...(installment && { installment }), ...outcome, ...(refund && { refundedBy: refund.key }) };
+    const isSaving = outcome.status === "transfer" && !outcome.counterpart && isInvestment(line);
+    return { key, account, kind: line.kind, entry, ...(installment && { installment }), ...outcome, ...(isSaving && { isInvestment: true, isAnswered: Boolean(line.decision) }), ...(refund && { refundedBy: refund.key }) };
   }
 
   applyDecisions();

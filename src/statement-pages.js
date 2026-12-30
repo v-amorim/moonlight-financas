@@ -1,7 +1,7 @@
 import { longDate, money, monthName, monthOf } from "./format.js";
 import { html, icon } from "./html.js";
 import { amount, big, card, head, linkRow, panel, pictureOf, plural, row, section } from "./parts.js";
-import { ownerText } from "./people.js";
+import { ownerLine } from "./people.js";
 import { idOf, isBankExpense, isBankIncome, nameOfEntry } from "./statements.js";
 
 export const isDoubt = ({ status }) => status === "ask";
@@ -41,7 +41,7 @@ function boxPanel({ key, entry, candidates }, today, store) {
   return panel(ask, html`${row(nameOfEntry(entry), amount(Math.abs(entry.cents)), `No extrato, ${entry.cents < 0 ? "saiu" : "entrou"} ${day(entry.date, today)}`, "wallet")}
     ${candidates.map(({ box: id }, i) => {
       const box = store.box(id);
-      return row(box.name, button(yes, i, "small"), ownerText(store, box), pictureOf(box.name, "box"));
+      return row(box.name, button(yes, i, "small"), ownerLine(store, box), pictureOf(box.name, "box"));
     })}
     <div class="answers">${button(no, "no")}</div>`);
 }

@@ -10,7 +10,7 @@ import { balanceSpent, invoicesIn, splitIn } from "./installments.js";
 import { aboveAverage, againstAverage, billPlan, dueSoon, goalPlan, listBills, monthBalance, nextPayments, spendingReport } from "./money.js";
 import { plain } from "./names.js";
 import { amount, big, card, empty, head, linkRow, minus, panel, pictureOf, plural, row, section } from "./parts.js";
-import { ownerField, ownerText, withOwner } from "./people.js";
+import { ownerField, ownerLine } from "./people.js";
 import { isVoucher, OTHER_INCOME, typeOf } from "./vouchers.js";
 
 const track = (share) => html`<div class="track"><i style="width:${Math.min(100, share)}%"></i></div>`;
@@ -98,9 +98,10 @@ export function balancePage(store, today) {
   const month = monthOf(today);
   const cards = store.cards();
   const { spentCents, mealCents } = balanceSpent(store.purchases(), month, cards);
+  const unknownCents = store.unknownCardCents(month);
   const [split, splitNext] = [month, addMonths(month, 1)].map((each) => splitIn(store.purchases(), each, cards));
   const invoices = invoicesIn(store.purchases(), month, cards);
-  const { incomes, billCount, billCents, savings, savingCents, savedCents, leftCents, ...moved } = monthBalance({ bills: store.bills(), incomes: store.incomes(), moves: store.moves(), spentCents, month });
+  const { incomes, billCount, billCents, savings, savingCents, savedCents, leftCents, ...moved } = monthBalance({ bills: store.bills(), incomes: store.incomes(), moves: store.moves(), spentCents, unknownCents, month });
   const [first, ...others] = savings;
   const saving = first && linkRow(others.length ? "contas" : `conta/${first.bill.id}`, "Para guardar", minus(savingCents),
     others.length ? plural(savings.length, "conta do ano", "contas do ano") : `${first.bill.name}, em ${lower(first.until, today)}`, "goal");
@@ -108,17 +109,18 @@ export function balancePage(store, today) {
   const later = store.incomes().filter((income) => !isVoucher(income) && monthOf(income.date) > month);
   const day = ({ date }) => `dia ${Number(date.slice(8))}`;
   const hasOwners = store.people().length > 0;
-  const vouchers = store.vouchers().map((voucher) => linkRow(`entrada/${voucher.id}`, voucher.name, amount(store.voucherCents(voucher, today)), ownerText(store, voucher), voucher.name === "Vale refeição" ? "bag" : "cart"));
+  const vouchers = store.vouchers().map((voucher) => linkRow(`entrada/${voucher.id}`, voucher.name, amount(store.voucherCents(voucher, today)), ownerLine(store, voucher), voucher.name === "Vale refeição" ? "bag" : "cart"));
   const earned = incomes.length > 1 || hasOwners
-    ? incomes.map((income) => linkRow(`entrada/${income.id}`, income.name, amount(income.cents), hasOwners ? withOwner(store, income, day(income)) : `Entrada, ${day(income)}`, "wallet"))
+    ? incomes.map((income) => linkRow(`entrada/${income.id}`, income.name, amount(income.cents), hasOwners ? ownerLine(store, income, day(income)) : `Entrada, ${day(income)}`, "wallet"))
     : incomes.map((income) => linkRow(`entrada/${income.id}`, "Entradas", amount(income.cents), `${income.name}, ${day(income)}`, "wallet"));
   return html`<h1>Saldo e metas</h1><div class="split"><div class="stack">
       ${big(`${leftCents < 0 ? "Falta" : "Sobra"} em ${lower(month, today)}`, reais(Math.abs(leftCents)))}
       ${card([earned.length ? earned : linkRow("entrada", "Entradas", amount(0), "Nenhuma ainda", "wallet"),
-        later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, withOwner(store, income, `Entra em ${longDate(income.date, today)}`), "wallet")),
+        later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, ownerLine(store, income, `Entra em ${longDate(income.date, today)}`), "wallet")),
         linkRow("contas", "Contas", minus(billCents - savedCents), billCount ? billText : "Nenhuma conta", "bill"), saving,
         linkRow("compras", "Compras", minus(spentCents - total(split) - total(invoices)), mealCents ? `Fora R$ ${money(mealCents)} pagos com vale` : "", "bag"),
         invoiceRows(store, invoices, today),
+        unknownCents > 0 && row("Fatura paga", minus(unknownCents), "Compras que o app não conhece", "card"),
         split.length + splitNext.length > 0 && linkRow("compras", "Parcelas", minus(total(split)), nextSplit(total(split), total(splitNext), lower(addMonths(month, 1), today)), "list"),
         movedRow(moved)])}
     </div><div class="stack">${vouchers.length > 0 && section("Vales", card(vouchers))}${boxesSection(store)}${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div></div>`;

@@ -1,9 +1,10 @@
-import { moon } from "./charts.js";
 import { html } from "./html.js";
+import { DRAWINGS } from "./signs.js";
 
 const TURN = Math.PI * 2;
-const RADIUS = 72;
-const HALF_CIRCLE = 0.5523;
+// How long the moon takes to cover the sun, the same as in the style sheet.
+const COVER = 2600;
+const LEAST_WAIT = 600;
 const CLEAR = 98;
 const AREA_PER_STAR = 2100;
 const MOST_STARS = 260;
@@ -13,18 +14,11 @@ const FLIGHT = 600;
 const FADE = 500;
 const reducesMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-// The lit part, from none (-1) to the whole moon (1), growing from the right or shrinking to the left. The commands never change, so the shape can move.
-function phase(lit, side) {
-  const [x, bend] = [-lit * RADIUS * side, -lit * RADIUS * HALF_CIRCLE * side].map((value) => value.toFixed(1));
-  const rise = RADIUS * HALF_CIRCLE;
-  return `M0 -${RADIUS}A${RADIUS} ${RADIUS} 0 0 ${side > 0 ? 1 : 0} 0 ${RADIUS}C${bend} ${RADIUS} ${x} ${rise} ${x} 0C${x} -${rise} ${bend} -${RADIUS} 0 -${RADIUS}Z`;
-}
-
-const animate = (name, values, times) => html`<animate attributeName="${name}" values="${values.join(";")}" keyTimes="${times.join(";")}" dur="4s" repeatCount="indefinite" calcMode="spline" keySplines="${times.slice(1).map(() => ".4 0 .2 1").join(";")}"/>`;
-const [NEW, FULL] = [-1, 1];
-const phases = () => html`<svg class="moon" viewBox="-80 -80 160 160" aria-hidden="true"><circle r="${RADIUS}"/>
-  <path d="${phase(NEW, 1)}">${animate("d", [phase(NEW, 1), phase(FULL, 1), phase(FULL, 1)], [0, 0.46, 1])}${animate("opacity", [1, 1, 0, 0], [0, 0.499, 0.5, 1])}</path>
-  <path d="${phase(FULL, -1)}" opacity="0">${animate("d", [phase(FULL, -1), phase(FULL, -1), phase(NEW, -1), phase(NEW, -1)], [0, 0.52, 0.96, 1])}${animate("opacity", [0, 0, 1, 1], [0, 0.499, 0.5, 1])}</path></svg>`;
+const enlarged = (name, times) => html`<g transform="scale(${times.toFixed(3)}) translate(-12 -12)">${DRAWINGS[name]}</g>`;
+// The sun waits, and the full moon passes in front of it until only a ring of light is left.
+const eclipse = html`<svg class="eclipse" viewBox="-80 -80 160 160" aria-hidden="true"><defs><radialGradient id="glow"><stop offset=".3"/><stop offset=".5" stop-opacity=".4"/><stop offset="1" stop-opacity="0"/></radialGradient></defs>
+  <circle class="warm" r="130" fill="url(#glow)"/><circle class="corona" r="130" fill="url(#glow)"/>${enlarged("sun", 56 / 5)}
+  <g class="passing">${enlarged("moon", 57 / 9)}<circle class="shadow" r="58"/></g></svg>`;
 
 // The sky turns around the moon, and each star leaves a trail that grows in the first seconds.
 function drawSky(canvas) {
@@ -62,35 +56,60 @@ function drawSky(canvas) {
 }
 
 let opening = null;
+let startedAt = 0;
 
 export function startOpening() {
   if (opening) return;
+  startedAt = performance.now();
   opening = document.createElement("div");
   opening.id = "opening";
   opening.setAttribute("role", "status");
   opening.ariaLabel = "Abrindo";
-  opening.innerHTML = html`<canvas aria-hidden="true"></canvas>${reducesMotion.matches ? moon(1) : phases()}`;
+  opening.innerHTML = html`<canvas aria-hidden="true"></canvas>${eclipse}`;
   document.body.append(opening);
   const own = opening;
   const draw = drawSky(own.querySelector("canvas"));
-  const start = performance.now();
+  const start = startedAt;
   const frame = (now) => {
     if (!own.isConnected) return;
-    draw((now - start) / 1000);
+    draw(Math.max(0, now - start) / 1000);
     requestAnimationFrame(frame);
   };
   if (reducesMotion.matches) draw(2);
   else requestAnimationFrame(frame);
 }
 
-// The moon flies to `target`, the small one at the top of the page. With no moon to reach, everything fades.
-export function endOpening(target) {
+// The app is ready. The eclipse still ends, unless a tap or a key skips it, and a wait too short to skip says nothing.
+export function endOpening(findTarget) {
   if (!opening) return;
   const own = opening;
   opening = null;
+  const wait = reducesMotion.matches ? 0 : startedAt + COVER - performance.now();
+  if (wait <= 0) return leave(own, findTarget());
+  own.classList.add("ready");
+  if (wait > LEAST_WAIT) own.insertAdjacentHTML("beforeend", html`<p class="skip">${matchMedia("(hover: hover)").matches ? "Clique" : "Toque"} para pular</p>`);
+  const done = new AbortController();
+  const go = () => {
+    done.abort();
+    clearTimeout(timer);
+    leave(own, findTarget());
+  };
+  const timer = setTimeout(go, wait);
+  own.addEventListener("click", go, { signal: done.signal });
+  addEventListener("keydown", (event) => {
+    if (!["Enter", " ", "Escape"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    go();
+  }, { capture: true, signal: done.signal });
+}
+
+// The eclipse flies to `target`, the small moon at the top of the page. With no moon to reach, everything fades.
+function leave(own, target) {
   own.classList.add("leaving");
   own.removeAttribute("role");
-  const flying = own.querySelector(".moon");
+  own.querySelector(".skip")?.remove();
+  const flying = own.querySelector(".eclipse");
   const timing = { duration: FADE, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" };
   const fade = [{ opacity: 1 }, { opacity: 0 }];
   own.querySelector("canvas").animate(fade, timing);
