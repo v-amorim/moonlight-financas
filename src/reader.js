@@ -7,6 +7,7 @@ import { readPicture } from "./key-photo.js";
 import { readProduct } from "./market.js";
 import { parseOfx } from "./ofx.js";
 import { readCamera, readCode } from "./scan.js";
+import { productSays } from "./scan-pages.js";
 
 const KEY_LENGTH = 44;
 const COMPUTER = matchMedia("(min-width: 1024px)");
@@ -42,7 +43,11 @@ export function startReader({ take, takeInvoice, takeHistory, takeStatement, red
     if (!video || COMPUTER.matches || document.hidden) return;
     const stop = new AbortController();
     watching = stop;
-    readCamera(video, stop.signal, "product" in scan.dataset ? readProduct : readCode).then((found) => {
+    const isProduct = "product" in scan.dataset;
+    const say = (isWrong) => { if (isProduct) scan.querySelector(".said").innerHTML = productSays(isWrong); };
+    // A camera opened again starts without the warning of the last one.
+    say(false);
+    readCamera(video, stop.signal, isProduct ? readProduct : readCode, say).then((found) => {
       if (!found) return;
       still = found.still;
       take(found.code);

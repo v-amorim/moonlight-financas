@@ -8,6 +8,8 @@ const LIBRARY = "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/+esm";
 // The bars of an online purchase's note and of a bank slip are drawn in different formats.
 const FORMATS = ["qr_code", "code_128", "itf", "ean_13", "ean_8"];
 const PAUSE = 100;
+const WRONG_SURE = 800;
+const WRONG_GONE = 2000;
 
 let opening = null;
 
@@ -34,10 +36,25 @@ export function readCode(text) {
   return key && (!payment || isPlausibleKey(key)) ? { key } : payment;
 }
 
-export async function findCode(image, read = readCode) {
+async function readCodes(image, read) {
   const codes = await (await getReader()).detect(image);
   const found = codes.map(({ rawValue }) => read(rawValue)).filter(Boolean);
-  return found.find(({ key }) => key) ?? found[0] ?? null;
+  return { code: found.find(({ key }) => key) ?? found[0] ?? null, seen: codes.length > 0 };
+}
+
+export const findCode = async (image, read = readCode) => (await readCodes(image, read)).code;
+
+// Tells when the only codes in sight, for a while, are of another kind. A box can show its QR code a moment before its bars.
+export function watchWrong(tell) {
+  let [since, last, told] = [null, 0, false];
+  return (isWrong, now) => {
+    if (isWrong) {
+      since ??= now;
+      last = now;
+    } else if (since !== null && now - last > WRONG_GONE) since = null;
+    const is = since !== null && last - since >= WRONG_SURE;
+    if (is !== told) tell(told = is);
+  };
 }
 
 function lastFrame(video) {
@@ -47,7 +64,8 @@ function lastFrame(video) {
 }
 
 // Resolves with the first code the camera sees and the picture it was in, or null once the signal aborts.
-export async function readCamera(video, signal, read) {
+export async function readCamera(video, signal, read, onWrong = () => {}) {
+  const watch = watchWrong(onWrong);
   const loading = getReader();
   loading.catch(() => {});
   if (!navigator.mediaDevices) throw Object.assign(new Error("No camera"), { name: "NotFoundError" });
@@ -60,9 +78,10 @@ export async function readCamera(video, signal, read) {
     await video.play();
     await loading;
     while (!signal.aborted) {
-      const code = await findCode(video, read);
+      const { code, seen } = await readCodes(video, read);
       if (signal.aborted) return null;
       if (code) return { code, still: lastFrame(video) };
+      watch(seen, performance.now());
       await new Promise((done) => setTimeout(done, PAUSE));
     }
     return null;

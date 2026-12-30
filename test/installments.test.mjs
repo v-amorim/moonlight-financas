@@ -87,6 +87,46 @@ test("the balance takes a card's purchase in the month of its invoice, and a rem
   assert.equal(spent(MONTH), before[0]);
 });
 
+test("a saved purchase takes a card, changes it, loses it, and each step can be undone", () => {
+  const store = createStore(sampleData(TODAY));
+  store.saveCard(undefined, { name: "Azul", closes: 8, due: 15 });
+  const [{ id }] = store.cards();
+  const spent = (month) => balanceSpent(store.purchases(), month, store.cards()).spentCents;
+  const saved = store.saveExpense({ store: "Loja", category: "Casa", date: "2026-12-20", cents: 9000 });
+  const [now, ahead] = [spent(MONTH), spent("2027-01")];
+  const undo = store.setCard(saved, id);
+  assert.deepEqual([spent(MONTH), spent("2027-01")], [now - 9000, ahead + 9000]);
+  store.setCard(saved, null);
+  assert.equal("card" in store.purchase(saved), false);
+  store.setCard(saved, id);
+  undo();
+  assert.deepEqual([spent(MONTH), spent("2027-01")], [now, ahead]);
+});
+
+test("only a purchase that may have been paid with a card asks for one", () => {
+  const store = createStore(sampleData(TODAY));
+  const expense = { store: "Loja", category: "Casa", date: TODAY, cents: 1000 };
+  const typed = store.saveExpense(expense);
+  assert.equal(store.takesCard(typed), false, "the house has no card");
+  store.saveCard(undefined, { name: "Azul", closes: 8, due: 15 });
+  const [{ id: card }] = store.cards();
+  const boleto = store.saveExpense({ ...expense, payment: {} });
+  const note = (key, method) => store.saveReceipt(store.draftReceipt({ ...sampleReceipt(TODAY), key, payments: [{ method, cents: 18000 }] }));
+  note("credit", CREDIT);
+  note("pix", "Pix");
+  assert.deepEqual([typed, "credit", "pix", boleto, "nobody"].map(store.takesCard), [true, true, false, false, false]);
+  store.setCard("pix", card);
+  assert.equal(store.takesCard("pix"), true, "a card already chosen can be taken away");
+});
+
+test("one time leaves no installments behind", () => {
+  const store = createStore(sampleData(TODAY));
+  const before = store.documents();
+  store.setInstallments("expense-10", 3, MONTH);
+  store.setInstallments("expense-10", 1, MONTH);
+  assert.deepEqual(store.documents(), before);
+});
+
 test("each month ahead lists the purchases behind its total", () => {
   const fridge = buy(300000, [[CREDIT, 300000]], inTimes(3, "2026-11"));
   const phone = buy(10000, [[CREDIT, 10000]], inTimes(2, "2027-01"));

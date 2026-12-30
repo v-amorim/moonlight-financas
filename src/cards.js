@@ -1,15 +1,29 @@
-import { numberField } from "./fields.js";
+import { choiceField, numberField } from "./fields.js";
 import { addMonths, dateIn, longDate, monthName, monthOf, MONTHS, reais } from "./format.js";
 import { html, icon } from "./html.js";
 import { creditCents, installmentsOf, invoiceMonth, invoicesIn } from "./installments.js";
 import { amount, big, card as box, head, linkRow, minus, section } from "./parts.js";
 
 export const NOT_CREDIT = "Pix ou débito";
+export const NO_CARD = "Sem cartão";
 const lower = (month) => MONTHS[month.slice(5) - 1].toLowerCase();
 const dayOf = (date) => Number(date.slice(8));
 
 export const cardNamed = (store, name) => store.cards().find((card) => card.name === name);
-export const fallsText = (card, date) => (card ? `Conta em ${lower(invoiceMonth(card, date))}` : "");
+const countsIn = (month) => `Conta em ${lower(month)}`;
+export const fallsText = (card, date) => (card ? countsIn(invoiceMonth(card, date)) : "");
+
+const creditSection = (installments, name, falls) => section("Pagamento", box(html`${name && html`<label class="row"><span>Cartão<small id="falls">${falls}</small></span>${choiceField("card", name)}</label>`}
+  <label class="row"><span>${name ? "Parcelas" : "Cartão de crédito"}</span>
+  ${numberField({ id: "installments", name: "installments", value: installments?.count ?? 1, min: 1, max: 48, unit: ["vez", "vezes"] })}</label>`));
+
+// A house with no card still says in how many times it paid the note.
+export const notePayment = (installments, card, date) => creditSection(installments, card?.name, fallsText(card, date));
+
+export function savedPayment(purchase, cards) {
+  const card = cards.find(({ id }) => id === purchase.card);
+  return creditSection(purchase.installments, card?.name ?? NO_CARD, countsIn(installmentsOf(purchase, cards)[0]?.month ?? monthOf(purchase.date)));
+}
 
 // The card of the last purchase that has one, since a house tends to repeat it.
 export const lastCard = (store) => store.card(store.purchases().find(({ card }) => store.card(card))?.card) ?? store.cards()[0];

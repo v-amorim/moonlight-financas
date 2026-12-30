@@ -538,7 +538,7 @@ def case_note_without_items(page, url):
 
 def show_code(text):
     """A code reader that sees this text in every picture."""
-    return f"""globalThis.BarcodeDetector = class {{ static getSupportedFormats = async () => ["qr_code", "code_128", "itf", "ean_13", "ean_8"]; detect = async () => [{{ rawValue: "{text}" }}]; }};"""
+    return f"""globalThis.BarcodeDetector = class {{ static getSupportedFormats = async () => ["qr_code", "code_128", "itf", "ean_13", "ean_8"]; detect = async () => (globalThis.isGone ? [] : [{{ rawValue: "{text}" }}]); }};"""
 
 
 POWER_BARS = "83670000001874500000000000000000000000000001"
@@ -735,6 +735,22 @@ def case_market(page, url):
     expect(total).to_have_text("R$ 37,80")
     page.get_by_role("button", name="Voltar").click()
     expect(page.get_by_role("button", name="Continuar compra")).to_be_visible()
+
+
+def case_wrong_code(page, url):
+    """A code that is not a product's shows a warning, which leaves once the code is out of sight."""
+    page.add_init_script(show_code("https://exemplo.com.br"))
+    page.goto(f"{url}#lista")
+    page.reload()
+    page.get_by_role("button", name="Começar compra").click()
+    page.get_by_role("button", name="Ler código").click()
+    said = page.locator(".said")
+    expect(said).to_have_text("Aponte para o código de barras do produto")
+    expect(said.locator(".warned")).to_contain_text("Este código não é de produto")
+    expect(said).to_contain_text("Use o código da embalagem, de 8 ou 13 números")
+    check_sizes(page)
+    page.evaluate("globalThis.isGone = true")
+    expect(said).to_have_text("Aponte para o código de barras do produto")
 
 
 def case_market_check(page, url):
@@ -1546,6 +1562,32 @@ def case_credit_card(page, url):
     expect(page.get_by_role("button", name="Próxima fatura")).to_be_disabled()
     page.get_by_role("button", name="Voltar").click()
     expect(page.locator("h1")).to_have_text("Saldo e metas")
+
+    page.goto(f"{url}#compra/expense-10")
+    saved, falls, chosen = section(page, "Pagamento"), page.locator("#falls"), page.locator("#card-choice")
+    expect(chosen).to_have_text("Sem cartão")
+    expect(falls).to_have_text("Conta em dezembro")
+    chosen.click()
+    expect(page.locator("#popup .option")).to_have_text(["Sem cartão", "Azul", "Verde"])
+    page.get_by_role("option", name="Azul").click()
+    expect(falls).to_have_text("Conta em janeiro")
+    expect(chosen).to_be_focused()
+    expect(page.locator("#toast")).to_contain_text("Azul: ")
+    check_sizes(page)
+    page.get_by_role("button", name="Desfazer").click()
+    expect(chosen).to_have_text("Sem cartão")
+    chosen.click()
+    page.get_by_role("option", name="Azul").click()
+    saved.get_by_role("button", name="Aumentar").click()
+    page.goto(f"{url}#saldo")
+    page.goto(f"{url}#compra/expense-10")
+    expect(page.locator("#installments")).to_have_value("2 vezes")
+    saved.get_by_role("button", name="Diminuir").click()
+    chosen.click()
+    page.get_by_role("option", name="Sem cartão").click()
+    expect(falls).to_have_text("Conta em dezembro")
+    expect(page.locator("#installments")).to_have_value("1 vez")
+
     page.goto(f"{url}#contas")
     row.click()
     page.get_by_role("button", name="Apagar cartão").click()

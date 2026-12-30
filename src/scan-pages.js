@@ -44,17 +44,21 @@ export function scanPage(note, problem) {
       <form id="link" class="joined"><input name="code" class="field" autocomplete="off" aria-label="Código da nota, do boleto ou do Pix" placeholder="Código da nota, do boleto ou do Pix"><button class="btn go">Ler código</button></form></div>`;
 }
 
+export const productSays = (isWrong) => (isWrong
+  ? html`<div class="warned">${icon("warning")}<div>Este código não é de produto<small>Use o código da embalagem, de 8 ou 13 números</small></div></div>`
+  : html`<p>Aponte para o código de barras do produto</p>`);
+
 // The camera for a product on the shelf. The computer has none to point.
 export function productPage(problem) {
-  const { text, detail, held, live } = problem ? readState(null, problem) : { text: "Aponte para o código de barras do produto", live: true };
+  const { text, detail, held, live } = problem ? readState(null, problem) : { live: true };
   return html`<div class="scan" data-product><h1 class="hidden">Ler código</h1>${live && html`<video muted playsinline aria-label="Imagem da câmera"></video>`}
       <div class="finder">${frame}${held}</div>
-      <div class="said" role="status"><p>${text}</p>${detail && html`<p class="mute">${detail}</p>`}</div>
+      <div class="said" role="status">${live ? productSays(false) : html`<p>${text}</p>${detail && html`<p class="mute">${detail}</p>`}`}</div>
       <button type="button" class="round" data-back aria-label="Fechar">${icon("close")}</button></div>
     <div class="desk"><h1>Ler código</h1><p>Abra no celular para ler o código de barras</p></div>`;
 }
 
-export const keyPage = () => html`${head("Digitar chave")}
+export const keyPage =() => html`${head("Digitar chave")}
   <form id="key" class="stack"><div class="groups">${Array.from({ length: GROUPS }, (_, i) =>
     html`<input class="field" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="Grupo ${i + 1} de ${GROUPS}">`)}</div>
     <button class="btn go" disabled>Ler nota</button></form>`;

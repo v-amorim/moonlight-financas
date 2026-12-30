@@ -6,6 +6,7 @@ import {
 import { fromDocuments } from "../src/documents.js";
 import { checkPage } from "../src/market-pages.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
+import { watchWrong } from "../src/scan.js";
 import { createStore } from "../src/store.js";
 
 const TODAY = "2026-12-29";
@@ -72,6 +73,19 @@ test("a corrected line keeps its place and what was not corrected", () => {
 test("tells a product's code from any other number", () => {
   const isCode = (text) => readProduct(text)?.ean === text;
   assert.deepEqual([MILK_EAN, OTHER_EAN, "96385074", "7891000100104", "96385075", "123", "https://example.com"].map(isCode), [true, true, true, false, false, false, false]);
+});
+
+test("the camera warns only after another kind of code stays in sight, and stops once it is gone", () => {
+  const told = [];
+  const watch = watchWrong((is) => told.push(is));
+  for (const [isWrong, now] of [[true, 0], [false, 100], [false, 2200], [true, 2300], [true, 3000]]) watch(isWrong, now);
+  assert.deepEqual(told, []);
+  watch(true, 3100);
+  watch(true, 3500);
+  watch(false, 5000);
+  assert.deepEqual(told, [true]);
+  watch(false, 5600);
+  assert.deepEqual(told, [true, false]);
 });
 
 test("the house learns a code's name and price, and a purchase after that updates the price", () => {

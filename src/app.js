@@ -1,5 +1,5 @@
 import { findKey, isFetchableKey } from "../worker/src/nfce.js";
-import { cardForm, cardNamed, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NOT_CREDIT } from "./cards.js";
+import { cardForm, cardNamed, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NO_CARD, NOT_CREDIT } from "./cards.js";
 import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
 import { fromDocuments } from "./documents.js";
 import { returnDeadline, returnEvent } from "./deadlines.js";
@@ -88,7 +88,7 @@ const PAGES = {
   categoria: (slug) => categoryPage(store, categoryOf(slug), today),
   tetos: () => capsPage(store, today),
   ajustes: () => settingsPage(showsMoon(), Boolean(account)),
-  compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id)),
+  compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id), store.takesCard(id) && store.cards()),
   salvo: (id) => samePage(id, store.duplicateOf(id), today, true),
   mesma: (id) => samePage(id, store.duplicateOf(id), today, false),
   item: (id) => pricePage(store.prices(id), itemCost(id, store, today), today),
@@ -555,7 +555,7 @@ function saveCard(form, fields) {
   const name = fields.get("name").trim();
   const { id } = form.dataset;
   const other = cardNamed(store, name);
-  if (name === NOT_CREDIT || (other && other.id !== id)) return toast(`Já existe ${name}. Use outro nome`);
+  if ([NOT_CREDIT, NO_CARD].includes(name) || (other && other.id !== id)) return toast(`Já existe ${name}. Use outro nome`);
   finishMoney("Cartão salvo", store.saveCard(id, { name, ...cardDays(fields) }));
 }
 
@@ -690,10 +690,6 @@ document.addEventListener("input", ({ target }) => {
 
 document.addEventListener("change", ({ target }) => {
   if (target.name === "moon") setMoon(target.checked);
-  if (target.name === "installments") {
-    const count = digitsOf(target.value);
-    draft.installments = count > 1 ? { count, first: monthOf(draft.receipt.issuedAt) } : undefined;
-  }
   if (target.name === "tick") {
     store.tick(target.value, target.checked, today);
     session?.push();
@@ -752,12 +748,29 @@ startControls({
   products: () => store.products().map((product) => product.name),
   places: () => [...new Set(store.purchases().map((purchase) => purchase.store))],
   payment: () => [NOT_CREDIT, ...store.cards().map(({ name }) => name)],
-  card: () => store.cards().map(({ name }) => name)
+  card: () => [...(route().page === "compra" ? [NO_CARD] : []), ...store.cards().map(({ name }) => name)]
 });
+
+function changePayment({ name, value }) {
+  const { id } = route();
+  const { store: place, date, installments } = store.purchase(id);
+  if (name === "card") {
+    const restore = store.setCard(id, cardNamed(store, value)?.id);
+    render();
+    return toast(`${value}: ${place}`, restore);
+  }
+  store.setInstallments(id, digitsOf(value), installments?.first ?? monthOf(date));
+  session?.push();
+}
 
 // After the controls, which first settle what was typed.
 document.addEventListener("change", ({ target }) => {
-  if (target.name === "card") {
+  if (["card", "installments"].includes(target.name) && route().page === "compra") {
+    changePayment(target);
+  } else if (target.name === "installments") {
+    const count = digitsOf(target.value);
+    draft.installments = count > 1 ? { count, first: monthOf(draft.receipt.issuedAt) } : undefined;
+  } else if (target.name === "card") {
     draft.card = cardNamed(store, target.value).id;
     $("#falls").textContent = fallsText(draftCard(), draft.receipt.issuedAt.slice(0, 10));
   } else if (target.form?.id === "expense" && $("#falls")) {

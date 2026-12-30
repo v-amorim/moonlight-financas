@@ -2,6 +2,7 @@ import { isKey, isOnlineKey } from "../worker/src/nfce.js";
 import { CATEGORIES, guessCategory, STOCKED } from "./categories.js";
 import { changes, fromDocuments, toDocuments } from "./documents.js";
 import { dateIn, monthOf } from "./format.js";
+import { creditCents } from "./installments.js";
 import { billSchedule } from "./money.js";
 import { advertName, cleanName, plain, stockAmount, withoutSize } from "./names.js";
 import { decide, decideDuplicate } from "./matching.js";
@@ -329,7 +330,26 @@ export function createStore(house) {
       return id;
     },
 
-    setInstallments: (purchaseId, count, first) => undoable(() => { purchaseById(purchaseId).installments = { count, first }; }),
+    setInstallments: (purchaseId, count, first) => undoable(() => {
+      const purchase = purchaseById(purchaseId);
+      if (count > 1) purchase.installments = { count, first };
+      else delete purchase.installments;
+    }),
+
+    // A Pix, a bank slip and a line of the statement are money that already left the account.
+    takesCard(id) {
+      const purchase = data.purchases.find((each) => each.id === id);
+      if (!purchase || !sealed.cards.length) return false;
+      const isPaid = joinedTo(id).some((other) => sealed.payments.some((paid) => paid.id === other.id));
+      return Boolean(purchase.card) || (!isPaid && (!purchase.payments?.length || creditCents(purchase) > 0));
+    },
+
+    // With no card, the purchase counts again in its own month.
+    setCard: (purchaseId, card) => undoable(() => {
+      const purchase = purchaseById(purchaseId);
+      if (card) purchase.card = card;
+      else delete purchase.card;
+    }),
 
     changeLine(purchaseId, index, { name, category }) {
       if (isFromBank(purchaseId)) return addDecision({ ...decide(rowOf(bank().rows, purchaseId), { status: "new" }), category });
