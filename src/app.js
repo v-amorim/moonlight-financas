@@ -18,7 +18,7 @@ import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentName, parentOf, side, tabs } from "./nav.js";
 import { endOpening, startOpening } from "./opening.js";
 import { backButton, card } from "./parts.js";
-import { HOUSE, ownerNamed, ownerNames, personForm } from "./people.js";
+import { HOUSE, ownerCard, ownerNamed, ownerNames, personForm } from "./people.js";
 import { lacksItems, pricePage, purchasePage, samePage } from "./purchase.js";
 import { startReader } from "./reader.js";
 import { askWorker, createReceipts } from "./receipts.js";
@@ -88,7 +88,7 @@ const PAGES = {
   mercado: () => cartPage(trip.cart(), store, today),
   codigo: () => productPage(reader.problem()),
   caixa: (key) => checkPage(trip.check(draftOf(key).receipt), draft.receipt),
-  nota: (key) => receiptPage(draftOf(key), priceRises(draftOf(key), store), today, draftCard(), voucherPayment(store, store.vouchersFor(draft.receipt), draftVoucher())),
+  nota: (key) => receiptPage(draftOf(key), priceRises(draftOf(key), store), today, draftCard(), html`${voucherPayment(store, store.vouchersFor(draft.receipt), draftVoucher())}${ownerCard(store, draft)}`),
   gasto: (id) => expensePage(store, today, findKey(id), id === READ && payment),
   boleto: () => boletoPage(store, payment.boleto, today),
   extrato: (part) => statementPage(bankRows(), Boolean(bankDraft), part, today, store),
@@ -96,7 +96,7 @@ const PAGES = {
   tetos: () => capsPage(store, today),
   ajustes: () => settingsPage(store, showsMoon(), Boolean(account)),
   pessoa: (id) => personForm(store.person(id), store.people()),
-  compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id), paymentOf(store.purchase(id))),
+  compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id), html`${paymentOf(store.purchase(id))}${store.takesOwner(id) && ownerCard(store, store.purchase(id))}`),
   salvo: (id) => samePage(id, store.duplicateOf(id), today, true),
   mesma: (id) => samePage(id, store.duplicateOf(id), today, false),
   item: (id) => pricePage(store.prices(id), itemCost(id, store, today), today),
@@ -394,7 +394,7 @@ function leaveNote() {
 }
 
 function draftOf(key) {
-  if (draft?.receipt.key !== key) draft = store.draftReceipt(notes.find(key).receipt);
+  if (draft?.receipt.key !== key) draft = { ...store.draftReceipt(notes.find(key).receipt), owner: store.purchase(key)?.owner };
   return draft;
 }
 
@@ -859,7 +859,7 @@ document.addEventListener("submit", (event) => {
     const paid = route().id === READ && payment;
     if (paid?.pix?.id && store.purchase(pixIdOf(paid.pix.id))) return takePayment(paid);
     payment = null;
-    const id = store.saveExpense({ key, payment: paid && (paid.pix ?? paid.boleto), store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents, ...paymentNamed(store, fields.get("payment")) });
+    const id = store.saveExpense({ key, payment: paid && (paid.pix ?? paid.boleto), store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents, ...paymentNamed(store, fields.get("payment")), ...ownerIn(fields) });
     finishPurchase(id,`Gasto salvo: R$ ${money(cents)}`);
   } else if (event.target.id === "credit-card") {
     saveCard(event.target, fields);
@@ -910,6 +910,11 @@ function changePayment({ name, value }) {
     render();
     return toast(`${value}: ${place}`, restore);
   }
+  if (name === "owner") {
+    const restore = store.setOwner(id, ownerNamed(store, value));
+    render();
+    return toast(`${value}: ${place}`, restore);
+  }
   if (name === "card") {
     const restore = store.setCard(id, cardNamed(store, value)?.id);
     render();
@@ -926,8 +931,10 @@ function changePayment({ name, value }) {
 
 // After the controls, which first settle what was typed.
 document.addEventListener("change", ({ target }) => {
-  if (["payment", "card", "installments", "voucher"].includes(target.name) && route().page === "compra") {
+  if (["payment", "owner", "card", "installments", "voucher"].includes(target.name) && route().page === "compra") {
     changePayment(target);
+  } else if (target.name === "owner" && route().page === "nota") {
+    draft.owner = ownerNamed(store, target.value);
   } else if (target.name === "type") {
     chooseType(target);
   } else if (target.name === "voucher") {

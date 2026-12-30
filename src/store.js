@@ -281,7 +281,7 @@ export function createStore(house) {
       };
     },
 
-    saveReceipt({ receipt, lines, installments, card, voucher }) {
+    saveReceipt({ receipt, lines, installments, card, voucher, owner }) {
       const links = lines.map(({ item }) => linkKey(receipt.store.cnpj, item.code));
       const previous = lines.map(({ item }, i) => linkedProduct(links[i], item.name));
       const saved = lines.map(({ item, size, name, category }, i) => {
@@ -298,7 +298,7 @@ export function createStore(house) {
       data.purchases = data.purchases.filter(({ id }) => id !== receipt.key);
       data.purchases.push({
         id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10), totalCents: receipt.totalCents,
-        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), ...(installments && { installments }), ...(card && { card }), ...(voucher && { voucher }), ...(arrivedOn && { arrivedOn }),
+        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), ...(installments && { installments }), ...(card && { card }), ...(voucher && { voucher }), ...(arrivedOn && { arrivedOn }), ...(owner && { owner }),
         lines: spreadTotal(saved, receipt.totalCents)
       });
       dropEndings(saved.map((line) => line.productId), receipt.issuedAt.slice(0, 10));
@@ -357,10 +357,10 @@ export function createStore(house) {
     },
 
     // `payment` marks what a bank slip or a Pix told, and its `id` is the one the bank gave the Pix.
-    saveExpense({ key, payment, store, category, date, cents, installments, card, voucher, cash }) {
+    saveExpense({ key, payment, store, category, date, cents, installments, card, voucher, cash, owner }) {
       const id = payment?.id ? pixIdOf(payment.id) : key || crypto.randomUUID();
       (payment ? sealed.payments : data.purchases).push({
-        id, store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), ...(card && { card }), ...(voucher && { voucher }), ...(cash && { cash }), lines: [{ category, cents }]
+        id, store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), ...(card && { card }), ...(voucher && { voucher }), ...(cash && { cash }), ...(owner && { owner }), lines: [{ category, cents }]
       });
       return id;
     },
@@ -389,6 +389,14 @@ export function createStore(house) {
       const purchase = purchaseById(purchaseId);
       for (const name of ["card", "voucher", "cash", ...(card ? [] : ["installments"])]) delete purchase[name];
       Object.assign(purchase, card && { card }, voucher && { voucher }, cash && { cash });
+    }),
+
+    // An expense the statement brought is not kept as a record, so it has nowhere to hold an owner.
+    takesOwner: (id) => ownPurchases().some((purchase) => purchase.id === id),
+    setOwner: (purchaseId, owner) => undoable(() => {
+      const purchase = purchaseById(purchaseId);
+      if (owner) purchase.owner = owner;
+      else delete purchase.owner;
     }),
 
     // With no card, the purchase counts again in its own month.

@@ -25,8 +25,9 @@ export function ownerLine(store, item, text = "") {
 export const ownerNames = (store) => [...store.people().map(({ name }) => name), HOUSE];
 export const ownerNamed = (store, name) => store.people().find((person) => person.name === name)?.id;
 export const ownerField = (store, item) => store.people().length > 0 && html`<label class="row">${icon("home")}<span>De quem</span>${choiceField("owner", ownerText(store, item))}</label>`;
+export const ownerCard = (store, item) => store.people().length > 0 && card(ownerField(store, item));
 
-export const peopleSection = (store) => html`${store.people().length > 0 && section("Pessoas da casa", card(store.people().map(({ id, name }) => linkRow(`pessoa/${id}`, name, icon("next"), "", "home"))))}
+export const peopleSection =(store) => html`${store.people().length > 0 && section("Pessoas da casa", card(store.people().map(({ id, name }) => linkRow(`pessoa/${id}`, name, icon("next"), "", "home"))))}
   <button type="button" class="btn" data-go="pessoa">Nova pessoa</button>`;
 
 // The sign nobody else has comes chosen.

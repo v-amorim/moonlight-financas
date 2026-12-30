@@ -10,7 +10,7 @@ import { describeKey } from "./key.js";
 import { averagePanel, duePanel } from "./money-pages.js";
 import { plain } from "./names.js";
 import { amount, card, empty, head, linkRow, minus, panel, plural, row, section, sum } from "./parts.js";
-import { peopleSection } from "./people.js";
+import { ownerField, peopleSection } from "./people.js";
 import { BASES, fileRow } from "./purchase.js";
 import { notesPanel } from "./scan-pages.js";
 import { isDoubt } from "./statement-pages.js";
@@ -197,6 +197,7 @@ export function expensePage(store, today, key, payment) {
         <label class="row">${icon("bag")}<span>Categoria</span>${choiceField("category", category)}</label>
         <label class="row">${icon("date")}<span>Data</span>${dateField("date", date, today)}</label>
         ${!payment && html`<label class="row">${icon("card")}<span>Pagamento<small id="falls">${fallsText(paidWith, date)}</small></span>${choiceField("payment", paidWith?.name ?? NOT_CREDIT)}</label>`}
+        ${ownerField(store)}
       </div>
       ${source && html`<p class="mute source">${source}</p>`}
       <div class="foot"><button class="btn go" ${!cents && "disabled"}>Salvar gasto</button></div>
