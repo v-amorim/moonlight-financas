@@ -25,6 +25,8 @@ import { capsPage, expensePage, foundText, homePage, purchaseList, purchasesPage
 
 const TOAST_TIME = 5000;
 const MONTHS_AT_A_TIME = 3;
+const SLIDE_LENGTH = 60;
+const SCREEN_EDGE = 24;
 const $ = (selector) => document.querySelector(selector);
 
 let today = localToday();
@@ -496,6 +498,27 @@ document.addEventListener("click", (event) => {
   const [action, value] = Object.entries(target.dataset)[0] ?? [];
   ACTIONS[action]?.(value, target);
 });
+
+// A finger sliding sideways over the page opens the tab beside the current one.
+let slide = null;
+document.addEventListener("touchstart", ({ touches, target }) => {
+  const [{ clientX: x, clientY: y }] = touches;
+  // The phone keeps its screen edges for going back, and while someone types a finger moves the text.
+  const isTyping = document.activeElement.matches("input:not([type=checkbox])");
+  const isFree = touches.length === 1 && x > SCREEN_EDGE && x < innerWidth - SCREEN_EDGE && !isTyping && !target.closest("dialog, #bar, #popup");
+  slide = isFree ? { x, y } : null;
+}, { passive: true });
+document.addEventListener("touchend", ({ changedTouches }) => {
+  const start = slide;
+  slide = null;
+  if (!start) return;
+  const [across, down] = [changedTouches[0].clientX - start.x, changedTouches[0].clientY - start.y];
+  if (Math.abs(across) < SLIDE_LENGTH || Math.abs(across) < Math.abs(down) * 2) return;
+  const current = $("#page .tabs [aria-current]");
+  if (!current?.offsetWidth) return;
+  (across < 0 ? current.nextElementSibling : current.previousElementSibling)?.click();
+});
+document.addEventListener("touchcancel", () => { slide = null; });
 
 document.addEventListener("keydown", (event) => {
   const typing = event.target.matches("input") || document.querySelector("dialog[open]");

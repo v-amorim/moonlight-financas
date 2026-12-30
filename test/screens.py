@@ -132,6 +132,38 @@ def case_tabs(page, url):
     expect(tabs).to_be_hidden()
 
 
+def case_slide(page, url):
+    """A finger sliding sideways changes the tab, and one that scrolls, starts at the edge or moves a little does not."""
+    phone = page.context.new_cdp_session(page)
+    phone.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    now = page.locator(".tabs [aria-current=page]")
+
+    def slide(x, across, y=600, down=0):
+        phone.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        for step in range(1, 9):
+            phone.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + across * step / 8, "y": y + down * step / 8}]})
+        phone.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    tab(page, "Casa")
+    slide(300, -200)
+    expect(now).to_have_text("Lista")
+    slide(300, -200)
+    expect(now).to_have_text("Lista")
+    slide(80, 200)
+    expect(now).to_have_text("Estoque")
+    for x, across, down in ((300, -40, 0), (300, -90, -200), (385, -200, 0)):
+        slide(x, across, down=down)
+        page.wait_for_timeout(100)
+        expect(now).to_have_text("Estoque")
+    tab(page, "Dinheiro")
+    for name in ("Saldo", "Tetos", "Relatórios"):
+        slide(300, -200)
+        expect(now).to_have_text(name)
+    tab(page, "Compras")
+    slide(300, -200)
+    expect(page.locator("h1")).to_have_text("Compras")
+
+
 def case_desktop(page, url):
     page.set_viewport_size({"width": 1440, "height": 900})
     expect(page.locator("#bar")).to_be_hidden()

@@ -50,6 +50,8 @@ small { display: block; }
 .tabs a { position: relative; flex: 1; line-height: 32px; text-align: center; border-radius: var(--radius-sm); color: var(--on-surface-muted); }
 .tabs a::after { content: ""; position: absolute; inset: -8px 0; }
 .tabs [aria-current] { background: var(--surface-3); color: var(--primary-70); }
+/* Without this the browser takes a sideways slide for its own scrolling and never tells the page how it ended. */
+html:has(.tabs) { touch-action: pan-y pinch-zoom; }
 
 .top { display: flex; justify-content: space-between; align-items: center; height: 32px; font-size: 15px; }
 .top b { font-weight: 600; }
