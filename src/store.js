@@ -1,4 +1,4 @@
-import { isOnlineKey } from "../worker/src/nfce.js";
+import { isKey, isOnlineKey } from "../worker/src/nfce.js";
 import { CATEGORIES, guessCategory, STOCKED } from "./categories.js";
 import { changes, fromDocuments, toDocuments } from "./documents.js";
 import { dateIn, monthOf } from "./format.js";
@@ -152,6 +152,12 @@ export function createStore(house) {
     purchases: () => [...data.purchases].sort((a, b) => b.date.localeCompare(a.date)),
     purchase: purchaseById,
 
+    // The newest purchase of the same company, by the CNPJ inside both keys.
+    lastFrom(key) {
+      const company = (id) => id.slice(6, 14);
+      return this.purchases().find(({ id }) => isKey(id) && company(id) === company(key));
+    },
+
     spent(month) {
       const spent = {};
       for (const purchase of data.purchases) {
@@ -187,9 +193,12 @@ export function createStore(house) {
         };
       });
       const { freightCents, taxCents, payments } = receipt;
+      // The same note may have been saved from its key alone, with no items.
+      const { arrivedOn } = purchaseById(receipt.key) ?? {};
+      data.purchases = data.purchases.filter(({ id }) => id !== receipt.key);
       data.purchases.push({
         id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10), totalCents: receipt.totalCents,
-        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), ...(installments && { installments }),
+        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), ...(installments && { installments }), ...(arrivedOn && { arrivedOn }),
         lines: spreadTotal(saved, receipt.totalCents)
       });
       dropEndings(saved.map((line) => line.productId), receipt.issuedAt.slice(0, 10));
@@ -214,9 +223,9 @@ export function createStore(house) {
       if (on) data.cart.push({ name, date: today });
     },
 
-    saveExpense({ store, category, date, cents, installments }) {
+    saveExpense({ key, store, category, date, cents, installments }) {
       data.purchases.push({
-        id: crypto.randomUUID(), store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), lines: [{ category, cents }]
+        id: key || crypto.randomUUID(), store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), lines: [{ category, cents }]
       });
     },
 

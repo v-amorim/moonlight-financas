@@ -114,6 +114,8 @@ small { display: block; }
 small > .badge { display: inline-block; }
 .btn.pay { width: 68px; padding: 0; }
 span.pay { display: grid; flex: none; place-items: center; width: 68px; }
+/* An empty one lines the amounts up with the rows that have a button. */
+.card:not(:has(button.pay, .pay svg)) span.pay { display: none; }
 .row > .pay svg { color: var(--success); }
 
 .choice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--surface-3); font-size: 16px; }

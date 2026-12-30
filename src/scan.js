@@ -1,4 +1,4 @@
-import { findKey, isFetchableKey } from "../worker/src/nfce.js";
+import { findKey } from "../worker/src/nfce.js";
 
 // Chrome on Android reads codes by itself; iPhones and computers need this library.
 const LIBRARY = "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/+esm";
@@ -37,9 +37,8 @@ function lastFrame(video) {
   return still;
 }
 
-// Resolves with the first key Sefaz can answer, or null once the signal aborts; any other key goes to `refuse` once.
-export async function readCamera(video, signal, refuse) {
-  let refused = null;
+// Resolves with the first key the camera sees and the picture it was in, or null once the signal aborts.
+export async function readCamera(video, signal) {
   const loading = getReader();
   loading.catch(() => {});
   if (!navigator.mediaDevices) throw Object.assign(new Error("No camera"), { name: "NotFoundError" });
@@ -54,8 +53,7 @@ export async function readCamera(video, signal, refuse) {
     while (!signal.aborted) {
       const key = await findCode(video);
       if (signal.aborted) return null;
-      if (key && isFetchableKey(key)) return { key, still: lastFrame(video) };
-      if (key && key !== refused) refuse(refused = key);
+      if (key) return { key, still: lastFrame(video) };
       await new Promise((done) => setTimeout(done, PAUSE));
     }
     return null;

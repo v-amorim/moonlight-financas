@@ -20,6 +20,13 @@ COVERED = """() => { scrollTo(0, 1e6); const last = [...document.querySelectorAl
   return last.getBoundingClientRect().bottom <= Math.min(innerHeight, ...under) }"""
 
 
+# A row's last part touches the right edge; the room of an absent button is kept only beside rows that have one.
+LOOSE = """() => { const seen = e => e.getBoundingClientRect().width > 0, blank = e => !e.innerText?.trim() && !e.matches("svg, input, button") && !e.querySelector("svg, input, button");
+  return [...document.querySelectorAll("#page :is(.card, .panel)")].flatMap(box => { const rows = [...box.querySelectorAll(".row")].filter(seen).map(row => [row, [...row.children].filter(seen).at(-1)]);
+    const short = ([row, last]) => row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) - last.getBoundingClientRect().right > 1;
+    return rows.filter(([row, last]) => short([row, last]) || rows.every(([, end]) => blank(end))).map(([row]) => row.innerText); }) }"""
+
+
 LETTERS = """() => [...document.querySelectorAll("#page svg text")].filter(e => e.getBoundingClientRect().width).map(e => parseFloat(getComputedStyle(e).fontSize) * e.getScreenCTM().a)
   .filter(size => Math.abs(size - 12) > .3)"""
 
@@ -90,6 +97,7 @@ def check_fit(width, height, page, url):
         assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
         assert page.evaluate(SHOUTED) == [], (width, name, page.evaluate(SHOUTED))
         assert page.evaluate(COVERED), (width, name, "content ends under the bottom bar")
+        assert page.evaluate(LOOSE) == [], (width, name, "ends before the right edge", page.evaluate(LOOSE))
         assert page.evaluate(LETTERS) == [], (width, name, "a chart's letters are not 12 px", page.evaluate(LETTERS))
         if name.startswith("ler"):
             for control in shown(page.locator("#page").get_by_role("button")).all():
@@ -404,7 +412,6 @@ def case_photo(page, url):
 
 
 ONLINE_KEY = "42261200000000000191550010000012341000056782"
-NEEDS_FILE = "O app não busca esta nota pela chave. Envie o PDF ou o XML dela"
 
 
 def case_photo_of_invoice(page, url):
@@ -417,24 +424,47 @@ def case_photo_of_invoice(page, url):
     assert page.evaluate(read, f"{url}test/invoice-barcode.png") == [ONLINE_KEY, ONLINE_KEY]
     assert page.evaluate(read, f"{url}test/invoice-digits.png") == [None, ONLINE_KEY]
     for name in ("invoice-barcode.png", "invoice-digits.png"):
-        page.evaluate("document.querySelector('#toast').textContent = ''")
+        page.goto(f"{url}#ler")
         send(page, name, (ROOT / "test" / name).read_bytes(), "image/png")
-        expect(page.locator("#toast")).to_contain_text(NEEDS_FILE, timeout=20000)
+        expect(page.get_by_role("heading", name="Compra online")).to_be_visible(timeout=20000)
+        assert ONLINE_KEY in page.url
 
 
-def case_camera_barcode(page, url):
-    """A barcode Sefaz-SP cannot answer is explained once, and the camera goes on to the next code."""
-    page.add_init_script(f"""window.seen = "{ONLINE_KEY}"; globalThis.BarcodeDetector = class {{
-      static getSupportedFormats = async () => ["qr_code", "code_128"]; detect = async () => [{{ rawValue: window.seen }}]; }};""")
+def case_note_without_items(page, url):
+    """The camera reads the barcode of an online purchase: its value is saved now, and the file brings the items later."""
+    page.add_init_script(f"""globalThis.BarcodeDetector = class {{ static getSupportedFormats = async () => ["qr_code", "code_128"]; detect = async () => [{{ rawValue: "{ONLINE_KEY}" }}]; }};""")
     page.reload()
+    before = month_total(page)
     add(page, "Ler nota")
-    expect(page.locator("#toast")).to_contain_text(NEEDS_FILE)
-    expect(page.locator(".scan video")).to_be_visible()
-    page.evaluate("key => { window.seen = key; }", KEY)
-    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible()
+    expect(page.get_by_role("heading", name="Compra online")).to_be_visible()
+    expect(page.locator("#page .row").first).to_contain_text("Tem o PDF ou o XML?")
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate(FIT) == [] and page.evaluate(LOOSE) == [], (width, page.evaluate(FIT), page.evaluate(LOOSE))
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_label("Onde").fill("Minha loja")
+    page.locator("#expense .choice").click()
+    page.get_by_role("option", name="Eletrônicos").click()
+    page.get_by_label("Valor em reais").fill("1.700,00")
+    page.get_by_role("button", name="Salvar gasto").click()
+    expect(page.locator("#toast")).to_contain_text("Gasto salvo")
+    add(page, "Ler nota")
+    missing = page.locator("#page .row", has_text="Faltam os itens")
+    expect(missing).to_be_visible()
+    expect(page.get_by_role("heading", name="Minha loja")).to_be_visible()
+    with page.expect_file_chooser() as chooser:
+        missing.get_by_role("button").click()
+    today = page.evaluate("new Date().toLocaleDateString('sv')")
+    chooser.value.set_files({"name": "nota.xml", "mimeType": "text/xml", "buffer": INVOICE.read_bytes().replace(b"2026-12-10T", f"{today}T".encode())})
+    page.get_by_role("button", name="Salvar R$ 1.704,89").click()
+    expect(page.locator("#toast")).to_contain_text("Compra salva")
+    assert abs(month_total(page) - before - 1705) <= 1, "the note was counted twice"
+    section(page, "Últimas compras").get_by_role("link", name="LOJA EXEMPLO").click()
+    expect(page.locator("#page")).to_contain_text("Memória RAM")
+    expect(missing).to_have_count(0)
 
 
-INVOICE =ROOT / "test" / "invoice.xml"
+INVOICE = ROOT / "test" / "invoice.xml"
 
 
 def draw_pdf(page, layout, changed=("", "")):
@@ -565,7 +595,8 @@ def case_computer_invoice(page, url):
     page.goto(f"{url}#ler")
     page.get_by_label("Chave ou link da nota").fill("42261200000000000191550010000012341000056782")
     page.get_by_role("button", name="Ler nota").click()
-    expect(page.get_by_role("alert")).to_have_text("O app não busca esta nota pela chave. Envie o PDF ou o XML dela")
+    expect(page.get_by_role("heading", name="Compra online")).to_be_visible()
+    page.goto(f"{url}#ler")
     page.evaluate("""text => { const data = new DataTransfer(); data.items.add(new File([text], "nota.xml", { type: "text/xml" }));
       document.querySelector(".drop").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }""", INVOICE.read_text(encoding="utf8"))
     expect(page.get_by_role("button", name="Salvar R$ 1.704,89")).to_be_visible()
@@ -829,6 +860,27 @@ def case_yearly_bill(page, url):
     page.get_by_role("button", name="Salvar").click()
     page.goto(f"{url}#contas")
     expect(page.locator("#page .row", has_text="IPVA")).to_contain_text("1 de 5")
+
+
+def case_only_later_bill(page, url):
+    """A house whose only bill is due next month: no row has a button, so no row keeps room for one."""
+    ahead = page.evaluate("(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1).toLocaleDateString('pt-BR', { month: 'long' }) })()").capitalize()
+    enter(page, url)
+    add(page, "Nova conta")
+    page.keyboard.type("26199")
+    page.get_by_label("Nome").fill("Energia")
+    choose(page, "Repete", "Todo ano")
+    choose(page, "Mês", ahead)
+    page.get_by_role("button", name="Salvar").click()
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        for name in ("contas", "inicio", "compras", "estoque", "lista", "saldo", "tetos", "relatorios", "ajustes"):
+            page.evaluate("name => { location.hash = name; }", name)
+            page.wait_for_function("name => document.querySelector('#page').children.length && location.hash === '#' + name", arg=name)
+            assert page.evaluate(LOOSE) == [], (width, name, "ends before the right edge", page.evaluate(LOOSE))
+            assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
+        page.evaluate("location.hash = 'contas'")
+        expect(page.locator("#page .row")).to_contain_text("261,99")
 
 
 def case_changing_bill(page, url):

@@ -1,3 +1,4 @@
+import { findKey, isFetchableKey } from "../worker/src/nfce.js";
 import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
 import { fromDocuments } from "./documents.js";
 import { returnDeadline, returnEvent } from "./deadlines.js";
@@ -11,7 +12,7 @@ import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } f
 import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentOf, side, tabs } from "./nav.js";
 import { backButton, card } from "./parts.js";
-import { pricePage,purchasePage } from "./purchase.js";
+import { lacksItems, pricePage, purchasePage } from "./purchase.js";
 import { startReader } from "./reader.js";
 import { askWorker, createReceipts } from "./receipts.js";
 import { sampleData, sampleReceipt } from "./sample.js";
@@ -52,6 +53,7 @@ const notes = createReceipts({
 });
 const reader = startReader({ take: takeNote, takeInvoice, redraw: render, toast });
 const readyNote = (key) => notes.find(key)?.status === "ready";
+const isWhole = (key) => Boolean(store.purchase(key)) && !lacksItems(store.purchase(key));
 
 const PAGES = {
   inicio: () => homePage(store, today, showsMoon(), notes.list()),
@@ -60,7 +62,7 @@ const PAGES = {
   ler: (key) => scanPage(notes.find(key), reader.problem()),
   chave: keyPage,
   nota: (key) => receiptPage(draftOf(key), priceRises(draftOf(key), store), today),
-  gasto: () => expensePage(store, today),
+  gasto: (key) => expensePage(store, today, findKey(key)),
   tetos: () => capsPage(store, today),
   ajustes: () => settingsPage(showsMoon(), Boolean(account)),
   compra: (id) => purchasePage(store.purchase(id), today),
@@ -221,18 +223,21 @@ async function signOut(_, button) {
 }
 
 function takeNote(key) {
-  if (store.purchase(key)) {
+  const saved = store.purchase(key);
+  if (saved && lacksItems(saved)) return go(`compra/${key}`, { replace: true });
+  if (saved) {
     go("inicio", { replace: true });
     return toast("Esta nota já estava salva");
   }
   if (readyNote(key)) return go(`nota/${key}`, { replace: true });
+  if (!isFetchableKey(key)) return go(`gasto/${key}`, { replace: true });
   notes.read(key);
   go(`ler/${key}`, { replace: true });
 }
 
 // The same note may come again, now from its XML.
 function takeInvoice(receipt) {
-  if (store.purchase(receipt.key)) return takeNote(receipt.key);
+  if (isWhole(receipt.key)) return takeNote(receipt.key);
   notes.keep(receipt);
   draft = null;
   go(`nota/${receipt.key}`, { replace: true });
@@ -438,7 +443,7 @@ function finishMoney(message, onUndo) {
 
 function saveReceipt() {
   const { receipt } = draft;
-  const repeated = store.purchase(receipt.key);
+  const repeated = isWhole(receipt.key);
   if (!repeated) store.saveReceipt(draft);
   notes.drop(receipt.key);
   draft = null;
@@ -549,7 +554,10 @@ document.addEventListener("submit", (event) => {
   } else if (event.target.id === "expense") {
     const cents = digitsOf(fields.get("value"));
     if (!cents) return;
-    store.saveExpense({ store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents });
+    const { key } = event.target.dataset;
+    // The other device may have saved the same note while this one was typed.
+    if (key && store.purchase(key)) return takeNote(key);
+    store.saveExpense({ key, store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents });
     go("inicio", { replace: true });
     toast(`Gasto salvo: R$ ${money(cents)}`);
   } else if (event.target.classList.contains("money")) {

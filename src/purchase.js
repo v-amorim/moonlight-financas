@@ -1,3 +1,4 @@
+import { isKey } from "../worker/src/nfce.js";
 import { priceChart } from "./charts.js";
 import { longDate, money, reais } from "./format.js";
 import { html, icon, tile } from "./html.js";
@@ -19,11 +20,17 @@ function sharedText(freight, tax, discount) {
   return text && `${text.charAt(0).toUpperCase()}${text.slice(1)} já ${parts.length > 1 ? "divididos" : "dividido"} entre os itens`;
 }
 
-export function purchasePage({ store, date, totalCents, freightCents = 0, taxCents = 0, lines }, today) {
+// Saved from the key alone: its id is the key, and only the note's file brings the items.
+export const lacksItems = ({ id, lines }) => isKey(id) && !lines[0].productId;
+export const fileRow = (name, sub) => card(row(name, html`<button type="button" class="btn small" data-file aria-label="Enviar o PDF ou o XML da nota">Enviar</button>`, sub));
+
+export function purchasePage(purchase, today) {
+  const { store, date, totalCents, freightCents = 0, taxCents = 0, lines } = purchase;
   const discount = lines.reduce((all, line) => all + (line.fullCents ?? line.cents), freightCents + taxCents) - totalCents;
   return html`${head(store)}
     ${big(longDate(date, today), `R$ ${money(totalCents)}`, sharedText(freightCents, taxCents, discount))}
     ${card(lines.map((line, index) => html`<button type="button" class="row" data-fix="${index}">${tile(line.category)}<span>${line.name ?? line.category}${line.productId && html`<small>${lineSum(line)}</small>`}</span>${amount(line.cents)}</button>`))}
+    ${lacksItems(purchase) && fileRow("Faltam os itens", "Vêm no PDF ou no XML da nota")}
     <div class="foot"><button type="button" class="btn remove" data-remove-purchase>${icon("trash")}${lines[0].productId ? "Apagar compra" : "Apagar gasto"}</button></div>`;
 }
 

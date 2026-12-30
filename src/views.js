@@ -2,13 +2,14 @@ import { CATEGORIES } from "./categories.js";
 import { monthChart, moon, runningTotals, stars } from "./charts.js";
 import { awaiting } from "./deadlines.js";
 import { choiceField, dateField, numberField } from "./fields.js";
-import { dayName, daysLeft, endsIn, longDate, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
+import { dateIn, dayName, daysLeft, endsIn, longDate, money, monthName, monthOf, reais, shortDate, sizeText } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { creditCents } from "./installments.js";
+import { describeKey } from "./key.js";
 import { duePanel } from "./money-pages.js";
 import { plain } from "./names.js";
 import { amount, card, empty, head, linkRow, minus, panel, plural, row, section, sum } from "./parts.js";
-import { BASES } from "./purchase.js";
+import { BASES, fileRow } from "./purchase.js";
 import { notesPanel } from "./scan-pages.js";
 
 function capRow(name, spent, cap) {
@@ -156,15 +157,29 @@ export function receiptPage({ receipt, lines, installments }, rises, today) {
     <div class="foot"><button type="button" class="btn go" data-save-receipt>Salvar R$ ${money(receipt.totalCents)}</button></div>`;
 }
 
-export function expensePage(store, today) {
+const lastExpense = (store) => {
   const last = store.purchases().find((purchase) => !purchase.lines[0].productId);
-  return html`${head("Novo gasto")}
-    <form id="expense" class="stack">
+  return { place: last?.store, category: last?.lines[0].category ?? CATEGORIES[0] };
+};
+
+// A key tells the shop and the month, so the day starts at the last one that can be.
+function knownFrom(key, store, today) {
+  const { month, online } = describeKey(key);
+  const before = store.lastFrom(key);
+  const monthEnd = dateIn(month, 31);
+  return { title: online ? "Compra online" : "Novo gasto", place: before?.store, category: before ? mainCategory(before) : "Outros", date: monthEnd < today ? monthEnd : today };
+}
+
+export function expensePage(store, today, key) {
+  const { title, place, category, date } = { title: "Novo gasto", date: today, ...(key ? knownFrom(key, store, today) : lastExpense(store)) };
+  return html`${head(title)}
+    <form id="expense" class="stack" data-key="${key}">
       <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="0,00" aria-label="Valor em reais"></label>
+      ${key && fileRow("Tem o PDF ou o XML?", "Com ele, valor e itens entram sozinhos")}
       <div class="card">
-        <label class="row">${icon("pin")}<span>Onde</span><input name="store" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" value="${last?.store}"></label>
-        <label class="row">${icon("bag")}<span>Categoria</span>${choiceField("category", last?.lines[0].category ?? CATEGORIES[0])}</label>
-        <label class="row">${icon("date")}<span>Data</span>${dateField("date", today, today)}</label>
+        <label class="row">${icon("pin")}<span>Onde</span><input name="store" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" value="${place}"></label>
+        <label class="row">${icon("bag")}<span>Categoria</span>${choiceField("category", category)}</label>
+        <label class="row">${icon("date")}<span>Data</span>${dateField("date", date, today)}</label>
       </div>
       <div class="foot"><button class="btn go" disabled>Salvar gasto</button></div>
     </form>`;

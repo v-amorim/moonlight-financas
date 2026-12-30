@@ -6,7 +6,8 @@ import { addMonths, daysInMonth, dueName, longDate } from "../src/format.js";
 import { balancePage, billForm } from "../src/money-pages.js";
 import { fromDocuments } from "../src/documents.js";
 import { billPlan, dueSoon, firstMonth, goalPlan, listBills, monthBalance, nextInYear, spendingReport } from "../src/money.js";
-import { sampleData,sampleReceipt } from "../src/sample.js";
+import { lacksItems } from "../src/purchase.js";
+import { sampleData, sampleReceipt } from "../src/sample.js";
 import { readStock } from "../src/stock.js";
 import { createStore } from "../src/store.js";
 
@@ -171,6 +172,22 @@ test("an online note spreads the freight over its items, and keeps the item's ow
   assert.deepEqual(lines.map(({ cents, fullCents }) => [cents, fullCents]), [[31500, 30000], [10500, 10000]]);
   assert.equal(store.spent(MONTH)["Eletrônicos"], 42000);
   assert.equal(daysOf(store, "SSD Exemplo"), undefined);
+});
+
+test("a note saved from its key alone gets its items later, counted once, and names the shop for its next key", () => {
+  const store = open();
+  const note = onlineNote([["SSD Exemplo, 1TB", 30000]]);
+  store.saveExpense({ key: note.key, store: "Minha loja", category: "Eletrônicos", date: TODAY, cents: 29900 });
+  const count = store.purchases().length;
+  assert.equal(lacksItems(store.purchase(note.key)), true);
+  assert.equal(store.lastFrom(`${note.key.slice(0, 14)}${"9".repeat(30)}`).store, "Minha loja");
+  assert.equal(store.lastFrom("9".repeat(44)), undefined);
+  store.markArrived(note.key, TODAY);
+  store.saveReceipt(store.draftReceipt(note));
+  assert.equal(store.purchases().length, count);
+  assert.equal(lacksItems(store.purchase(note.key)), false);
+  assert.equal(store.spent(MONTH)["Eletrônicos"], 30000);
+  assert.equal(store.purchase(note.key).arrivedOn, TODAY);
 });
 
 test("an online note takes only its own items off the list, and leaves the shop's cart alone", () => {
