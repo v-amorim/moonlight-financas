@@ -1,5 +1,8 @@
 import { isKey, ReceiptError } from "../worker/src/nfce.js";
 import { parseDanfe } from "./danfe.js";
+import { localToday } from "./format.js";
+import { isPlausibleKey } from "./key.js";
+import { readPaymentFile } from "./pix-receipt.js";
 
 const PACKAGE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
 const LIBRARY = `${PACKAGE}legacy/build/`;
@@ -116,12 +119,24 @@ function toReceipt({ storeName, ...note }) {
   return { ...note, store: { name: storeName, cnpj: key.slice(6, 20) }, gapCents: totalCents - explained };
 }
 
+// A bank slip's digits can pass for a key, which only a note's page then confirms.
+function readPages(pieces) {
+  try {
+    return { receipt: toReceipt(parseDanfe(pieces)) };
+  } catch (error) {
+    const isNote = error.code === "unreadable" && isPlausibleKey(error.detail);
+    const payment = isNote ? null : readPaymentFile(pieces, localToday());
+    if (payment) return payment;
+    throw isNote ? error : new ReceiptError("not-invoice");
+  }
+}
+
 // The file holds the buyer's CPF and address, so nothing leaves this device. A scan has no text and fails with its first page as a picture.
-export async function readInvoice(file) {
+export async function readPaper(file) {
   const data = new Uint8Array(await file.arrayBuffer());
   const isPdf = new TextDecoder().decode(data.slice(0, 1024)).includes("%PDF-");
-  if (!isPdf) return toReceipt(parseXml(new TextDecoder().decode(data)));
+  if (!isPdf) return { receipt: toReceipt(parseXml(new TextDecoder().decode(data))) };
   const { pieces, picture } = await openPdf(data);
   if (picture) throw new ReceiptError("picture", picture);
-  return toReceipt(parseDanfe(pieces));
+  return readPages(pieces);
 }

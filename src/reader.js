@@ -1,27 +1,32 @@
 import { findKey } from "../worker/src/nfce.js";
 import { setBusy } from "./gate.js";
+import { readHistory } from "./history.js";
 import { html } from "./html.js";
-import { readInvoice } from "./invoice.js";
-import { readKeyFrom } from "./key-photo.js";
-import { readCamera } from "./scan.js";
+import { readPaper } from "./invoice.js";
+import { readPicture } from "./key-photo.js";
+import { readProduct } from "./market.js";
+import { parseOfx } from "./ofx.js";
+import { readCamera, readCode } from "./scan.js";
 
 const KEY_LENGTH = 44;
 const COMPUTER = matchMedia("(min-width: 1024px)");
 const $ = (selector) => document.querySelector(selector);
 
-const FILES = "image/*,.pdf,.xml,application/pdf,application/xml,text/xml";
+const FILES = "image/*,.pdf,.xml,.csv,application/pdf,application/xml,text/xml";
 const REFUSED = {
-  "not-invoice": "Nenhuma nota neste arquivo. Envie o PDF ou o XML da nota",
+  "not-invoice": "Nenhuma nota, boleto ou Pix neste arquivo",
+  scheduled: "Este Pix está agendado. Envie o comprovante depois do pagamento",
   unreadable: "Não deu para ler os itens deste PDF. Envie o XML da nota",
   canceled: "Esta nota foi cancelada ou negada pela Sefaz",
   returned: "Esta nota é de devolução",
   "not-purchase": "Esta nota não é de uma compra",
+  "not-statement": "O extrato está incompleto. Baixe de novo no app do banco, em OFX",
   locked: "Este PDF pede senha. Envie o XML da nota",
   "reader-unavailable": "O leitor de PDF não carregou. Confira a internet"
 };
 
-// Turns the camera, a picture, a pasted link or typed digits into a receipt key and hands it to `take`. A PDF or an XML already brings the whole receipt.
-export function startReader({ take, takeInvoice, redraw, toast }) {
+// Turns the camera, a picture, a pasted text or typed digits into the code of a note, a bank slip or a Pix and hands it to `take`. A PDF or an XML of a note already brings the whole receipt.
+export function startReader({ take, takeInvoice, takeHistory, takeStatement, redraw, toast }) {
   let watching = null;
   let problem = null;
   let still = null;
@@ -37,10 +42,10 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
     if (!video || COMPUTER.matches || document.hidden) return;
     const stop = new AbortController();
     watching = stop;
-    readCamera(video, stop.signal).then((found) => {
+    readCamera(video, stop.signal, "product" in scan.dataset ? readProduct : readCode).then((found) => {
       if (!found) return;
       still = found.still;
-      take(found.key);
+      take(found.code);
     }).catch((error) => {
       if (stop.signal.aborted) return;
       console.error(error);
@@ -51,9 +56,9 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
 
   async function readPhoto(image) {
     try {
-      const key = await readKeyFrom(image);
-      if (key) return () => take(key);
-      toast("Nenhuma nota encontrada na imagem. Tente outra foto ou digite a chave");
+      const code = await readPicture(image);
+      if (code) return () => take(code);
+      toast("Nenhum código encontrado na imagem. Tente outra foto ou digite a chave");
     } catch (error) {
       console.error(error);
       toast(error.name === "ReaderError" ? "O leitor de códigos não carregou. Confira a internet" : "Não deu para abrir a imagem. Escolha outra");
@@ -61,15 +66,34 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
   }
 
   async function readDocument(file) {
+    const start = await file.slice(0, 2048).text();
     try {
-      const receipt = await readInvoice(file);
-      return () => takeInvoice(receipt);
+      if (/OFXHEADER|<OFX>/i.test(start)) {
+        const { accounts } = parseOfx(new Uint8Array(await file.arrayBuffer()));
+        return () => takeStatement(accounts);
+      }
+      const { receipt, ...payment } = await readPaper(file);
+      return () => (receipt ? takeInvoice(receipt) : take(payment));
     } catch (error) {
       if (error.code === "picture") return readPhoto(error.detail);
       if (!(error.code in REFUSED)) throw error;
       toast(REFUSED[error.code]);
-      if (error.code === "unreadable") return () => take(error.detail);
+      if (error.code === "unreadable") return () => take({ key: error.detail });
     }
+  }
+
+  async function readOldNotes(files) {
+    try {
+      takeHistory(readHistory(await Promise.all(files.map((file) => file.text()))));
+    } catch (error) {
+      if (!(error.code in REFUSED)) throw error;
+      toast(REFUSED[error.code]);
+    }
+  }
+
+  function readFiles(files) {
+    const tables = files.filter(({ name }) => /\.csv$/i.test(name));
+    return tables.length ? readOldNotes(tables) : readFile(files[0]);
   }
 
   async function readFile(file) {
@@ -118,7 +142,10 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
     const [file] = event.clipboardData.files;
     if ($("#key")) {
       event.preventDefault();
-      fillGroups($("#key"), event.clipboardData.getData("text"));
+      const text = event.clipboardData.getData("text");
+      const code = readCode(text);
+      if (code && !code.key) take(code);
+      else fillGroups($("#key"), text);
     } else if (file && $(".scan")) {
       event.preventDefault();
       readFile(file);
@@ -129,7 +156,7 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
     document.addEventListener(name, (event) => {
       if (!$(".scan") || !event.dataTransfer.types.includes("Files")) return;
       event.preventDefault();
-      if (name === "drop") readFile(event.dataTransfer.files[0]);
+      if (name === "drop") readFiles([...event.dataTransfer.files]);
     });
   }
 
@@ -145,17 +172,18 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
       redraw();
     },
 
-    pickFile() {
-      picker = Object.assign(document.createElement("input"), { type: "file", accept: FILES });
-      picker.onchange = () => readFile(picker.files[0]);
+    // A phone does not know the OFX type and would show the statement greyed out, so its picker takes any file.
+    pickFile(kind) {
+      picker = Object.assign(document.createElement("input"), { type: "file", accept: kind === "statement" ? "" : FILES });
+      picker.onchange = () => readFiles([...picker.files]);
       picker.click();
     },
 
     submit(form) {
-      const key = findKey(form.id === "key" ? digitsIn(form) : form.elements.code.value);
-      if (!key) {
+      const code = readCode(form.id === "key" ? digitsIn(form) : form.elements.code.value);
+      if (!code) {
         clearError(form);
-        const [text, place] = form.id === "key" ? ["Algum número não confere", form.querySelector(".groups")] : ["Nenhuma nota neste texto. Cole a chave de 44 números ou o link", form];
+        const [text, place] = form.id === "key" ? ["Algum número não confere", form.querySelector(".groups")] : ["Nenhuma nota, boleto ou Pix neste texto. Cole o código inteiro", form];
         place.insertAdjacentHTML("afterend", html`<small class="missing" id="code-error" role="alert">${text}</small>`);
         for (const field of form.querySelectorAll(".field")) {
           field.setAttribute("aria-invalid", "true");
@@ -163,7 +191,7 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
         }
         return form.querySelector(".field").focus();
       }
-      take(key);
+      take(code);
     }
   };
 }

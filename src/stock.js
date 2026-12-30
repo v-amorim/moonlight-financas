@@ -1,6 +1,7 @@
 import { addDays, daysBetween } from "./format.js";
 
 const SOON = 7;
+export const FORGOTTEN_DAYS = 90;
 
 export function mergeSameDay(entries) {
   const byDay = new Map();
@@ -38,6 +39,8 @@ export function readStock({ products, entries, endings }, today) {
     }
     const rate = usePerDay(bought, ended);
     const daysLeft = rate === null ? null : daysBetween(today, addDays(last.date, Math.round(last.amount / rate)));
+    // Something the house stopped buying is not something it lacks.
+    if (daysBetween(last.date, today) > FORGOTTEN_DAYS && !(daysLeft > 0)) continue;
     stock[daysLeft !== null && daysLeft <= SOON ? "soon" : "home"].push({ product, boughtOn: last.date, daysLeft });
   }
   const byEnd = (a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || a.product.name.localeCompare(b.product.name);

@@ -2,7 +2,7 @@ import { cleanName, plain, stockAmount } from "./names.js";
 
 const PER_PRICE = { un: 1, g: 1000, ml: 1000 };
 const isWeighed = ({ unit }) => unit !== "un";
-const isScaleCode = (ean) => ean?.startsWith("2") ?? false;
+export const isScaleCode = (ean) => ean?.startsWith("2") ?? false;
 const sum = (list, read) => list.reduce((total, entry) => total + read(entry), 0);
 const divideHalfUp = (value, by) => Math.floor((2 * value + by) / (2 * by));
 
@@ -57,6 +57,11 @@ export function changeQuantity(cart, id, quantity) {
   return withLines(cart, cart.lines.map((line) => (line.id === id ? change(line) : line)));
 }
 
+export function changeLine(cart, id, { quantity, unitCents }) {
+  const next = quantity === undefined ? cart : changeQuantity(cart, id, quantity);
+  return withLines(cart, next.lines.map((line) => (line.id === id ? { ...line, unitCents } : line)));
+}
+
 export const undoLast = (cart) => (cart.before ? { lines: cart.before, before: null } : cart);
 
 const priceAt = ({ unitCents, promo }, quantity) => (promo?.kind === "club" && quantity >= promo.from ? promo.unitCents : unitCents);
@@ -96,6 +101,7 @@ function hasCheckDigit(code) {
 }
 
 const isEan = (code) => /^[1-9]\d{12}$/.test(code) && hasCheckDigit(code);
+export const readProduct = (text) => (/^(\d{8}|\d{13})$/.test(text) && hasCheckDigit(text) ? { ean: text } : null);
 const withoutZeros = (code) => code.replace(/^0+/, "");
 
 // The code comes right after the 2 and the value right before the check digit. What is between them is the store's own filler.

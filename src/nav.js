@@ -11,7 +11,7 @@ const GROUPS = [
   ] }
 ];
 const SETTINGS = { id: "ajustes", picture: "sliders", name: "Ajustes" };
-const PARENT = { compra: "compras", item: "compras", conta: "contas", entrada: "saldo", meta: "saldo" };
+const PARENT = { compra: "compras", item: "compras", conta: "contas", entrada: "saldo", meta: "saldo", mercado: "lista", codigo: "mercado" };
 
 export const parentOf = (page) => PARENT[page] ?? "inicio";
 // Only the pages of the menu have a fixed name; the others are named by what they show.

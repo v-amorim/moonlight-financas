@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addDays } from "../src/format.js";
-import { FORGOTTEN_DAYS, heaviest, itemCost, priceDifference, priceRises, RISE_FLOOR, SURE_PURCHASES } from "../src/insights.js";
+import { FORGOTTEN_DAYS } from "../src/stock.js";
+import { heaviest, itemCost, priceDifference, priceRises, RISE_FLOOR, SURE_PURCHASES } from "../src/insights.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { createStore } from "../src/store.js";
 
@@ -10,7 +11,7 @@ const CNPJ = "00.000.000/0001-91";
 const OTHER = "11.111.111/0001-91";
 const sample = () => createStore(sampleData(TODAY));
 const empty = () => createStore({
-  products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], sealed: { caps: {}, bills: [], incomes: [], goals: [] }
+  products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], codes: {}, sealed: { caps: {}, bills: [], incomes: [], goals: [], statements: [], decisions: [], payments: [] }
 });
 
 const item = (name, cents, quantity = 1, unit = "UN") => ({ name, code: name, quantity, unit, unitPrice: cents / quantity / 100, totalCents: cents });

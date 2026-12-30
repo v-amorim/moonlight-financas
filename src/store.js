@@ -4,6 +4,8 @@ import { changes, fromDocuments, toDocuments } from "./documents.js";
 import { dateIn, monthOf } from "./format.js";
 import { billSchedule } from "./money.js";
 import { advertName, cleanName, plain, stockAmount, withoutSize } from "./names.js";
+import { decide, decideDuplicate } from "./matching.js";
+import { isFromBank, pixIdOf, readStatements, rowOf } from "./statements.js";
 import { readStock } from "./stock.js";
 
 // Branches of one chain share the first 8 characters of the CNPJ and the item codes.
@@ -32,6 +34,36 @@ function readItem(raw, online) {
 export function createStore(house) {
   let { sealed, ...data } = structuredClone(house);
 
+  // Reading the statements compares every line with every record, so the answer is kept until something changes.
+  let kept = null;
+  const inOrder = (decisions) => [...decisions].sort((a, b) => a.at.localeCompare(b.at));
+  const readBank = (more = { statements: [], decisions: [] }) => readStatements({
+    statements: [...sealed.statements, ...more.statements], decisions: [...inOrder(sealed.decisions), ...more.decisions],
+    purchases: ownPurchases(), bills: sealed.bills, incomes: sealed.incomes
+  });
+  const bank = () => (kept ??= readBank());
+  // An expense read from a bank slip or a Pix is sealed like the statement.
+  const ownPurchases = () => [...data.purchases, ...sealed.payments];
+  const allPurchases = () => [...ownPurchases(), ...bank().purchases];
+  const allIncomes = () => [...sealed.incomes, ...bank().incomes];
+  const joinedTo = (id) => bank().joined.get(id) ?? [];
+  // A note and the Pix that paid it are one expense.
+  const countedPurchases = () => allPurchases().filter(({ id }) => !bank().hidden.has(id));
+
+  const addDecision = (decision) => {
+    sealed.decisions.push({ id: crypto.randomUUID(), at: new Date().toISOString(), ...decision });
+    kept = null;
+  };
+
+  // The bank proves that a bill was paid, on which day and for how much.
+  function payMatchedBills() {
+    for (const { status, record, entry } of readBank().rows) {
+      const bill = status === "matched" && record?.kind === "bill" && sealed.bills.find(({ id }) => id === record.id);
+      if (bill && !bill.paid.some(({ month }) => month === record.month)) bill.paid.push({ month: record.month, cents: Math.abs(entry.cents), on: entry.date });
+    }
+    kept = null;
+  }
+
   // A copy, because the actions change records in place.
   const documents = () => toDocuments(structuredClone({ ...data, sealed }));
 
@@ -42,12 +74,14 @@ export function createStore(house) {
       else next.set(path, structuredClone(value));
     }
     ({ sealed, ...data } = fromDocuments(next));
+    kept = null;
   }
 
   // Undoing touches only the records the action changed, so what another device sent meanwhile stays.
   function undoable(act) {
     const before = documents();
     act();
+    kept = null;
     const back = changes(documents(), before);
     return () => receive(back);
   }
@@ -55,7 +89,7 @@ export function createStore(house) {
   const sameName = (a, b) => plain(a) === plain(b);
   const findProduct = (name) => data.products.find((product) => sameName(product.name, name));
   const productById = (id) => data.products.find((product) => product.id === id);
-  const purchaseById = (id) => data.purchases.find((purchase) => purchase.id === id);
+  const purchaseById = (id) => allPurchases().find((purchase) => purchase.id === id);
 
   function saveProduct({ name, category }) {
     const existing = findProduct(name);
@@ -135,7 +169,7 @@ export function createStore(house) {
 
   const removeFrom = (kind, id) => undoable(() => { sealed[kind] = sealed[kind].filter((entry) => entry.id !== id); });
 
-  return {
+  const store = {
     documents,
     receive,
     stock,
@@ -144,13 +178,41 @@ export function createStore(house) {
     findProduct,
     caps: () => sealed.caps,
     bills: () => sealed.bills,
-    incomes: () => sealed.incomes,
+    incomes: allIncomes,
     goals: () => sealed.goals,
     bill: (id) => sealed.bills.find((bill) => bill.id === id),
-    income: (id) => sealed.incomes.find((income) => income.id === id),
+    income: (id) => allIncomes().find((income) => income.id === id),
     goal: (id) => sealed.goals.find((goal) => goal.id === id),
-    purchases: () => [...data.purchases].sort((a, b) => b.date.localeCompare(a.date)),
+    purchases: () => countedPurchases().sort((a, b) => b.date.localeCompare(a.date)),
     purchase: purchaseById,
+    joinedTo,
+
+    // Pairs that may be one expense, with the question still open.
+    duplicates: () => bank().duplicates,
+    duplicateOf: (id) => bank().duplicates.find(({ records }) => records.some((record) => record.id === id)),
+
+    answerDuplicate: (pair, isSame) => undoable(() => addDecision(decideDuplicate(pair, isSame))),
+
+    separate: (id) => undoable(() => {
+      const [main, ...others] = [id, ...joinedTo(id).map((other) => other.id)].map((each) => `purchase:${each}`);
+      sealed.decisions = sealed.decisions.filter(({ status, records }) => status !== "same" || !records.some((key) => key === main || others.includes(key)));
+      for (const other of others) addDecision({ status: "different", records: [main, other] });
+    }),
+
+    // With a file that is not saved yet, what the house would hold after saving it.
+    statement: (draft) => (draft ? readBank(draft) : bank()),
+
+    saveStatement: ({ statements, decisions }) => undoable(() => {
+      const known = new Set(sealed.statements.map(({ id, ...account }) => JSON.stringify(account)));
+      sealed.statements.push(...statements.filter((account) => !known.has(JSON.stringify(account))).map((account) => ({ id: crypto.randomUUID(), ...account })));
+      decisions.forEach(addDecision);
+      payMatchedBills();
+    }),
+
+    answer: (decision) => undoable(() => {
+      addDecision(decision);
+      payMatchedBills();
+    }),
 
     // The newest purchase of the same company, by the CNPJ inside both keys.
     lastFrom(key) {
@@ -160,7 +222,7 @@ export function createStore(house) {
 
     spent(month) {
       const spent = {};
-      for (const purchase of data.purchases) {
+      for (const purchase of countedPurchases()) {
         if (monthOf(purchase.date) !== month) continue;
         for (const line of purchase.lines) spent[line.category] = (spent[line.category] ?? 0) + line.cents;
       }
@@ -209,6 +271,17 @@ export function createStore(house) {
       data.cart = data.cart.filter(({ name }) => !wasBought(name));
     },
 
+    // Old purchases say nothing about what is on the list or in the cart now.
+    saveHistory(receipts) {
+      const fresh = receipts.filter(({ key }) => !purchaseById(key));
+      const { added, cart } = data;
+      const undo = undoable(() => {
+        for (const receipt of fresh) store.saveReceipt(store.draftReceipt(receipt));
+        Object.assign(data, { added, cart });
+      });
+      return { count: fresh.length, undo };
+    },
+
     addToList(name, today) {
       const typed = name.trim();
       if (shoppingList(today).some((item) => sameName(item.name, typed))) return null;
@@ -218,20 +291,46 @@ export function createStore(house) {
       });
     },
 
+    learnCode(ean, item) {
+      data.codes[ean] = item;
+    },
+
+    // What the house knows of a product on a shelf, by its bar code or its name, with the newest price it paid or read.
+    shelfItem({ ean, name = "" }) {
+      const learned = data.codes[ean];
+      const linked = productById(Object.entries(data.links).find(([link]) => ean && link.split(":")[1] === ean)?.[1].productId);
+      const product = findProduct(learned?.name ?? name) ?? linked;
+      const bought = product && data.purchases.flatMap(({ date, store: place, lines }) => lines.filter(({ productId }) => productId === product.id).map((line) => ({ ...line, date, place })))
+        .sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+      const byWeight = bought?.soldBy.toLowerCase() === "kg";
+      const prices = [
+        learned && { cents: learned.cents, byWeight: false, place: null, date: learned.date },
+        bought && { cents: Math.round(bought.unitPrice * 100), byWeight, place: bought.place, date: bought.date }
+      ].filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
+      const size = bought && !byWeight && bought.unit !== "un" ? { amount: bought.amount / bought.quantity, unit: bought.unit } : null;
+      return { name: product?.name ?? learned?.name ?? name, productId: product?.id ?? null, size, last: prices.at(-1) ?? null };
+    },
+
+    productOf: (receipt) => (item) => linkedProduct(linkKey(receipt.store.cnpj, item.code), item.name),
+
     tick(name, on, today) {
       data.cart = data.cart.filter((entry) => !sameName(entry.name, name));
       if (on) data.cart.push({ name, date: today });
     },
 
-    saveExpense({ key, store, category, date, cents, installments }) {
-      data.purchases.push({
-        id: key || crypto.randomUUID(), store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), lines: [{ category, cents }]
+    // `payment` marks what a bank slip or a Pix told, and its `id` is the one the bank gave the Pix.
+    saveExpense({ key, payment, store, category, date, cents, installments }) {
+      const id = payment?.id ? pixIdOf(payment.id) : key || crypto.randomUUID();
+      (payment ? sealed.payments : data.purchases).push({
+        id, store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), lines: [{ category, cents }]
       });
+      return id;
     },
 
     setInstallments: (purchaseId, count, first) => undoable(() => { purchaseById(purchaseId).installments = { count, first }; }),
 
     changeLine(purchaseId, index, { name, category }) {
+      if (isFromBank(purchaseId)) return addDecision({ ...decide(rowOf(bank().rows, purchaseId), { status: "new" }), category });
       const line = purchaseById(purchaseId).lines[index];
       if (line.productId) linkProduct(line.link, line.raw, { name, category }, line.productId);
       else line.category = category;
@@ -245,7 +344,13 @@ export function createStore(house) {
       else delete line.warrantyMonths;
     }),
 
-    removePurchase: (id) => undoable(() => { data.purchases = data.purchases.filter((purchase) => purchase.id !== id); }),
+    // The bank keeps its line, so an expense that came from it is set aside as money that only moved.
+    removePurchase: (id) => undoable(() => {
+      if (isFromBank(id)) return addDecision(decide(rowOf(bank().rows, id), { status: "transfer" }));
+      const gone = new Set([id, ...joinedTo(id).map((other) => other.id)]);
+      data.purchases = data.purchases.filter((purchase) => !gone.has(purchase.id));
+      sealed.payments = sealed.payments.filter((purchase) => !gone.has(purchase.id));
+    }),
 
     // What each purchase of the product cost per kilo, litre or unit, before the receipt's discount.
     prices(productId) {
@@ -280,6 +385,9 @@ export function createStore(house) {
       return Object.assign(bill, { name, day, cents }, schedule, varies !== undefined && { varies });
     },
 
+    // What the bank slip charges is what the bill costs from now on.
+    setBillCents: (id, cents) => undoable(() => { sealed.bills.find((other) => other.id === id).cents = cents; }),
+
     payBill: (id, month, today, cents) => undoable(() => {
       const bill = sealed.bills.find((other) => other.id === id);
       // The next months of a bill that varies are expected to cost what the last one did.
@@ -303,7 +411,7 @@ export function createStore(house) {
     },
 
     saveGoal: (id, fields) => saveIn("goals", id, fields),
-    removeIncome: (id) => removeFrom("incomes", id),
+    removeIncome: (id) => (isFromBank(id) ? store.answer(decide(rowOf(bank().rows, id), { status: "transfer" })) : removeFrom("incomes", id)),
     removeGoal: (id) => removeFrom("goals", id),
 
     markOut: (productId, date) => undoable(() => { data.endings.push({ productId, date }); }),
@@ -315,4 +423,14 @@ export function createStore(house) {
       dropEndings([productId], date);
     })
   };
+
+  for (const name of ["saveReceipt", "saveExpense", "changeLine", "saveBill", "unpayBill"]) {
+    const act = store[name];
+    store[name] = (...given) => {
+      const result = act(...given);
+      kept = null;
+      return result;
+    };
+  }
+  return store;
 }

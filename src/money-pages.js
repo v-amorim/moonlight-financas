@@ -5,7 +5,7 @@ import { addMonths, dueName, longDate, money, monthName, monthOf, MONTHS, reais 
 import { html, icon, tile } from "./html.js";
 import { heaviest } from "./insights.js";
 import { balanceSpent, splitIn } from "./installments.js";
-import { billPlan, dueSoon, goalPlan, listBills, monthBalance, spendingReport } from "./money.js";
+import { aboveAverage, againstAverage, billPlan, dueSoon, goalPlan, listBills, monthBalance, nextPayments, spendingReport } from "./money.js";
 import { plain } from "./names.js";
 import { amount, big, card, empty, head, linkRow, minus, panel, plural, row, section } from "./parts.js";
 
@@ -36,6 +36,25 @@ export function duePanel(store, today) {
   return entries.length > 0 && panel(entries.some(({ date }) => date < today) ? "Contas a pagar" : "Vence esta semana", entries.map((entry) => billRow(entry, today, true)), "due");
 }
 
+const slugOf = (category) => plain(category);
+export const categoryOf = (slug) => CATEGORIES.find((name) => slugOf(name) === slug);
+
+export function averagePanel(store, today) {
+  const entries = aboveAverage(store.purchases(), today);
+  return entries.length > 0 && panel("Acima da média", entries.map(({ category, cents, averageCents }) =>
+    linkRow(`categoria/${slugOf(category)}`, category, html`<span class="badge">${reais(cents - averageCents)} a mais</span>`, html`${reais(cents)} até hoje<br>Média de ${reais(averageCents)}`, category)), "average");
+}
+
+export function categoryPage(store, category, today) {
+  const { cents, averageCents } = againstAverage(store.purchases(), category, today);
+  const extra = cents - averageCents;
+  const against = extra === 0 ? `Igual à média de ${reais(averageCents)}` : `${reais(Math.abs(extra))} ${extra > 0 ? "acima" : "abaixo"} da média de ${reais(averageCents)}`;
+  const spent = store.purchases().filter(({ date }) => monthOf(date) === monthOf(today) && date <= today)
+    .map(({ store: place, date, lines }) => ({ place, date, cents: total(lines.filter((line) => line.category === category)) })).filter((entry) => entry.cents);
+  return html`${head(category)}${big(`Até ${Number(today.slice(8))} de ${lower(monthOf(today), today)}`, reais(cents), against)}
+    ${spent.length > 0 && section("O que você gastou", card(spent.map((entry) => row(entry.place, amount(entry.cents), `Dia ${Number(entry.date.slice(8))}`))))}`;
+}
+
 export function billsPage(store, today) {
   const month = monthOf(today);
   const entries = listBills(store.bills(), today);
@@ -46,6 +65,22 @@ export function billsPage(store, today) {
       ${big(`Falta pagar em ${lower(month, today)}`, reais(total(open)))}
       <div>${track(current.length ? total(paid) / total(current) * 100 : 0)}<div class="between mute under"><span>${reais(total(paid))} pagos</span><span>${plural(current.length, "conta", "contas")}</span></div></div>
     </div>${card(entries.map((entry) => billRow(entry, today)))}</div>`;
+}
+
+function boletoRow({ bill, date }, today) {
+  // The next payment is never more than a year away, so its year goes unsaid.
+  const day = longDate(date, today).toLowerCase().replace(/ de \d{4}$/, "");
+  const sub = html`${date < today ? "Venceu" : "Vence"} ${/^\d/.test(day) ? "em " : ""}${day}<br>${bill.varies ? "Costuma vir " : ""}R$ ${money(bill.cents)}`;
+  return html`<button type="button" class="row" data-bill="${bill.id}">${tile(pictureOf(bill.name, "bill"))}<span>${bill.name}<small>${sub}</small></span>${icon("next")}</button>`;
+}
+
+// A bank slip brings its value and date, and only the person knows which bill it is.
+export function boletoPage(store, { cents, due }, today) {
+  const known = nextPayments(store.bills(), { cents, date: due ?? today }, today);
+  return html`${head(cents ? `Boleto de R$ ${money(cents)}` : "Boleto sem valor")}
+    ${known.length > 0 && section("É uma conta que você já tem?", card(known.map((entry) => boletoRow(entry, today))))}
+    <button type="button" class="btn" data-go="conta/lido">Conta nova</button>
+    <button type="button" class="btn" data-go="gasto/lido">Já paguei, é um gasto</button>`;
 }
 
 function goalText(goal, today) {
@@ -113,17 +148,19 @@ function moneyForm({ kind, id, title, cents, fields, remove, extra }) {
     </form>`;
 }
 
-export function billForm(bill, today) {
+// A new bill may start from a bank slip, with its value and its date.
+export function billForm(bill, today, boleto) {
   const month = monthOf(today);
+  const start = boleto?.due ?? today;
   const paid = bill?.paid.filter((payment) => payment.month === month || monthOf(payment.on) === month);
   return moneyForm({
-    kind: "bill", id: bill?.id, title: bill ? bill.name : "Nova conta", cents: bill?.cents, remove: "Apagar conta",
+    kind: "bill", id: bill?.id, title: bill ? bill.name : "Nova conta", cents: bill?.cents ?? boleto?.cents, remove: "Apagar conta",
     fields: [
       nameField(bill?.name),
       field("repeat", "Repete", choiceField("repeat", REPEATS[bill?.repeat ?? "month"])),
-      field("date", "Mês", choiceField("yearMonth", MONTHS[(bill?.repeat === "year" ? bill.from : month).slice(5) - 1]), "yearMonth-choice", "yearly"),
+      field("date", "Mês", choiceField("yearMonth", MONTHS[(bill?.repeat === "year" ? bill.from : start).slice(5, 7) - 1]), "yearMonth-choice", "yearly"),
       field("list", "Vezes", numberField({ id: "times", name: "times", value: bill?.times ?? 2, min: 2, max: 99 }), "times", "counted"),
-      field("date", html`Vence no dia<small>1 a 31</small>`, numberField({ id: "due-day", name: "day", value: bill?.day ?? Number(today.slice(8)), min: 1, max: 31 }), "due-day"),
+      field("date", html`Vence no dia<small>1 a 31</small>`, numberField({ id: "due-day", name: "day", value: bill?.day ?? Number(start.slice(8)), min: 1, max: 31 }), "due-day"),
       toggle("varies", "O valor muda todo mês", bill?.varies)
     ],
     extra: paid?.map((payment) => html`<button type="button" class="btn" data-unpay="${bill.id} ${payment.month}">Desmarcar pagamento de ${lower(payment.month, today)}</button>`)

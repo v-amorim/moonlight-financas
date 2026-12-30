@@ -258,7 +258,7 @@ def case_receipt(page, url):
     fresh = section(page, "Nomes novos nesta loja")
     expect(fresh.locator(".row")).to_have_count(2)
     fresh.get_by_role("button", name="Trocar: Salgadinho").click()
-    page.get_by_label("Produto", exact=True).fill("Pão")
+    page.locator("#product").get_by_label("Produto", exact=True).fill("Pão")
     choose_category(page, "Mercado")
     page.get_by_role("button", name="Trocar produto").click()
     expect(fresh).to_contain_text("SALG ASSADO, Mercado")
@@ -277,7 +277,7 @@ def case_receipt(page, url):
     expect(page.get_by_role("button", name="Salvar R$")).to_be_visible()
     expect(section(page, "Nomes novos nesta loja")).to_have_count(0)
     page.get_by_role("button", name="Pão").click()
-    expect(page.get_by_label("Produto", exact=True)).to_have_value("Pão")
+    expect(page.locator("#product").get_by_label("Produto", exact=True)).to_have_value("Pão")
 
 
 def case_installments(page, url):
@@ -406,7 +406,7 @@ def case_no_camera(page, url):
     expect(shown(page.get_by_text("Câmera bloqueada"))).to_be_visible()
     page.evaluate(f"void ({SLOW_CAMERA})")
     shown(page.get_by_role("button", name="Tentar de novo")).click()
-    expect(shown(page.get_by_text("Aponte para o QR Code ou o código de barras"))).to_be_visible()
+    expect(shown(page.get_by_text("Nota, boleto ou Pix"))).to_be_visible()
     page.get_by_role("button", name="Digitar chave").click()
     groups, read = page.locator(".groups .field"), page.get_by_role("button", name="Ler nota", exact=True)
     expect(groups.first).to_be_focused()
@@ -451,8 +451,8 @@ def case_photo_of_invoice(page, url):
     page.add_init_script(SLOW_CAMERA)
     page.reload()
     add(page, "Ler nota")
-    read = """async at => { const { readKeyFrom } = await import("/src/key-photo.js"); const { findCode } = await import("/src/scan.js");
-      const blob = await (await fetch(at)).blob(); return [await findCode(await createImageBitmap(blob)), await readKeyFrom(blob)]; }"""
+    read = """async at => { const { readPicture } = await import("/src/key-photo.js"); const { findCode } = await import("/src/scan.js");
+      const blob = await (await fetch(at)).blob(); return [await findCode(await createImageBitmap(blob)), await readPicture(blob)].map(code => code?.key ?? null); }"""
     assert page.evaluate(read, f"{url}test/invoice-barcode.png") == [ONLINE_KEY, ONLINE_KEY]
     assert page.evaluate(read, f"{url}test/invoice-digits.png") == [None, ONLINE_KEY]
     for name in ("invoice-barcode.png", "invoice-digits.png"):
@@ -464,7 +464,7 @@ def case_photo_of_invoice(page, url):
 
 def case_note_without_items(page, url):
     """The camera reads the barcode of an online purchase: its value is saved now, and the file brings the items later."""
-    page.add_init_script(f"""globalThis.BarcodeDetector = class {{ static getSupportedFormats = async () => ["qr_code", "code_128"]; detect = async () => [{{ rawValue: "{ONLINE_KEY}" }}]; }};""")
+    page.add_init_script(show_code(ONLINE_KEY))
     page.reload()
     before = month_total(page)
     add(page, "Ler nota")
@@ -496,6 +496,352 @@ def case_note_without_items(page, url):
     expect(missing).to_have_count(0)
 
 
+def show_code(text):
+    """A code reader that sees this text in every picture."""
+    return f"""globalThis.BarcodeDetector = class {{ static getSupportedFormats = async () => ["qr_code", "code_128", "itf", "ean_13", "ean_8"]; detect = async () => [{{ rawValue: "{text}" }}]; }};"""
+
+
+POWER_BARS = "83670000001874500000000000000000000000000001"
+BANK_LINE = "00190.00009 00000.000000 00000.123455 9 16920000015990"
+PIX_CODE = "00020126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-426614174000520400005303986540542.505802BR5912LOJA EXEMPLO6009SAO PAULO62140510PEDIDO0001630417A0"
+
+
+def check_sizes(page):
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate(FIT) == [] and page.evaluate(LOOSE) == [] and page.evaluate(COVERED), (width, page.evaluate(FIT), page.evaluate(LOOSE))
+    page.set_viewport_size({"width": 390, "height": 844})
+
+
+def case_boleto(page, url):
+    """The camera reads a bank slip, and it becomes a known bill's value, a new bill or an expense."""
+    page.add_init_script(show_code(POWER_BARS))
+    page.reload()
+    before = month_total(page)
+    add(page, "Ler nota")
+    title = page.get_by_role("heading", name="Boleto de R$ 187,45")
+    expect(title).to_be_visible()
+    bills = section(page, "É uma conta que você já tem?")
+    expect(bills.locator(".row")).to_have_count(5)
+    check_sizes(page)
+    bills.get_by_role("button", name="Energia").click()
+    expect(page.locator("#toast")).to_contain_text("Energia agora é R$ 187,45")
+    power = page.locator("#page .row", has_text="Energia")
+    expect(power).to_contain_text("187,45")
+    page.get_by_role("button", name="Desfazer").click()
+    expect(power).to_contain_text("187,40")
+    page.goto(f"{url}#inicio")
+    add(page, "Ler nota")
+    page.get_by_role("button", name="Conta nova").click()
+    expect(page.get_by_label("Valor em reais")).to_have_value("187,45")
+    expect(page.get_by_label("Nome")).to_be_focused()
+    page.keyboard.type("Luz da praia")
+    page.get_by_role("button", name="Salvar").click()
+    expect(page.locator("h1")).to_have_text("Contas")
+    expect(page.locator("#page .row", has_text="Luz da praia")).to_contain_text("187,45")
+    page.goto(f"{url}#inicio")
+    add(page, "Ler nota")
+    page.get_by_role("button", name="Já paguei, é um gasto").click()
+    expect(page.get_by_text("Lido do boleto")).to_be_visible()
+    expect(page.get_by_label("Onde")).to_have_value("")
+    page.get_by_role("button", name="Salvar gasto").click()
+    expect(page.locator("#toast")).to_contain_text("Gasto salvo: R$ 187,45")
+    assert abs(month_total(page) - before - 187) <= 1
+    page.goto(f"{url}#boleto")
+    expect(page.locator("#bar")).to_be_visible()
+
+
+def case_boleto_bars(page, url):
+    """The real code reader, on the bars of a slip drawn as printers do, straight and tilted."""
+    read = """async text => { const { findCode } = await import("/src/scan.js");
+      const wide = ["00110", "10001", "01001", "11000", "00101", "10100", "01100", "00011", "10010", "01010"];
+      const pairs = text.match(/../g).flatMap(([bar, gap]) => [...wide[bar]].flatMap((size, i) => [size, wide[gap][i]]));
+      const sizes = [..."0000", ...pairs, ..."100"].map(size => size === "1" ? 9 : 3);
+      const draw = angle => { const canvas = Object.assign(document.createElement("canvas"), { width: 1900, height: 700 }), pen = canvas.getContext("2d");
+        pen.fillStyle = "#fff"; pen.fillRect(0, 0, 1900, 700); pen.translate(950, 350); pen.rotate(angle); pen.fillStyle = "#000";
+        let x = -sizes.reduce((sum, size) => sum + size) / 2; sizes.forEach((size, i) => { if (i % 2 === 0) pen.fillRect(x, -90, size, 180); x += size; }); return canvas; };
+      return [(await findCode(draw(0)))?.boleto?.cents, (await findCode(draw(.05)))?.boleto?.cents]; }"""
+    for bars, cents in ((POWER_BARS, 18745), ("00199169200000159900000000000000000000012345", 15990)):
+        assert page.evaluate(read, bars) == [cents, cents], bars
+
+
+def case_boleto_typed(page, url):
+    """A slip's typed line, pasted over the note's boxes on the phone and in the field on the computer."""
+    page.add_init_script(SLOW_CAMERA)
+    page.goto(f"{url}#chave")
+    page.reload()
+    page.evaluate("""text => { const clipboardData = new DataTransfer(); clipboardData.setData("text", text);
+      document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true })); }""", BANK_LINE)
+    expect(page.get_by_role("heading", name="Boleto de R$ 159,90")).to_be_visible()
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(f"{url}#ler")
+    page.get_by_label("Código da nota, do boleto ou do Pix").fill(BANK_LINE)
+    page.get_by_role("button", name="Ler código").click()
+    expect(page.get_by_role("heading", name="Boleto de R$ 159,90")).to_be_visible()
+
+
+def case_pix_code(page, url):
+    page.add_init_script(show_code(PIX_CODE))
+    page.reload()
+    add(page, "Ler nota")
+    expect(page.get_by_role("heading", name="Novo gasto")).to_be_visible()
+    expect(page.get_by_label("Valor em reais")).to_have_value("42,50")
+    expect(page.get_by_label("Onde")).to_have_value("LOJA EXEMPLO")
+    expect(page.get_by_text("Lido do código do Pix")).to_be_visible()
+    check_sizes(page)
+
+
+def case_average(page, url):
+    """Three past months of small expenses and a big one today bring the notice, whose lines never break."""
+    for back, value in ((3, "10,00"), (2, "10,00"), (1, "10,00"), (0, "250,00")):
+        page.goto(f"{url}#gasto")
+        date = page.evaluate("back => { const day = new Date(); return new Date(day.getFullYear(), day.getMonth() - back, 1).toLocaleDateString('pt-BR'); }", back)
+        page.evaluate("""async ([date, value]) => { const day = date.split("/").reverse().join("-"); const form = document.querySelector("#expense");
+          form.elements.date.value = day; form.elements.category.value = "Lazer"; form.elements.store.value = "Cinema"; form.elements.value.value = value; }""", [date, value])
+        page.locator("#expense .go").evaluate("button => { button.disabled = false; button.click(); }")
+        expect(page.locator("#toast")).to_contain_text("Gasto salvo")
+        if back == 3:
+            expect(section(page, "Acima da média")).to_have_count(0)
+    notice = section(page, "Acima da média").locator(".row", has_text="Lazer")
+    expect(notice).to_contain_text("R$ 250 até hoje")
+    expect(notice.locator(".badge")).to_have_text("R$ 240 a mais")
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate(FIT) == [] and page.evaluate(LOOSE) == [], width
+        lines = notice.locator("small").evaluate("e => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))")
+        assert lines == 2, (width, lines, "a line of the notice breaks")
+    page.set_viewport_size({"width": 390, "height": 844})
+    notice.click()
+    expect(page.get_by_role("heading", name="Lazer")).to_be_visible()
+    expect(page.locator("#page")).to_contain_text("R$ 240 acima da média de R$ 10")
+    expect(section(page, "O que você gastou").locator(".row")).to_contain_text("Cinema")
+    check_sizes(page)
+
+
+OLD_NOTES = """Descrição,Qtd. Comercial,Unid. Comercial,Valor Unit.,Valor do Desconto,Valor Líquido do Item,NomeEmitente,DataEmissao
+VELA 1UN,2.0,UN,3.0,0.0,6.0,LOJA EXEMPLO,2025-0{month}-12 19:55:24
+"""
+
+
+def case_old_notes(page, url):
+    """Several files of the old extractor dropped at once on the computer."""
+    page.set_viewport_size({"width": 1280, "height": 800})
+    drop = """texts => { const data = new DataTransfer(); texts.forEach((text, i) => data.items.add(new File([text], `${i}.csv`, { type: "text/csv" })));
+      document.querySelector(".drop").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }"""
+    for said in ("2 compras antigas salvas", "Estas compras já estavam salvas"):
+        page.goto(f"{url}#ler")
+        page.evaluate(drop, [OLD_NOTES.format(month=2), OLD_NOTES.format(month=3)])
+        expect(page.locator("#toast")).to_contain_text(said)
+    page.goto(f"{url}#compras")
+    page.get_by_label("Pesquisar loja ou item").fill("loja exemplo")
+    expect(page.locator("#purchases a.row")).to_have_count(2)
+
+
+COFFEE_EAN = "7891000100103"
+
+
+def case_market(page, url):
+    """A visit to the shop: items from the list, by name and by code, corrected, undone and kept after a reload."""
+    page.add_init_script(show_code(COFFEE_EAN))
+    page.goto(f"{url}#lista")
+    page.reload()
+    page.get_by_role("button", name="Começar compra").click()
+    total, sheet = page.locator("#page .hero .big"), page.locator("#take")
+    expect(total).to_have_text("R$ 0,00")
+    check_sizes(page)
+    left = section(page, "Falta pegar").locator(".row")
+    waiting = left.count()
+    page.get_by_role("button", name="Pegar: Sabão em pó").click()
+    expect(sheet.locator("h2")).to_have_text("Sabão em pó, 1,6 kg")
+    expect(sheet).to_contain_text("Último preço: R$ 24,90 em Mercado")
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate(FIT) == [], (width, page.evaluate(FIT))
+    page.set_viewport_size({"width": 390, "height": 844})
+    sheet.get_by_label("Preço").fill("26,90")
+    sheet.get_by_role("button", name="Aumentar").click()
+    sheet.get_by_role("button", name="Pôr no carrinho, R$ 53,80").click()
+    expect(total).to_have_text("R$ 53,80")
+    expect(left).to_have_count(waiting - 1)
+    page.get_by_role("button", name="Desfazer").click()
+    expect(total).to_have_text("R$ 0,00")
+    expect(left).to_have_count(waiting)
+    page.get_by_label("Adicionar item").fill("Banana")
+    page.keyboard.press("Enter")
+    put = sheet.get_by_role("button", name="Pôr no carrinho")
+    expect(put).to_be_disabled()
+    sheet.get_by_label("Preço").fill("8,74")
+    put.click()
+    expect(total).to_have_text("R$ 8,74")
+    page.get_by_role("button", name="Ler código").click()
+    expect(sheet.locator("h2")).to_have_text("Produto novo")
+    sheet.get_by_label("Produto").fill("Café")
+    sheet.get_by_label("Preço").fill("18,90")
+    put.click()
+    expect(total).to_have_text("R$ 27,64")
+    page.get_by_role("button", name="Ler código").click()
+    expect(sheet.locator("h2")).to_have_text("Café, 500 g")
+    expect(sheet.get_by_label("Preço")).to_have_value("18,90")
+    put.click()
+    inside = section(page, "No carrinho").locator(".row")
+    expect(inside.last).to_contain_text("2 de R$ 18,90")
+    inside.first.click()
+    sheet.get_by_role("button", name="Tirar do carrinho").click()
+    expect(total).to_have_text("R$ 37,80")
+    page.reload()
+    expect(total).to_have_text("R$ 37,80")
+    page.get_by_role("button", name="Voltar").click()
+    expect(page.get_by_role("button", name="Continuar compra")).to_be_visible()
+
+
+def case_market_check(page, url):
+    """The receipt of the shop just visited is compared with the cart before it is saved."""
+    page.add_init_script(SLOW_CAMERA)
+    page.evaluate("""() => { const day = new Date(Date.now() - 864e5).toLocaleDateString("sv"), line = (id, name, quantity, unitCents) => ({ id, name, productId: null, ean: null, quantity, unit: "un", unitCents, promo: null, addedAt: 1 });
+      localStorage.setItem("moonlight-financas:cart", JSON.stringify({ date: day, before: null, lines: [line("a", "Café", 1, 1890), line("b", "Arroz", 1, 2690), line("c", "Leite integral", 12, 499), line("d", "Vela", 1, 300)] })); }""")
+    page.goto(f"{url}#chave")
+    page.reload()
+    page.keyboard.type(KEY)
+    page.get_by_role("button", name="Ler nota").click()
+    expect(page.get_by_role("heading", name="Conferir o caixa")).to_be_visible()
+    expect(page.locator("#page .big")).to_have_text("R$ 18,90")
+    check_sizes(page)
+    expect(section(page, "Reclamar").locator(".row")).to_contain_text("Passou 2 vezes, você pegou 1")
+    expect(section(page, "Não passou").locator(".row")).to_contain_text("Vela")
+    page.locator("#page .row", has_text="Certos").click()
+    expect(section(page, "Nomes novos nesta loja")).to_be_visible()
+    page.get_by_role("button", name="Voltar").click()
+    page.get_by_role("button", name="Salvar compra, R$ 180,00").click()
+    expect(page.locator("#toast")).to_contain_text("Compra salva")
+    assert page.evaluate("localStorage.getItem('moonlight-financas:cart')") is None
+
+
+def draw_text(page, text):
+    paper = page.context.new_page()
+    paper.set_content(f"<pre>{text}</pre>")
+    data = paper.pdf()
+    paper.close()
+    return data
+
+
+def case_pix_receipt(page, url):
+    """The receipt's PDF fills the expense, and the same Pix sent again adds nothing."""
+    page.add_init_script(SLOW_CAMERA)
+    page.reload()
+    before = month_total(page)
+    today = page.evaluate("new Date().toLocaleDateString('pt-BR')")
+    receipt = f"Comprovante de Pix\nValor: R$ 42,50\nData/hora: {today} - 11:32:07\nID/Transação: E18236120202612151432AbCdEf12345\nDESTINATÁRIO\nNome: Loja Exemplo\nCPF/CNPJ: ***.777.888-**\nPAGADOR\nNome: Pessoa Exemplo"
+    add(page, "Ler nota")
+    send(page, "agendado.pdf", draw_text(page, receipt.replace("Comprovante", "Agendamento")), "application/pdf")
+    expect(page.locator("#toast")).to_contain_text("Este Pix está agendado", timeout=15000)
+    send(page, "pix.pdf", draw_text(page, receipt), "application/pdf")
+    expect(page.get_by_text("Lido do comprovante do Pix")).to_be_visible(timeout=15000)
+    expect(page.get_by_label("Onde")).to_have_value("Loja Exemplo")
+    expect(page.get_by_label("Valor em reais")).to_have_value("42,50")
+    check_sizes(page)
+    page.get_by_role("button", name="Salvar gasto").click()
+    expect(page.locator("#toast")).to_contain_text("Gasto salvo: R$ 42,50")
+    after = month_total(page)
+    assert 42 <= after - before <= 43
+    add(page, "Ler nota")
+    send(page, "pix.pdf", draw_text(page, receipt), "application/pdf")
+    expect(page.locator("#toast")).to_contain_text("Este Pix já estava salvo", timeout=15000)
+    assert month_total(page) == after
+    add(page, "Ler nota")
+    send(page, "boleto.pdf", draw_text(page, f"Banco Exemplo 001-9 {BANK_LINE}"), "application/pdf")
+    expect(page.get_by_role("heading", name="Boleto de R$ 159,90")).to_be_visible(timeout=15000)
+
+
+def case_same_purchase(page, url):
+    """A note of the value a Pix already paid asks whether both are one purchase, which can be undone and separated."""
+    page.add_init_script(SLOW_CAMERA)
+    page.reload()
+    before = month_total(page)
+    today = page.evaluate("new Date().toLocaleDateString('pt-BR')")
+    receipt = f"Comprovante de Pix\nValor: R$ 180,00\nData/hora: {today} - 11:32:07\nID/Transação: E18236120202612151432AbCdEf12345\nDESTINATÁRIO\nNome: Aurora Alimentos"
+    add(page, "Ler nota")
+    send(page, "pix.pdf", draw_text(page, receipt), "application/pdf")
+    page.get_by_role("button", name="Salvar gasto").click(timeout=15000)
+    expect(page.locator("#toast")).to_contain_text("Gasto salvo: R$ 180,00")
+    page.goto(f"{url}#chave")
+    page.keyboard.type(KEY)
+    page.get_by_role("button", name="Ler nota").click()
+    page.get_by_role("button", name="Salvar R$ 180,00").click()
+    expect(page.get_by_role("heading", name="Compra salva")).to_be_visible()
+    rows = section(page, "É a mesma compra?").locator(".row")
+    expect(rows).to_have_count(2)
+    expect(rows.first).to_contain_text("Nota, ontem")
+    expect(rows.last).to_contain_text("Aurora Alimentos")
+    expect(rows.last).to_contain_text("Pix, hoje")
+    check_sizes(page)
+    page.get_by_role("button", name="É a mesma").click()
+    expect(page.locator("#toast")).to_contain_text("Os dois contam como um gasto só")
+    assert month_total(page) == before + 180
+    page.get_by_role("button", name="Desfazer").click()
+    assert month_total(page) == before + 360
+    waiting = section(page, "Para conferir").locator(".row")
+    expect(waiting).to_contain_text("Pode ser igual a um Pix")
+    check_two_lines(page, waiting)
+    waiting.get_by_role("button", name="Conferir").click()
+    expect(page.get_by_role("heading", name="Para decidir")).to_be_visible()
+    page.get_by_role("button", name="Voltar").click()
+    waiting.get_by_role("button", name="Conferir").click()
+    page.get_by_role("button", name="É a mesma").click()
+    expect(page.locator("#bar")).to_be_visible()
+    expect(waiting).to_have_count(0)
+    page.goto(f"{url}#compra/{KEY}")
+    paid = page.locator("#page .row", has_text="Pago por Pix")
+    expect(paid).to_contain_text("Hoje")
+    check_sizes(page)
+    paid.get_by_role("button", name="Separar").click()
+    expect(page.locator("#toast")).to_contain_text("Agora são dois gastos")
+    expect(paid).to_have_count(0)
+    page.get_by_role("button", name="Desfazer").click()
+    expect(paid).to_have_count(1)
+    paid.get_by_role("button", name="Separar").click()
+    expect(paid).to_have_count(0)
+    page.goto(f"{url}#inicio")
+    assert month_total(page) == before + 360
+
+
+def check_two_lines(page, row):
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate(FIT) == [] and page.evaluate(LOOSE) == [], width
+        lines = row.locator("small").evaluate("e => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))")
+        assert lines == 1, (width, lines, "the explanation breaks")
+    page.set_viewport_size({"width": 390, "height": 844})
+
+
+def case_pix_for_bill(page, url):
+    """A Pix of a bill already marked as paid counts only in the bill once the question is answered."""
+    page.add_init_script(SLOW_CAMERA)
+    page.reload()
+    before = month_total(page)
+    today = page.evaluate("new Date().toLocaleDateString('pt-BR')")
+    page.goto(f"{url}#contas")
+    page.locator("#page .row", has_text="Energia").get_by_role("button", name="Paguei").click()
+    page.goto(f"{url}#inicio")
+    receipt = f"Comprovante de Pix\nValor: R$ 187,40\nData/hora: {today} - 11:32:07\nID/Transação: E18236120202612151432AbCdEf12345\nDESTINATÁRIO\nNome: Companhia Exemplo"
+    add(page, "Ler nota")
+    send(page, "pix.pdf", draw_text(page, receipt), "application/pdf")
+    page.get_by_role("button", name="Salvar gasto").click(timeout=15000)
+    rows = section(page, "É o pagamento desta conta?").locator(".row")
+    expect(rows.first).to_contain_text("Pix, hoje")
+    expect(rows.last).to_contain_text("Energia")
+    expect(rows.last).to_contain_text("Conta, hoje")
+    check_sizes(page)
+    page.goto(f"{url}#inicio")
+    waiting = section(page, "Para conferir").locator(".row")
+    expect(waiting).to_contain_text("Pode ter pago uma conta")
+    check_two_lines(page, waiting)
+    waiting.get_by_role("button", name="Conferir").click()
+    page.get_by_role("button", name="É esta conta").click()
+    expect(page.locator("#toast")).to_contain_text("Os dois contam como um gasto só")
+    expect(waiting).to_have_count(0)
+    assert month_total(page) == before
+
+
 INVOICE = ROOT / "test" / "invoice.xml"
 
 
@@ -522,7 +868,7 @@ def case_invoice(page, url):
     before = month_total(page)
     add(page, "Ler nota")
     send(page, "boleto.pdf", b"%PDF-1.4 broken", "application/pdf")
-    expect(page.locator("#toast")).to_contain_text("Nenhuma nota neste arquivo", timeout=15000)
+    expect(page.locator("#toast")).to_contain_text("Nenhuma nota, boleto ou Pix neste arquivo", timeout=15000)
     send(page, "nota.pdf", draw_pdf(page, "code column", ("1.704,89", "1.719,89")), "application/pdf")
     expect(page.get_by_text("Faltam R$ 15,00 nos itens")).to_be_visible(timeout=15000)
     page.goto(f"{url}#ler")
@@ -564,6 +910,72 @@ def case_pdf_without_items(page, url):
     expect(page.get_by_role("heading", name="Compra online")).to_be_visible(timeout=15000)
     assert ONLINE_KEY in page.url
     expect(page.locator("#toast")).to_contain_text("Não deu para ler os itens deste PDF")
+
+
+def draw_ofx(page, entries):
+    """A bank's file with [days ago, value, text] lines."""
+    days = [page.evaluate("ago => new Date(Date.now() - ago * 864e5).toLocaleDateString('sv').replaceAll('-', '')", ago) for ago, _, _ in entries]
+    lines = "".join(f"<STMTTRN><TRNTYPE>OTHER<DTPOSTED>{day}<TRNAMT>{value}<FITID>{i}<MEMO>{text}</STMTTRN>" for i, (day, (_, value, text)) in enumerate(zip(days, entries)))
+    return f"OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>BRL<BANKACCTFROM><BANKID>260<ACCTID>1234<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST>{lines}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>".encode()
+
+
+def send_statement(page, data):
+    page.get_by_role("button", name="Adicionar").click()
+    with page.expect_file_chooser() as chooser:
+        page.locator("#add").get_by_role("button", name="Enviar extrato").click()
+    chooser.value.set_files({"name": "extrato.ofx", "mimeType": "", "buffer": data})
+
+
+def case_statement(page, url):
+    """A statement in numbers, one question answered now and one later, and nothing counted twice."""
+    page.get_by_role("button", name="Adicionar").click()
+    page.locator("#add").get_by_role("button", name="Lançar gasto").click()
+    page.get_by_label("Onde").fill("Sapataria Lua")
+    page.get_by_label("Valor em reais").fill("200,00")
+    page.get_by_role("button", name="Salvar gasto").click()
+    before = month_total(page)
+    entries = [(3, "-62.00", "Compra no debito - FARMACIA"), (0, "-150.00", "Compra no debito - POSTO AVENIDA"), (0, "-200.00", "Compra no debito - OUTRA PESSOA"),
+               (0, "320.00", "Pix recebido - ANA SOUZA"), (0, "-79.90", "Compra no debito - PET FELIZ")]
+    data = draw_ofx(page, entries)
+    send_statement(page, b"OFXHEADER:100\n<OFX><STMTTRN>")
+    expect(page.locator("#toast")).to_contain_text("O extrato está incompleto")
+    send_statement(page, data)
+    expect(page.locator("h1")).to_contain_text("Extrato de")
+    expect(page.locator("#page")).to_contain_text("de 5 lançamentos")
+    numbers = page.locator("#page .card").first.locator(".row")
+    expect(numbers).to_have_text([re.compile("Já estavam no app.*1"), re.compile(r"Gastos novos.*R\$ 229,90.*2"), re.compile(r"Entradas novas.*R\$ 320,00.*1")])
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate(FIT) == [] and page.evaluate(LOOSE) == [], (width, page.evaluate(FIT), page.evaluate(LOOSE))
+    page.set_viewport_size({"width": 390, "height": 844})
+    numbers.nth(1).click()
+    expect(page.locator("#page .card .row")).to_have_count(2)
+    page.get_by_role("button", name="Voltar").click()
+    page.get_by_role("button", name="Salvar 4 e decidir depois").click()
+    expect(page.locator("#toast")).to_contain_text("Extrato salvo")
+    assert month_total(page) - before == 230
+    page.get_by_role("button", name="Conferir o extrato").click()
+    section(page, "Para decidir").get_by_role("link").click()
+    question = section(page, "É a mesma compra?")
+    expect(question).to_contain_text("Outra Pessoa")
+    expect(question).to_contain_text("Sapataria Lua")
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate(FIT) == [] and page.evaluate(LOOSE) == [], (width, page.evaluate(FIT), page.evaluate(LOOSE))
+    page.set_viewport_size({"width": 390, "height": 844})
+    question.get_by_role("button", name="É a mesma").click()
+    expect(page.locator("#toast")).to_contain_text("Respondido: Outra Pessoa")
+    page.goto(f"{url}#inicio")
+    expect(page.get_by_role("button", name="Conferir o extrato")).to_have_count(0)
+    assert month_total(page) - before == 230, "the same purchase was counted twice"
+    section(page, "Últimas compras").get_by_role("link", name="Posto Avenida").click()
+    page.locator("#page .card .row").click()
+    choose_category(page, "Lazer")
+    page.get_by_role("button", name="Trocar categoria").click()
+    expect(page.locator("#page .card .row")).to_contain_text("Lazer")
+    page.get_by_role("button", name="Apagar gasto").click()
+    page.goto(f"{url}#inicio")
+    assert month_total(page) - before == 80
 
 
 def case_arrival(page, url):
@@ -644,8 +1056,8 @@ def case_invoice_refused(page, url):
 def case_computer_invoice(page, url):
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto(f"{url}#ler")
-    page.get_by_label("Chave ou link da nota").fill("42261200000000000191550010000012341000056782")
-    page.get_by_role("button", name="Ler nota").click()
+    page.get_by_label("Código da nota, do boleto ou do Pix").fill("42261200000000000191550010000012341000056782")
+    page.get_by_role("button", name="Ler código").click()
     expect(page.get_by_role("heading", name="Compra online")).to_be_visible()
     page.goto(f"{url}#ler")
     page.evaluate("""text => { const data = new DataTransfer(); data.items.add(new File([text], "nota.xml", { type: "text/xml" }));
@@ -656,7 +1068,7 @@ def case_computer_invoice(page, url):
 def case_camera_stops(page, url):
     page.add_init_script("""const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.streams = [];
       navigator.mediaDevices.getUserMedia = async (wish) => { const stream = await open(wish); streams.push(stream); return stream; };
-      globalThis.BarcodeDetector = class { static getSupportedFormats = async () => ["qr_code", "code_128"]; detect = async () => []; };""")
+      globalThis.BarcodeDetector = class { static getSupportedFormats = async () => ["qr_code", "code_128", "itf", "ean_13", "ean_8"]; detect = async () => []; };""")
     page.reload()
     lights = "streams.flatMap(s => s.getTracks()).map(t => t.readyState).join()"
     add(page, "Ler nota")
@@ -693,12 +1105,12 @@ def case_opens_offline(page, url):
 def case_computer_note(page, url):
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto(f"{url}#ler")
-    code = page.get_by_label("Chave ou link da nota")
+    code = page.get_by_label("Código da nota, do boleto ou do Pix")
     expect(page.locator(".scan")).to_be_hidden()
     code.fill("https://example.com")
-    page.get_by_role("button", name="Ler nota").click()
-    expect(page.get_by_role("alert")).to_have_text("Nenhuma nota neste texto. Cole a chave de 44 números ou o link")
-    expect(code).to_have_accessible_description("Nenhuma nota neste texto. Cole a chave de 44 números ou o link")
+    page.get_by_role("button", name="Ler código").click()
+    expect(page.get_by_role("alert")).to_have_text("Nenhuma nota, boleto ou Pix neste texto. Cole o código inteiro")
+    expect(code).to_have_accessible_description("Nenhuma nota, boleto ou Pix neste texto. Cole o código inteiro")
     page.evaluate("""async (url) => { const data = new DataTransfer(); data.items.add(new File([await (await fetch(url)).blob()], "nota.jpg", { type: "image/jpeg" }));
       document.querySelector(".drop").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }""", f"{url}test/receipt.mjpeg")
     expect(page.get_by_role("button", name="Salvar R$")).to_be_visible(timeout=10000)
@@ -757,7 +1169,7 @@ def case_opened(page, url):
     expect(page.locator("#page .row")).to_have_count(7)
     snack = page.locator("#page .row", has_text="1 × 9,50")
     snack.click()
-    page.get_by_label("Produto", exact=True).fill("Pão")
+    page.locator("#product").get_by_label("Produto", exact=True).fill("Pão")
     choose_category(page, "Mercado")
     page.get_by_role("button", name="Trocar produto").click()
     expect(snack).to_contain_text("Pão")
@@ -769,7 +1181,7 @@ def case_opened(page, url):
     tab(page, "Compras")
     page.get_by_role("link", name="Feira").first.click()
     page.locator("#page .row").click()
-    expect(page.get_by_label("Produto", exact=True)).to_be_hidden()
+    expect(page.locator("#product").get_by_label("Produto", exact=True)).to_be_hidden()
     choose_category(page, "Casa")
     page.get_by_role("button", name="Trocar categoria").click()
     expect(page.locator("#page .row")).to_contain_text("Casa")
@@ -1497,12 +1909,12 @@ def case_typed_wrong(page, url):
     expect(page.get_by_role("alert")).to_have_text("Preencha este campo")
     page.goto(f"{url}#compra/visit-9")
     page.locator("#page .row").first.click()
-    page.get_by_label("Produto", exact=True).fill("")
+    page.locator("#product").get_by_label("Produto", exact=True).fill("")
     page.get_by_role("button", name="Trocar produto").click()
     expect(page.get_by_role("alert")).to_be_visible()
     page.keyboard.press("Escape")
     page.locator("#page .row").first.click()
-    expect(page.get_by_label("Produto", exact=True)).to_be_visible()
+    expect(page.locator("#product").get_by_label("Produto", exact=True)).to_be_visible()
     expect(page.get_by_role("alert")).to_have_count(0)
 
 

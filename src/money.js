@@ -1,4 +1,4 @@
-import { addDays, addMonths, dateIn, monthOf, monthsBetween } from "./format.js";
+import { addDays, addMonths, dateIn, daysBetween, monthOf, monthsBetween } from "./format.js";
 
 const isPaid = (bill, month) => bill.paid.some((payment) => payment.month === month);
 const due = (bill, month) => ({ bill, month, date: dateIn(month, bill.day), cents: bill.cents, paidOn: null });
@@ -46,6 +46,17 @@ export function listBills(bills, today) {
     ...all.filter((entry) => entry.paidOn).sort((a, b) => a.paidOn.localeCompare(b.paidOn)),
     ...later.map(({ bill, next }) => due(bill, next)).sort((a, b) => a.date.localeCompare(b.date))
   ];
+}
+
+// The next payment of every bill that goes on, first the ones a bank slip of this value and date is most likely to be.
+export function nextPayments(bills, { cents, date }, today) {
+  const open = listBills(bills, today).filter(({ paidOn }) => !paidOn);
+  const next = (bill) => {
+    const month = nextUnpaid(bill, monthOf(today));
+    return open.find((entry) => entry.bill === bill) ?? (month && due(bill, month));
+  };
+  const distance = (entry) => (entry.cents === cents ? 0 : 1000) + Math.abs(daysBetween(entry.date, date));
+  return bills.filter(({ ended }) => !ended).map(next).filter(Boolean).sort((a, b) => distance(a) - distance(b));
 }
 
 // A yearly bill is split over the months up to the one it is due in, that one included, counting from when it was typed in.
@@ -137,6 +148,26 @@ const spentIn = (purchases, month, lastDay) => {
   }
   return spent;
 };
+
+// Below this the difference is one coffee, not a change of habit.
+const LEAST_EXTRA = 2000;
+const LEAST_SHARE = 0.2;
+
+export function againstAverage(purchases, category, today) {
+  const day = Number(today.slice(8));
+  const [cents, ...before] = [0, -1, -2, -3].map((back) => spentIn(purchases, addMonths(monthOf(today), back), day)[category] ?? 0);
+  return { category, cents, averageCents: Math.round(before.reduce((sum, value) => sum + value, 0) / before.length) };
+}
+
+// Categories that by this day of the month cost more than usual. It stays quiet until the last three months all have purchases.
+export function aboveAverage(purchases, today) {
+  const months = new Set(purchases.map(({ date }) => monthOf(date)));
+  if (![-1, -2, -3].every((back) => months.has(addMonths(monthOf(today), back)))) return [];
+  const extra = ({ cents, averageCents }) => cents - averageCents;
+  return Object.keys(spentIn(purchases, monthOf(today), Number(today.slice(8)))).map((category) => againstAverage(purchases, category, today))
+    .filter((entry) => entry.averageCents > 0 && extra(entry) >= Math.max(LEAST_EXTRA, entry.averageCents * LEAST_SHARE))
+    .sort((a, b) => extra(b) - extra(a));
+}
 
 // Totals of up to six months, and each category against the month before, up to the same day in both.
 export function spendingReport(purchases, today) {

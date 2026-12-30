@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  addItem, assign, cartTotal, changeQuantity, checkReceipt, compareNames, emptyCart, forgotten, lineCents, missing, readWeighedCode, removeLine, undoLast
+  addItem, assign, cartTotal, changeLine, changeQuantity, checkReceipt, compareNames, emptyCart, forgotten, lineCents, missing, readProduct, readWeighedCode, removeLine, undoLast
 } from "../src/market.js";
+import { fromDocuments } from "../src/documents.js";
+import { checkPage } from "../src/market-pages.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { createStore } from "../src/store.js";
 
@@ -58,6 +60,51 @@ test("quantity changes, removal and undo, without changing the cart given", () =
   assert.deepEqual(undoLast(emptyCart()), emptyCart());
   const undone = undoLast(more);
   assert.equal(undoLast(undone), undone);
+});
+
+test("a corrected line keeps its place and what was not corrected", () => {
+  const cart = fill(unit("Leite", 2, 499), unit("Ovos", 1, 1290));
+  const next = changeLine(cart, "line-0", { unitCents: 549 });
+  assert.deepEqual(next.lines.map(({ name, quantity, unitCents }) => [name, quantity, unitCents]), [["Leite", 2, 549], ["Ovos", 1, 1290]]);
+  assert.equal(cartTotal(undoLast(next)), 2 * 499 + 1290);
+});
+
+test("tells a product's code from any other number", () => {
+  const isCode = (text) => readProduct(text)?.ean === text;
+  assert.deepEqual([MILK_EAN, OTHER_EAN, "96385074", "7891000100104", "96385075", "123", "https://example.com"].map(isCode), [true, true, true, false, false, false, false]);
+});
+
+test("the house learns a code's name and price, and a purchase after that updates the price", () => {
+  const store = createStore(sampleData(TODAY));
+  assert.deepEqual(store.shelfItem({ ean: MILK_EAN }), { name: "", productId: null, size: null, last: null });
+  store.learnCode(MILK_EAN, { name: "Pão de queijo", cents: 1590, date: TODAY });
+  assert.deepEqual(store.shelfItem({ ean: MILK_EAN }).last, { cents: 1590, byWeight: false, place: null, date: TODAY });
+  const coffee = store.shelfItem({ name: "café" });
+  assert.deepEqual([coffee.name, coffee.productId, coffee.size, coffee.last.cents, coffee.last.place], ["Café", "coffee", { amount: 500, unit: "g" }, 1690, "Atacado"]);
+  store.learnCode(OTHER_EAN, { name: "Café", cents: 2000, date: "2026-01-01" });
+  assert.equal(store.shelfItem({ ean: OTHER_EAN }).last.cents, 1690);
+  assert.equal(createStore(fromDocuments(store.documents())).shelfItem({ ean: MILK_EAN }).name, "Pão de queijo");
+});
+
+test("the check page says what to ask back, what did not pass and what is right", () => {
+  const cart = fill(unit("Café", 1, 1890), unit("Arroz", 1, 2790), unit("Detergente", 1, 249), unit("Leite integral", 6, 479));
+  const receipt = { key: "k", ...receiptOf([sold("Café", 2, 18.9), sold("Arroz", 1, 29.9), sold("Leite integral", 6, 4.79), sold("Vela", 1, 5)]) };
+  const page = String(checkPage({ cart, ...checkReceipt(cart, receipt) }, receipt)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  for (const text of ["O caixa cobrou a mais R$ 20,90", "Passou 2 vezes, você pegou 1 18,90", "Na prateleira R$ 27,90, no caixa R$ 29,90 2,00", "Está no carrinho e não na nota − 2,49", "Está na nota e não no carrinho 5,00", "Certos 1 item"]) {
+    assert.ok(page.includes(text), `${text} is not in: ${page}`);
+  }
+  const right = { key: "k", ...receiptOf([sold("Café", 1, 18.9)]) };
+  const one = fill(unit("Café", 1, 1890));
+  assert.match(String(checkPage({ cart: one, ...checkReceipt(one, right) }, right)), /Nada cobrado a mais/);
+});
+
+test("every kind of difference the check finds has words of its own", () => {
+  const cart = fill(unit("Café", 1, 1890));
+  const receipt = { key: "k", totalCents: 1 };
+  const base = { lineIds: ["line-0"], items: [0], name: "Café", raw: "CAFE", quantity: 1, unitCents: 10, cents: 10 };
+  const uncertain = ["name", "swap", "unit", "discount", "price-and-quantity", "weight"].map((reason) => ({ ...base, kind: "uncertain", reason }));
+  const others = ["duplicated", "dearer", "cheaper", "missing"].map((kind) => ({ ...base, kind, reason: null }));
+  assert.doesNotMatch(String(checkPage({ cart, findings: [...uncertain, ...others] }, receipt)), /undefined|NaN|null/);
 });
 
 test("take 3 pay 2 counts only whole groups", () => {

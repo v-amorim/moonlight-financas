@@ -4,10 +4,13 @@ import { guessCategory, STOCKED } from "../src/categories.js";
 import { runningTotals } from "../src/charts.js";
 import { addMonths, daysInMonth, dueName, longDate } from "../src/format.js";
 import { balancePage, billForm } from "../src/money-pages.js";
-import { fromDocuments } from "../src/documents.js";
-import { billPlan, dueSoon, firstMonth, goalPlan, listBills, monthBalance, nextInYear, spendingReport } from "../src/money.js";
+import { fromDocuments, isSealed } from "../src/documents.js";
+import { decide } from "../src/matching.js";
+import { readHistory } from "../src/history.js";
+import { aboveAverage, billPlan, dueSoon, firstMonth, goalPlan, listBills, monthBalance, nextInYear, nextPayments, spendingReport } from "../src/money.js";
 import { lacksItems } from "../src/purchase.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
+import { isFromBank, pixIdOf } from "../src/statements.js";
 import { readStock } from "../src/stock.js";
 import { createStore } from "../src/store.js";
 
@@ -20,6 +23,225 @@ const stockOf = (entries, endings = []) => readStock({
   products: [{ id: "p", name: "Café" }], endings: endings.map((date) => ({ productId: "p", date })),
   entries: entries.map(([date, amount]) => ({ productId: "p", unit: "g", date, amount }))
 }, TODAY);
+
+const line = (id, date, cents, text) => ({ id, date, cents, kind: cents < 0 ? "debit" : "credit", type: "", text });
+const statement = (...entries) => ({ statements: [{ kind: "checking", bank: "260", number: "1234", currency: "BRL", balanceCents: null, balanceDate: null, entries }], decisions: [] });
+const fromBank = (store) => store.purchases().filter(({ id }) => isFromBank(id));
+
+test("a statement adds only what the app did not know, and a file sent twice adds nothing", () => {
+  const store = open();
+  const before = store.spent(MONTH);
+  const file = statement(line("1", "2026-12-26", -6200, "Compra no débito - FARMACIA"), line("2", "2026-12-20", -15000, "Compra no débito - POSTO AVENIDA"), line("3", "2026-12-21", 5000, "Pix recebido - ANA SOUZA"));
+  assert.deepEqual(store.statement(file).rows.map(({ status }) => status), ["matched", "new", "income"]);
+  assert.equal(fromBank(store).length, 0);
+  store.saveStatement(file);
+  store.saveStatement(structuredClone(file));
+  assert.deepEqual(fromBank(store).map(({ store: name, totalCents, lines }) => [name, totalCents, lines[0].category]), [["Posto Avenida", 15000, "Transporte"]]);
+  assert.equal(store.spent(MONTH).Transporte, 15000);
+  assert.equal(store.spent(MONTH).Higiene, before.Higiene);
+  assert.deepEqual(store.incomes().slice(1).map(({ name, cents }) => [name, cents]), [["Ana Souza", 5000]]);
+});
+
+test("a note that comes after the statement takes the place of the bank's expense", () => {
+  const store = open();
+  store.saveStatement(statement(line("1", "2026-12-28", -18000, "Compra no débito - MERCADO")));
+  assert.equal(fromBank(store).length, 1);
+  store.saveReceipt(store.draftReceipt(sampleReceipt(TODAY)));
+  assert.equal(fromBank(store).length, 0);
+});
+
+test("the statement marks an open bill as paid on the bank's day, and undoing opens it again", () => {
+  const store = open();
+  const paid = () => store.bill("power").paid;
+  const undo = store.saveStatement(statement(line("1", "2026-12-29", -18740, "Pagamento de conta - ENERGIA")));
+  assert.deepEqual(paid(), [{ month: MONTH, cents: 18740, on: "2026-12-29" }]);
+  assert.equal(fromBank(store).length, 0);
+  undo();
+  assert.deepEqual(paid(), []);
+});
+
+test("an expense of the bank changes category, teaches the next one of that shop, and can be removed", () => {
+  const store = open();
+  store.saveStatement(statement(line("1", "2026-12-20", -15000, "Compra no débito - LOJA ZULU"), line("2", "2026-12-22", -9900, "Compra no débito - LOJA ZULU")));
+  const [last, first] = fromBank(store);
+  store.changeLine(first.id, 0, { category: "Casa" });
+  assert.deepEqual(fromBank(store).map(({ lines }) => lines[0].category), ["Casa", "Casa"]);
+  const undo = store.removePurchase(last.id);
+  assert.deepEqual(fromBank(store).map(({ id }) => id), [first.id]);
+  undo();
+  assert.equal(fromBank(store).length, 2);
+});
+
+test("a question is counted only after the answer", () => {
+  const store = open();
+  store.saveExpense({ store: "Sapataria Lua", category: "Roupas", date: "2026-12-20", cents: 20000 });
+  store.saveStatement(statement(line("1", "2026-12-20", -20000, "Compra no débito - OUTRA PESSOA")));
+  const [asked] = store.statement().rows;
+  assert.equal(asked.status, "ask");
+  assert.equal(fromBank(store).length, 0);
+  const undo = store.answer(decide(asked, { status: "new" }));
+  assert.equal(fromBank(store).length, 1);
+  undo();
+  store.answer(decide(asked, asked.candidates[0]));
+  assert.equal(store.statement().rows[0].status, "matched");
+  assert.equal(fromBank(store).length, 0);
+});
+
+test("nothing of a statement is readable outside the house, and a masked CPF never becomes a name", () => {
+  const store = open();
+  store.saveStatement(statement(line("1", "2026-12-20", -5000, "Transferência enviada pelo Pix - ANA SOUZA - •••.123.456-•• - NU PAGAMENTOS - IP Agência: 1 Conta: 98765-4")));
+  const [bought] = fromBank(store);
+  assert.equal(bought.store, "Ana Souza");
+  store.changeLine(bought.id, 0, { category: "Casa" });
+  const readable = [...store.documents()].filter(([path]) => !isSealed(path));
+  assert.doesNotMatch(JSON.stringify(readable), /souza|98765|123\.456/i);
+  assert.equal(readable.filter(([path]) => path.startsWith("purchases/")).length, sampleData(TODAY).purchases.length);
+});
+
+test("a Pix leaves the house sealed, is found by its transaction, matches the bank's line and can be removed", () => {
+  const store = open();
+  const id = "E18236120202612151432AbCdEf12345";
+  store.saveExpense({ payment: { id }, store: "Loja Exemplo", category: "Outros", date: "2026-12-15", cents: 4250 });
+  const readable = [...store.documents()].filter(([path]) => !isSealed(path));
+  assert.doesNotMatch(JSON.stringify(readable), /Loja Exemplo/);
+  assert.doesNotMatch([...store.documents().keys()].join(), /E1823612/);
+  const other = createStore(fromDocuments(store.documents()));
+  assert.equal(other.purchase(pixIdOf(id)).totalCents, 4250);
+  assert.equal(store.spent(MONTH).Outros, 4250);
+  store.saveStatement(statement(line("1", "2026-12-15", -4250, "Transferência enviada pelo Pix - LOJA EXEMPLO")));
+  assert.deepEqual([fromBank(store).length, store.spent(MONTH).Outros], [0, 4250]);
+  store.changeLine(pixIdOf(id), 0, { category: "Casa" });
+  assert.equal(store.spent(MONTH).Casa, 4250);
+  const undo = store.removePurchase(pixIdOf(id));
+  assert.equal(store.purchase(pixIdOf(id)), undefined);
+  undo();
+  assert.equal(store.purchase(pixIdOf(id)).totalCents, 4250);
+});
+
+const PIX = { id: "E18236120202612291432AbCdEf12345" };
+const NOTE_CENTS = sampleReceipt(TODAY).totalCents;
+const savePix = (store, more = {}) => store.saveExpense({ payment: PIX, store: "Mercado Exemplo", category: "Outros", date: TODAY, cents: NOTE_CENTS, ...more });
+const saveNote = (store) => store.saveReceipt(store.draftReceipt(sampleReceipt(TODAY)));
+const totalOf = (store) => Object.values(store.spent(MONTH)).reduce((sum, cents) => sum + cents, 0);
+
+test("a note and the Pix that paid it count once after the answer, in either order, and can be separated", () => {
+  for (const [first, second, asked] of [[savePix, saveNote, "sample-receipt"], [saveNote, savePix, pixIdOf(PIX.id)]]) {
+    const store = open();
+    const [spent, count] = [totalOf(store), store.purchases().length];
+    first(store);
+    second(store);
+    assert.equal(totalOf(store), spent + 2 * NOTE_CENTS);
+    const undo = store.answerDuplicate(store.duplicateOf(asked), true);
+    const joined = () => [totalOf(store) - spent, store.purchases().length - count, store.joinedTo("sample-receipt").map(({ id }) => id)];
+    assert.deepEqual(joined(), [NOTE_CENTS, 1, [pixIdOf(PIX.id)]]);
+    assert.equal(store.duplicateOf(asked), undefined);
+    assert.ok(store.purchase(pixIdOf(PIX.id)));
+    undo();
+    assert.deepEqual(joined(), [2 * NOTE_CENTS, 2, []]);
+    store.answerDuplicate(store.duplicateOf(asked), true);
+    store.separate("sample-receipt");
+    assert.deepEqual([...joined(), store.duplicateOf(asked)], [2 * NOTE_CENTS, 2, [], undefined]);
+  }
+});
+
+test("a joined purchase reaches the other device sealed, explains one line of the bank, and is deleted whole", () => {
+  const store = open();
+  const spent = totalOf(store);
+  savePix(store);
+  saveNote(store);
+  store.answerDuplicate(store.duplicateOf("sample-receipt"), true);
+  assert.equal(totalOf(createStore(fromDocuments(store.documents()))), spent + NOTE_CENTS);
+  store.saveStatement(statement(line("1", TODAY, -NOTE_CENTS, "Transferência enviada pelo Pix - MERCADO EXEMPLO")));
+  assert.deepEqual([fromBank(store).length, totalOf(store)], [0, spent + NOTE_CENTS]);
+  const undo = store.removePurchase("sample-receipt");
+  assert.deepEqual([store.purchase("sample-receipt"), store.purchase(pixIdOf(PIX.id))], [undefined, undefined]);
+  undo();
+  assert.equal(totalOf(store), spent + NOTE_CENTS);
+});
+
+test("a Pix that paid a bill counts only in the bill, asked once the bill is paid, until the payment is taken back", () => {
+  const store = open();
+  const spent = totalOf(store);
+  savePix(store, { store: "Companhia Exemplo", cents: 18740 });
+  assert.equal(store.duplicates().length, 0);
+  store.payBill("power", MONTH, TODAY);
+  const [pair] = store.duplicates();
+  assert.deepEqual(pair.records.map(({ kind, name }) => [kind, name]), [["purchase", "Companhia Exemplo"], ["bill", "Energia"]]);
+  const undo = store.answerDuplicate(pair, true);
+  assert.deepEqual([totalOf(store), store.duplicates().length, store.purchases().some(({ id }) => id === pixIdOf(PIX.id))], [spent, 0, false]);
+  undo();
+  assert.deepEqual([totalOf(store), store.duplicates().length], [spent + 18740, 1]);
+  store.answerDuplicate(pair, true);
+  store.saveStatement(statement(line("1", TODAY, -18740, "Transferência enviada pelo Pix - COMPANHIA EXEMPLO")));
+  assert.deepEqual([totalOf(store), fromBank(store).length, store.bill("power").paid.length], [spent, 0, 1]);
+  store.unpayBill("power", MONTH);
+  assert.equal(totalOf(store), spent + 18740);
+});
+
+test("two Pix of one value, shop and day are two purchases", () => {
+  const store = open();
+  const other = { id: `${PIX.id.slice(0, -1)}6` };
+  savePix(store);
+  savePix(store, { payment: other });
+  assert.equal(store.duplicateOf(pixIdOf(other.id)), undefined);
+});
+
+test("a Pix of another value or day is not asked about", () => {
+  for (const more of [{ cents: NOTE_CENTS + 1 }, { date: "2026-12-20" }]) {
+    const store = open();
+    savePix(store, more);
+    saveNote(store);
+    assert.equal(store.duplicateOf("sample-receipt"), undefined);
+  }
+});
+
+test("a bank slip offers every bill that goes on, the likeliest first, and changes the value of the chosen one", () => {
+  const store = open();
+  const offered = (slip) => nextPayments(store.bills(), slip, TODAY).map(({ bill, date }) => `${bill.name} ${date}`);
+  assert.deepEqual(offered({ cents: 18745, date: "2027-01-10" }), ["Água 2027-01-10", "Aluguel 2027-01-05", "Academia 2027-01-15", "Internet 2026-12-31", "Energia 2026-12-30"]);
+  assert.equal(offered({ cents: 9990, date: "2027-01-10" })[0], "Academia 2027-01-15");
+  const undo = store.setBillCents("power", 18745);
+  assert.equal(store.bill("power").cents, 18745);
+  undo();
+  assert.equal(store.bill("power").cents, 18740);
+  store.endBill("power");
+  assert.equal(offered({ cents: 18745, date: TODAY }).length, 4);
+});
+
+const OLD = `Descrição,Qtd. Comercial,Unid. Comercial,Valor Unit.,Valor do Desconto,Valor Líquido do Item,NomeEmitente,Ano,Mes,DataEmissao
+"CAFE 500G, TORRADO",2.0,UN,10.5,1.0,20.0,LOJA EXEMPLO LTDA,2025,2,2025-02-12 19:55:24
+OVOS 12UN,1.0,UN,9.9,0.0,9.9,LOJA EXEMPLO LTDA,2025,2,2025-02-12 19:55:24
+OVOS 12UN,1.0,UN,9.9,0.0,9.9,LOJA EXEMPLO LTDA,2025,3,2025-03-01 10:00:00
+`;
+const OLD_WITH_CODE = `Cód. Produto,Descrição,Qtd. Comercial,Unid. Comercial,Valor Líquido do Item,Valor Unit.,Valor do Desconto,NomeEmitente,DataEmissao\r\n123,BANANA,1.25,KG,8.74,6.99,0.0,OUTRA LOJA,2025-03-09 11:26:55\r\n`;
+
+test("the old extractor's files become purchases once, and leave the list, the cart and the stock alone", () => {
+  const receipts = readHistory([OLD, OLD_WITH_CODE]);
+  assert.deepEqual(receipts.map(({ totalCents, discountCents, items }) => [totalCents, discountCents, items.length]), [[2990, 100, 2], [990, 0, 1], [874, 0, 1]]);
+  assert.deepEqual([receipts[0].items[0].name, receipts[2].items[0].code], ["CAFE 500G, TORRADO", "123"]);
+  const store = open();
+  store.tick("Ovos", true, TODAY);
+  const [list, before] = [store.shoppingList(TODAY), store.purchases().length];
+  const { count, undo } = store.saveHistory(receipts);
+  assert.deepEqual([count, store.purchases().length], [3, before + 3]);
+  assert.deepEqual(store.shoppingList(TODAY).map(({ name, ticked }) => [name, ticked]), list.map(({ name, ticked }) => [name, ticked]));
+  assert.equal(names(store.stock(TODAY).home).includes("Banana"), false);
+  assert.equal(store.saveHistory(readHistory([OLD])).count, 0);
+  undo();
+  assert.equal(store.purchases().length, before);
+  for (const text of ["", "a,b\n1,2", OLD.replace("2.0,UN", "x,UN")]) assert.throws(() => readHistory([text]), { code: "not-invoice" });
+});
+
+test("spending above the average shows after three months, compared up to the same day", () => {
+  const spend = (date, cents, category = "Lanches") => ({ id: date + category, store: "Loja", date, totalCents: cents, lines: [{ category, cents }] });
+  const usual = [spend("2026-09-05", 6000), spend("2026-10-05", 8000), spend("2026-11-05", 7000), spend("2026-11-30", 90000)];
+  const seen = (...purchases) => aboveAverage(purchases, "2026-12-17").map(({ category, cents, averageCents }) => [category, cents, averageCents]);
+  assert.deepEqual(seen(...usual, spend("2026-12-10", 10700)), [["Lanches", 10700, 7000]]);
+  assert.deepEqual(seen(...usual.slice(1), spend("2026-12-10", 10700)), [], "two months are not enough");
+  assert.deepEqual(seen(...usual, spend("2026-12-10", 8900)), [], "a small difference");
+  assert.deepEqual(seen(...usual, spend("2026-12-10", 50000, "Lazer")), [], "nothing to compare with");
+  assert.deepEqual(seen(...usual, spend("2026-12-20", 50000)), [], "a later day");
+});
 
 test("one purchase gives no end date", () => {
   assert.equal(stockOf([["2026-12-20", 500]]).home[0].daysLeft, null);

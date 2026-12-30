@@ -1,0 +1,66 @@
+import { longDate, money, monthName, monthOf } from "./format.js";
+import { html, icon } from "./html.js";
+import { amount, big, card, head, linkRow, panel, plural, row, section } from "./parts.js";
+import { idOf, isBankExpense, isBankIncome, nameOfEntry } from "./statements.js";
+
+export const isDoubt = ({ status }) => status === "ask";
+const isKnown = (line) => !isDoubt(line) && !isBankExpense(line) && !isBankIncome(line);
+const isMoved = ({ status }) => ["transfer", "card-payment"].includes(status);
+const total = (rows) => rows.reduce((sum, { entry }) => sum + Math.abs(entry.cents), 0);
+const day = (date, today) => longDate(date, today).toLowerCase();
+
+export const recordQuestion = {
+  purchase: { ask: "É a mesma compra?", hint: (name) => `Pode ser ${name}`, yes: "É a mesma", no: "Outra compra" },
+  bill: { ask: "É o pagamento desta conta?", hint: (name) => `Pode ser ${name}`, yes: "É esta conta", no: "Outro gasto" },
+  income: { ask: "É esta entrada?", hint: (name) => `Pode ser ${name}`, yes: "É esta", no: "Outra entrada" }
+};
+const moneyQuestion = {
+  transfer: { ask: "É dinheiro entre as contas da casa?", hint: () => "Pode ser da casa", yes: "É da casa", no: "Não é" },
+  "card-payment": { ask: "É o pagamento do cartão?", hint: () => "Pode ser o cartão", yes: "É do cartão", no: "Outro gasto" },
+  refund: { ask: "É dinheiro devolvido?", hint: () => "Pode ser devolução", yes: "Foi devolvido", no: "Não é" }
+};
+const questionOf = ({ status, record }) => (record ? recordQuestion[record.kind] : moneyQuestion[status]);
+
+function doubtRow(line, today) {
+  const [best] = line.candidates;
+  return linkRow("extrato/duvidas", nameOfEntry(line.entry), html`${amount(Math.abs(line.entry.cents))}${icon("next")}`, html`${longDate(line.entry.date, today)}<br>${questionOf(best).hint(best.record?.name)}`, "wallet");
+}
+
+// The other side of a question: a record of the app, or another line of the bank.
+function candidateRow({ record, entry }, today, right) {
+  if (record) return row(record.name, html`${amount(record.cents)}${right}`, `No app, ${day(record.date, today)}`);
+  return entry && row(nameOfEntry(entry), html`${amount(Math.abs(entry.cents))}${right}`, `No extrato, ${day(entry.date, today)}`);
+}
+
+function questionPanel(line, today) {
+  const { key, entry, candidates } = line;
+  const { ask, yes, no } = questionOf(candidates[0]);
+  const button = (text, answer, kind = "") => html`<button type="button" class="btn ${kind}" data-answer="${idOf(key)} ${answer}">${text}</button>`;
+  const isOne = candidates.length === 1;
+  return panel(ask, html`${row(nameOfEntry(entry), amount(Math.abs(entry.cents)), `No extrato, ${entry.cents < 0 ? "saiu" : "entrou"} ${day(entry.date, today)}`)}
+    ${candidates.map((candidate, i) => candidateRow(candidate, today, !isOne && button(questionOf(candidate).yes, i, "small")))}
+    <div class="${isOne ? "twin" : ""} answers">${button(no, "no")}${isOne && button(yes, 0, "go")}</div>`);
+}
+
+const listed = (rows, today) => card(rows.map(({ entry, record }) =>
+  row(nameOfEntry(entry), amount(Math.abs(entry.cents)), record && record.name !== nameOfEntry(entry) ? `${longDate(entry.date, today)}, ${record.name}` : longDate(entry.date, today))));
+
+const PARTS = {
+  app: ["Já estavam no app", isKnown], novos: ["Gastos novos", isBankExpense], entradas: ["Entradas novas", isBankIncome]
+};
+
+export function statementPage(rows, isDraft, part, today) {
+  const doubts = rows.filter(isDoubt);
+  if (part === "duvidas") return html`${head("Para decidir")}<div class="columns">${doubts.map((line) => questionPanel(line, today))}</div>`;
+  if (part in PARTS) return html`${head(PARTS[part][0])}${listed(rows.filter(PARTS[part][1]), today)}`;
+  const last = rows.map(({ entry }) => entry.date).sort().at(-1);
+  const [known, spent, earned] = Object.values(PARTS).map(([, test]) => rows.filter(test));
+  const moved = known.filter(isMoved).length;
+  const counted = (list, name, id, sub, picture) => list.length > 0 && linkRow(`extrato/${id}`, name, html`<span class="num">${list.length}</span>${icon("next")}`, sub, picture);
+  return html`${head(isDraft ? `Extrato de ${monthName(monthOf(last), today).toLowerCase()}` : "Extrato")}
+    ${isDraft || doubts.length ? big("Falta decidir", doubts.length, isDraft && `de ${plural(rows.length, "lançamento", "lançamentos")}`) : ""}
+    ${isDraft && card([counted(known, PARTS.app[0], "app", moved > 0 && `${moved} entre contas e cartão`, "check"),
+      counted(spent, PARTS.novos[0], "novos", `R$ ${money(total(spent))}`, "bag"), counted(earned, PARTS.entradas[0], "entradas", `R$ ${money(total(earned))}`, "wallet")])}
+    ${doubts.length > 0 && section("Para decidir", card(doubts.map((line) => doubtRow(line, today))))}
+    ${isDraft && html`<div class="foot"><button type="button" class="btn go" data-save-statement>${doubts.length ? `Salvar ${rows.length - doubts.length} e decidir depois` : "Salvar extrato"}</button></div>`}`;
+}

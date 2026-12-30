@@ -51,6 +51,9 @@ export function nameWords(text) {
 
 const ownerWords = (text) => nameWords(text).filter((word) => !BANK.has(word));
 
+// The words of an entry that name somebody, as the bank wrote them. A piece with a digit or a mask may be a CPF or an account.
+export const shopWords = (text) => text.split(/[\s*/-]+/).filter((word) => /^[^\d•]+$/.test(word) && ownerWords(word).length > 0);
+
 const covers = (other, word) => other === word
   || (other.length >= MIN_STEM && word.startsWith(other))
   || (word.length >= MIN_STEM && other.startsWith(word))
@@ -562,7 +565,7 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
   matchExpenses();
   matchIncomes();
   askCloseValues();
-  return { rows: lines.map(toRow), duplicates: findDuplicates(expenses, taken, decisions) };
+  return { rows: lines.map(toRow), duplicates: findDuplicates(expenses, taken, decisions), joined: expenses.filter(({ same }) => same.length) };
 }
 
 // Records of different origins that may be one expense. A record a statement line already explains is a purchase of its own.

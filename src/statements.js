@@ -1,0 +1,88 @@
+import { guessCategory } from "./categories.js";
+import { compareNames, reconcile, shopWords } from "./matching.js";
+import { listBills } from "./money.js";
+import { plain } from "./names.js";
+
+const LONGEST_NAME = 40;
+const SHOPS = [
+  ["Transporte", /\b(posto|combustive\w*|uber|99app|99pop|estacionamento|pedagio|metro|onibus)\b/], ["Lanches", /\b(padaria|restaurante|lanchonete|pizzaria|ifood|burger|cafe|bar)\b/],
+  ["Mercado", /\b(\w*mercado|mercearia|atacad\w*|hortifruti|acougue|feira)\b/], ["Saúde", /\b(farmacia|drogaria|droga\w*|clinica|hospital|laboratorio)\b/], ["Pets", /\bpet\w*/]
+];
+
+export const isFromBank = (id) => id?.startsWith("banco-") ?? false;
+
+function hashOf(text) {
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(text)) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+  return hash.toString(36);
+}
+
+// The key holds the bank's own text, and a Pix's id its bank and minute, which have no place in an address.
+export const idOf = (key) => `banco-${hashOf(key)}`;
+export const pixIdOf = (transaction) => `pix-${hashOf(transaction)}`;
+export const isPix = (id) => id.startsWith("pix-");
+
+function titled(words) {
+  const text = words.join(" ").toLowerCase().replace(/(^|\s)(\S)/g, (_, space, letter) => space + letter.toUpperCase());
+  return text.slice(0, LONGEST_NAME).trim();
+}
+
+export const nameOfEntry = ({ text }) => titled(shopWords(text)) || titled(text.split(/\s+/).filter((word) => !/\d/.test(word))) || "Banco";
+
+function categoryOf(row, name, decisions, purchases) {
+  const taught = decisions.filter(({ category }) => category);
+  const own = taught.findLast(({ entry }) => entry.key === row.key) ?? taught.findLast(({ entry }) => compareNames(entry.text, row.entry.text) === "agrees");
+  return own ? own.category : guessShop(name, purchases, row.entry.text);
+}
+
+// The category this shop had before, or the one its name suggests.
+export function guessShop(name, purchases, text = name) {
+  const known = purchases.find(({ store, lines }) => !lines[0].productId && compareNames(store, text) === "agrees");
+  return known?.lines[0].category ?? SHOPS.find(([, words]) => words.test(plain(name)))?.[0] ?? guessCategory(name, "Outros");
+}
+
+// A bill nobody marked as paid is still the same money as the line that paid it.
+function withOpenBills(bills, statements) {
+  const last = statements.flatMap(({ entries }) => entries.map(({ date }) => date)).sort().at(-1);
+  const open = last ? listBills(bills, last).filter(({ paidOn }) => !paidOn) : [];
+  return bills.map((bill) => ({ ...bill, paid: [...bill.paid, ...open.filter((due) => due.bill.id === bill.id).map(({ month, cents, date }) => ({ month, cents, on: date }))] }));
+}
+
+export const isBankExpense = ({ status, refundedBy }) => status === "new" && !refundedBy;
+export const isBankIncome = ({ status, record }) => status === "income" && !record;
+
+// What the bank tells is never copied into a record: a note that comes later explains its line, and the expense leaves by itself.
+export function readStatements({ statements, decisions, purchases, bills, incomes }) {
+  const { rows, duplicates, joined } = reconcile({ accounts: statements, purchases, bills: withOpenBills(bills, statements), incomes, decisions });
+  const byKey = new Map(purchases.map((purchase) => [`purchase:${purchase.id}`, purchase]));
+  const paidBills = new Set(bills.flatMap(({ id, paid }) => paid.map(({ month }) => `bill:${id}:${month}`)));
+  const paysBill = ({ same }) => same.some((key) => paidBills.has(key));
+  const purchasesIn = ({ same }) => same.map((key) => byKey.get(key)).filter(Boolean);
+  // Two Pix have two transactions, so they are never one purchase. A bill nobody marked as paid is not a second expense yet.
+  const isQuestion = ({ records: [first, second] }) => (second.kind === "bill"
+    ? paidBills.has(second.key) && !first.isNote && !paysBill(first)
+    : !(isPix(first.id) && isPix(second.id)));
+  return {
+    rows,
+    duplicates: duplicates.filter(isQuestion),
+    // The purchases one expense stands for, under the id of the one that is shown and counted.
+    joined: new Map(joined.map((record) => [record.id, purchasesIn(record)])),
+    // A paid bill already counts, so no purchase joined to it does.
+    hidden: new Set(joined.flatMap((record) => [...(paysBill(record) ? [record.id] : []), ...purchasesIn(record).map(({ id }) => id)])),
+    purchases: rows.filter(isBankExpense).map((row) => {
+      const [name, cents] = [nameOfEntry(row.entry), Math.abs(row.entry.cents)];
+      return { id: idOf(row.key), store: name, date: row.entry.date, totalCents: cents, lines: [{ category: categoryOf(row, name, decisions, purchases), cents }] };
+    }),
+    incomes: rows.filter(isBankIncome).map(({ key, entry }) => ({ id: idOf(key), name: nameOfEntry(entry), date: entry.date, cents: entry.cents, monthly: false }))
+  };
+}
+
+export const rowOf = (rows, id) => rows.find(({ key }) => idOf(key) === id);
+
+const mark = ({ date, cents, text }) => `${date}|${cents}|${text}`;
+
+// The rows of one file. Another file may already have brought some of them.
+export function rowsIn(rows, statements) {
+  const own = new Set(statements.flatMap(({ entries }) => entries.map(mark)));
+  return rows.filter(({ entry }) => own.has(mark(entry)));
+}

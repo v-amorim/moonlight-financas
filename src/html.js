@@ -18,6 +18,7 @@ export const html = (strings, ...values) => new Markup(strings.reduce((text, par
 const PATHS = {
   home: "M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6",
   bag: "M6 8h12l1 13H5zM9 8V6a3 3 0 016 0v2",
+  cart: "M3 4h2.2l2.3 11.5h10L20 7.5H6M9 20a1 1 0 100-2 1 1 0 000 2zM16.5 20a1 1 0 100-2 1 1 0 000 2z",
   box: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
   scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM13 13h1M16 16h0M16 13v0M13 16h0",
   photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h0",

@@ -1,6 +1,6 @@
 import { CATEGORIES } from "./categories.js";
 import { reais, sizeText } from "./format.js";
-import { html } from "./html.js";
+import { html, icon } from "./html.js";
 import { amount, card, section } from "./parts.js";
 
 export function listTotal(items) {
@@ -12,11 +12,12 @@ export function listTotal(items) {
 const listRow = ({ name, size, cents, ticked }) => html`<label class="row"><input type="checkbox" class="tick" name="tick" value="${name}" ${ticked && "checked"}>
   <span>${name}${size && ` ${sizeText(size)}`}</span>${cents !== null && amount(cents)}</label>`;
 
-export function listPage(store, today) {
+export function listPage(store, today, isShopping = false) {
   const items = store.shoppingList(today);
   const groups = Map.groupBy(items, (item) => item.category);
   return html`<h1>Lista de compras</h1>
     <div class="hero" id="list-total">${listTotal(items)}</div>
+    <button type="button" class="btn go trip" data-go="mercado">${icon("cart")}${isShopping ? "Continuar" : "Começar"} compra</button>
     <form id="list" class="stack">
       <input class="field" name="item" data-suggest="products" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Adicionar item" aria-label="Adicionar item" autocomplete="off" enterkeyhint="done">
     </form>

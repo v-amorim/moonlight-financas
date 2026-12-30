@@ -8,19 +8,24 @@ import { dateIn, localToday, longDate, money, monthOf, MONTHS, weekdayDate } fro
 import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
 import { itemCost, priceRises } from "./insights.js";
-import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
+import { balancePage, billForm, billsPage, boletoPage, categoryOf, categoryPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
 import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentOf, side, tabs } from "./nav.js";
 import { backButton, card } from "./parts.js";
-import { lacksItems, pricePage, purchasePage } from "./purchase.js";
+import { lacksItems, pricePage, purchasePage, samePage } from "./purchase.js";
 import { startReader } from "./reader.js";
 import { askWorker, createReceipts } from "./receipts.js";
 import { sampleData, sampleReceipt } from "./sample.js";
-import { keyPage, scanPage } from "./scan-pages.js";
+import { cartPage, checkPage } from "./market-pages.js";
+import { keyPage, productPage, scanPage } from "./scan-pages.js";
 import { setMoon, showsMoon } from "./settings.js";
 import { listPage, listTotal } from "./shopping.js";
 import { startSession } from "./session.js";
+import { decide } from "./matching.js";
+import { isDoubt, statementPage } from "./statement-pages.js";
+import { nameOfEntry, pixIdOf, rowOf, rowsIn } from "./statements.js";
 import { createStore } from "./store.js";
+import { createTrip } from "./trip.js";
 import { capsPage, expensePage, foundText, homePage, purchaseList, purchasesPage, receiptPage, settingsPage, stockPage } from "./views.js";
 
 const TOAST_TIME = 5000;
@@ -43,6 +48,11 @@ let session = null;
 let stage = account ? "starting" : loaded ? "open" : "unloaded";
 let gate = { error: null, typed: {} };
 let draft = null;
+// A statement read and not saved yet, with the answers already given about it.
+let bankDraft = null;
+// The { boleto } or { pix } just read, which the pages under the id READ start from.
+let payment = null;
+const READ = "lido";
 let query = "";
 let monthsShown = MONTHS_AT_A_TIME;
 let undo = null;
@@ -53,8 +63,11 @@ const notes = createReceipts({
   request: account ? askWorker(account.worker, account.token) : async (key) => ({ status: "ready", receipt: { ...sampleReceipt(today), key } }),
   onChange: noteAnswered
 });
-const reader = startReader({ take: takeNote, takeInvoice, redraw: render, toast });
+const reader = startReader({ take: takeCode, takeInvoice, takeHistory, takeStatement, redraw: render, toast });
 const readyNote = (key) => notes.find(key)?.status === "ready";
+const trip = createTrip({ store, today: () => today, redraw: render, toast });
+// The bar code just read, which the cart asks about once its page is back.
+let scanned = null;
 const isWhole = (key) => Boolean(store.purchase(key)) && !lacksItems(store.purchase(key));
 
 const PAGES = {
@@ -63,21 +76,29 @@ const PAGES = {
   estoque: () => stockPage(store, today),
   ler: (key) => scanPage(notes.find(key), reader.problem()),
   chave: keyPage,
+  mercado: () => cartPage(trip.cart(), store, today),
+  codigo: () => productPage(reader.problem()),
+  caixa: (key) => checkPage(trip.check(draftOf(key).receipt), draft.receipt),
   nota: (key) => receiptPage(draftOf(key), priceRises(draftOf(key), store), today),
-  gasto: (key) => expensePage(store, today, findKey(key)),
+  gasto: (id) => expensePage(store, today, findKey(id), id === READ && payment),
+  boleto: () => boletoPage(store, payment.boleto, today),
+  extrato: (part) => statementPage(bankRows(), Boolean(bankDraft), part, today),
+  categoria: (slug) => categoryPage(store, categoryOf(slug), today),
   tetos: () => capsPage(store, today),
   ajustes: () => settingsPage(showsMoon(), Boolean(account)),
-  compra: (id) => purchasePage(store.purchase(id), today),
+  compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id)),
+  salvo: (id) => samePage(id, store.duplicateOf(id), today, true),
+  mesma: (id) => samePage(id, store.duplicateOf(id), today, false),
   item: (id) => pricePage(store.prices(id), itemCost(id, store, today), today),
-  lista: () => listPage(store, today),
+  lista: () => listPage(store, today, trip.cart().lines.length > 0),
   contas: () => billsPage(store, today),
   saldo: () => balancePage(store, today),
   relatorios: () => reportsPage(store, today),
-  conta: (id) => billForm(store.bill(id), today),
+  conta: (id) => billForm(store.bill(id), today, id === READ && payment.boleto),
   entrada: (id) => incomeForm(store.income(id), today),
   meta: (id) => goalForm(store.goal(id), today)
 };
-const FIND = { compra: store.purchase, item: store.prices, conta: store.bill, entrada: store.income, meta: store.goal, ler: notes.find, nota: readyNote };
+const FIND = { categoria: categoryOf, compra: store.purchase, salvo: store.duplicateOf, mesma: store.duplicateOf, item: store.prices, boleto: () => payment?.boleto, conta: (id) => (id === READ ? payment?.boleto : store.bill(id)), entrada: store.income, meta: store.goal, ler: notes.find, nota: readyNote, caixa: (key) => readyNote(key) && trip.check(notes.find(key).receipt), extrato: () => bankDraft || bankRows().length };
 const FORMS = new Set(["conta", "entrada", "meta"]);
 const NEEDS_NO_ID = new Set([...FORMS, "ler"]);
 
@@ -133,9 +154,13 @@ function showPage() {
   if (stage !== "open") return;
   scrollTo(0, history.state?.scroll ?? 0);
   const { page, id } = route();
-  if (page === "gasto" || (FORMS.has(page) && !id)) focusValue();
+  const hasValue = id === READ && Boolean((payment?.boleto ?? payment?.pix)?.cents);
+  if ((page === "gasto" || (FORMS.has(page) && (!id || id === READ))) && !hasValue) focusValue();
+  else if (page === "conta" && hasValue) $("#page [name=name]").focus();
   else if (page === "chave") $("#key .field").focus();
   else $("#page").focus({ preventScroll: true });
+  if (page === "mercado" && scanned) trip.ask({ ean: scanned });
+  scanned = null;
 }
 
 // Drawn inside the tap itself: a phone opens the keyboard only for a focus that happens there.
@@ -211,7 +236,7 @@ function showStage(next, error = null) {
 
 // What another device sent waits for the next drawing while something is being typed here.
 function showNews() {
-  if (!document.querySelector("#page form:not(#list), #page input:focus, dialog[open]")) render();
+  if (!document.querySelector("#page form:not(#list, #cart-item),#page input:focus, dialog[open]")) render();
 }
 
 async function signOut(_, button) {
@@ -221,8 +246,19 @@ async function signOut(_, button) {
     return toast("Você continua na conta. Conecte à internet para enviar as mudanças e sair");
   }
   notes.forgetAnswers();
+  trip.end();
   location.replace(location.pathname);
 }
+
+function takeCode({ key, ean, ...found }) {
+  if (key) return takeNote(key);
+  if (!ean) return takePayment(found);
+  scanned = ean;
+  goBack();
+}
+
+// The receipt of the shop just visited is compared with the cart first.
+const pageOfNote = (key) => `${trip.check(notes.find(key).receipt) ? "caixa" : "nota"}/${key}`;
 
 function takeNote(key) {
   const saved = store.purchase(key);
@@ -231,7 +267,7 @@ function takeNote(key) {
     go("inicio", { replace: true });
     return toast("Esta nota já estava salva");
   }
-  if (readyNote(key)) return go(`nota/${key}`, { replace: true });
+  if (readyNote(key)) return go(pageOfNote(key), { replace: true });
   if (!isFetchableKey(key)) return go(`gasto/${key}`, { replace: true });
   notes.read(key);
   go(`ler/${key}`, { replace: true });
@@ -245,12 +281,75 @@ function takeInvoice(receipt) {
   go(`nota/${receipt.key}`, { replace: true });
 }
 
+function takePayment(found) {
+  if (found.pix?.id && store.purchase(pixIdOf(found.pix.id))) {
+    go("inicio", { replace: true });
+    return toast("Este Pix já estava salvo");
+  }
+  payment = found;
+  go(found.boleto ? "boleto" : `gasto/${READ}`, { replace: true });
+}
+
+// A bank slip without a value leaves it for the person to type in the bill.
+function takeBill(id) {
+  const { cents } = payment.boleto;
+  if (!cents) return go(`conta/${id}`);
+  const restore = store.setBillCents(id, cents);
+  payment = null;
+  go("contas", { replace: true });
+  toast(`${store.bill(id).name} agora é R$ ${money(cents)}`, restore);
+}
+
+function takeHistory(receipts) {
+  const { count, undo } = store.saveHistory(receipts);
+  if (!count) return toast("Estas compras já estavam salvas");
+  go("compras", { replace: true });
+  toast(`${count} ${count === 1 ? "compra antiga salva" : "compras antigas salvas"}`, undo);
+}
+
+// Of a saved statement only the questions are left to see.
+function bankRows() {
+  const { rows } = store.statement(bankDraft);
+  return bankDraft ? rowsIn(rows, bankDraft.statements) : rows.filter(isDoubt);
+}
+
+function takeStatement(accounts) {
+  const statements = accounts.filter(({ entries }) => entries.length);
+  if (!statements.length) return toast("Este extrato não tem lançamentos");
+  bankDraft = { statements, decisions: [] };
+  go("extrato", { replace: route().page === "ler" });
+}
+
+function answerBank(value) {
+  const [id, answer] = value.split(" ");
+  const line = rowOf(bankRows(), id);
+  const decision = decide(line, line.candidates[answer] ?? { status: line.entry.cents < 0 ? "new" : "income" });
+  let restore;
+  if (bankDraft) {
+    const { decisions } = bankDraft;
+    decisions.push(decision);
+    restore = () => decisions.splice(decisions.indexOf(decision), 1);
+  } else {
+    restore = store.answer(decision);
+  }
+  if (bankRows().some(isDoubt)) render();
+  else goBack();
+  toast(`Respondido: ${nameOfEntry(line.entry)}`, restore);
+}
+
+function saveStatement() {
+  const restore = store.saveStatement(bankDraft);
+  bankDraft = null;
+  go("inicio", { replace: true });
+  toast("Extrato salvo", restore);
+}
+
 function noteAnswered(key) {
   const here = route();
   if (stage !== "open" || here.page !== "ler" || here.id !== key) return showNews();
   const { status, error } = notes.find(key);
   if (status === "refused") return render();
-  if (status === "ready") return go(`nota/${key}`, { replace: true });
+  if (status === "ready") return go(pageOfNote(key), { replace: true });
   go("inicio", { replace: true });
   toast(error === "offline" ? "Nota guardada até a internet voltar" : "Nota guardada até a Sefaz responder");
 }
@@ -412,13 +511,15 @@ function removeMoney(value) {
   toast(`${done}: ${name}`, restore);
 }
 
-// A yearly bill whose month stays the same keeps its first year.
-function repeatOf(bill, fields) {
+// A yearly bill whose month stays the same keeps its first year. One read from a bank slip starts in the month it is due.
+function repeatOf(bill, fields, due) {
   const repeat = Object.keys(REPEATS).find((kind) => REPEATS[kind] === fields.get("repeat"));
-  if (repeat === "times") return { repeat, times: Number(fields.get("times")) };
+  const from = due && { from: monthOf(due) };
+  if (repeat === "times") return { repeat, times: Number(fields.get("times")), ...from };
+  if (repeat === "month") return { repeat, ...from };
   const number = MONTHS.indexOf(fields.get("yearMonth")) + 1;
   const isSame = bill?.repeat === "year" && Number(bill.from.slice(5)) === number;
-  return repeat === "year" && !isSame ? { repeat, from: nextInYear(number, Number(fields.get("day")), today) } : { repeat };
+  return isSame ? { repeat } : { repeat, from: nextInYear(number, Number(fields.get("day")), today) };
 }
 
 function saveMoney(form, fields) {
@@ -427,8 +528,10 @@ function saveMoney(form, fields) {
   if (!cents || !name) return;
   const id = form.dataset.id;
   if (form.id === "bill") {
-    const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents, varies: fields.has("varies"), ...repeatOf(store.bill(id), fields) }, today);
+    const due = route().id === READ && payment.boleto.due;
+    const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents, varies: fields.has("varies"), ...repeatOf(store.bill(id), fields, due) }, today);
     finishMoney(from > monthOf(today) ? `Conta salva: vence em ${longDate(dateIn(from, day), today)}` : "Conta salva");
+    payment = null;
   } else if (form.id === "income") {
     finishMoney("Entrada salva", store.saveIncome(id, { name, cents, date: fields.get("date"), monthly: fields.has("monthly") }, today));
   } else {
@@ -443,14 +546,37 @@ function finishMoney(message, onUndo) {
   toast(message, onUndo);
 }
 
+function finishPurchase(id, message) {
+  if (store.duplicateOf(id)) return go(`salvo/${id}`, { replace: true });
+  go("inicio", { replace: true });
+  toast(message);
+}
+
+function answerSame(value) {
+  const [id, answer] = value.split(" ");
+  const isSame = answer === "yes";
+  const isJustSaved = route().page === "salvo";
+  const restore = store.answerDuplicate(store.duplicateOf(id), isSame);
+  if (store.duplicateOf(id)) render();
+  else if (isJustSaved) go("inicio", { replace: true });
+  else goBack();
+  toast(isSame ? "Os dois contam como um gasto só" : "São dois gastos", restore);
+}
+
+function separate(id) {
+  const restore = store.separate(id);
+  render();
+  toast("Agora são dois gastos", restore);
+}
+
 function saveReceipt() {
   const { receipt } = draft;
   const repeated = isWhole(receipt.key);
+  if (trip.check(receipt)) trip.end();
   if (!repeated) store.saveReceipt(draft);
   notes.drop(receipt.key);
   draft = null;
-  go("inicio", { replace: true });
-  toast(repeated ? "Esta nota já estava salva" : `Compra salva: R$ ${money(receipt.totalCents)}`);
+  finishPurchase(receipt.key, repeated ? "Esta nota já estava salva" : `Compra salva: R$ ${money(receipt.totalCents)}`);
 }
 
 const ACTIONS = {
@@ -470,6 +596,15 @@ const ACTIONS = {
   saveReceipt,
   camera: reader.retry,
   file: reader.pickFile,
+  bill: takeBill,
+  note: (key) => go(pageOfNote(key)),
+  take: (name) => trip.ask({ name }),
+  line: trip.correct,
+  statement: () => { $("#add").close(); reader.pickFile("statement"); },
+  answer: answerBank,
+  same: answerSame,
+  separate,
+  saveStatement,
   askAgain,
   leaveNote,
   pay: payBill,
@@ -580,11 +715,16 @@ document.addEventListener("submit", (event) => {
     const { key } = event.target.dataset;
     // The other device may have saved the same note while this one was typed.
     if (key && store.purchase(key)) return takeNote(key);
-    store.saveExpense({ key, store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents });
-    go("inicio", { replace: true });
-    toast(`Gasto salvo: R$ ${money(cents)}`);
+    const paid = route().id === READ && payment;
+    if (paid?.pix?.id && store.purchase(pixIdOf(paid.pix.id))) return takePayment(paid);
+    payment = null;
+    const id = store.saveExpense({ key, payment: paid && (paid.pix ?? paid.boleto), store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents });
+    finishPurchase(id, `Gasto salvo: R$ ${money(cents)}`);
   } else if (event.target.classList.contains("money")) {
     saveMoney(event.target, fields);
+  } else if (event.target.id === "cart-item") {
+    const name = fields.get("item").trim();
+    if (name) trip.ask({ name });
   } else if (event.target.id === "list") {
     const name = fields.get("item").trim();
     if (!name) return;
@@ -610,8 +750,9 @@ startControls({
 });
 
 $("#return .go").innerHTML = html`${icon("date")}Pôr no calendário do celular`;
-$("#add .stack").innerHTML = html`${[["ler", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]].map(([page, picture, name], i) =>
-  html`<button type="button" class="btn" data-go="${page}" ${i === 0 && "autofocus"}>${icon(picture)}${name}</button>`)}`;
+const adding = [["ler", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["", "file", "Enviar extrato"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]];
+$("#add .stack").innerHTML = html`${adding.map(([page, picture, name], i) =>
+  html`<button type="button" class="btn" ${page ? html`data-go="${page}"` : "data-statement"} ${i === 0 && "autofocus"}>${icon(picture)}${name}</button>`)}`;
 for (const cross of document.querySelectorAll(".cross")) cross.innerHTML = icon("close");
 // Never on the development address, where a kept copy would hide the newest edit.
 if (location.protocol === "https:") navigator.serviceWorker.register("sw.js");

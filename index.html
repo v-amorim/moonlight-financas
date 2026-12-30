@@ -45,7 +45,19 @@
   </div>
 </dialog>
 
-<dialog id="paid"aria-labelledby="paid-title">
+<dialog id="take" aria-labelledby="take-title">
+  <form method="dialog" class="titled"><h2 id="take-title"></h2><button class="cross" aria-label="Fechar"></button></form>
+  <form method="dialog" class="stack">
+    <div id="take-named" class="labeled"><label for="take-name">Produto</label>
+      <input id="take-name" class="field" data-suggest="products" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" maxlength="60"></div>
+    <div class="card"><label class="row"><span>Preço</span><input id="take-price" class="well cents" inputmode="numeric" autocomplete="off"></label><label class="row" id="take-count" for="take-quantity"></label></div>
+    <p id="take-last" class="mute"></p>
+    <button class="btn go" value="take"></button>
+    <button class="btn remove" value="remove">Tirar do carrinho</button>
+  </form>
+</dialog>
+
+<dialog id="paid" aria-labelledby="paid-title">
   <form method="dialog" class="titled"><h2 id="paid-title"></h2><button class="cross" aria-label="Fechar"></button></form>
   <form method="dialog" class="stack">
     <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" autofocus aria-label="Valor da conta em reais"></label>

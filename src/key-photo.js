@@ -33,8 +33,8 @@ function turnSideways(image) {
 }
 
 async function readCodes(image) {
-  const key = await findCode(image);
-  if (key) return key;
+  const code = await findCode(image);
+  if (code) return code;
   const scale = Math.min(2, Math.sqrt(MOST_PIXELS / (image.width * image.height)));
   if (scale > 1.3) return findCode(resize(image, scale));
   const step = image.height / BANDS;
@@ -190,12 +190,15 @@ async function readDigits(image) {
 }
 
 // Takes a photo file or any picture a canvas can draw. A wrong key is worse than none, so a doubt gives null.
-export async function readKeyFrom(picture) {
+export async function readPicture(picture) {
   const original = await createImageBitmap(picture);
   try {
     const scale = Math.sqrt(MOST_PIXELS / (original.width * original.height));
     const image = scale < 1 ? resize(original, scale) : original;
-    return await readCodes(image) ?? await readDigits(image);
+    const code = await readCodes(image);
+    if (code) return code;
+    const key = await readDigits(image);
+    return key && { key };
   } finally {
     original.close();
   }

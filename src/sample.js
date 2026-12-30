@@ -48,7 +48,8 @@ function sampleMoney(today) {
     goals: [
       { id: "trip", name: "Viagem", savedCents: 240000, targetCents: 600000, until: addMonths(month, 7) },
       { id: "reserve", name: "Reserva", savedCents: 500000, targetCents: 1000000, until: addMonths(month, 12) }
-    ]
+    ],
+    statements: [], decisions: [], payments: []
   };
 }
 
@@ -70,6 +71,7 @@ export function sampleData(today) {
     restocks: [],
     added: ["Ovos"],
     cart: [],
+    codes: {},
     sealed: sampleMoney(today)
   };
 }

@@ -1,6 +1,7 @@
 import { localToday, longDate, money } from "./format.js";
 import { html, icon } from "./html.js";
-import { head, panel } from "./parts.js";
+import { head, panel, plural } from "./parts.js";
+import { sameRows } from "./purchase.js";
 
 const GROUPS = 11;
 
@@ -23,7 +24,7 @@ const REFUSED = {
 function readState(note, problem) {
   if (note?.status === "refused") return { text: REFUSED[note.error] ?? REFUSED.rejected, detail: note.detail, held: note.error !== "canceled" && again("ask-again") };
   if (note) return { text: "Buscando os itens na Sefaz", held: dots, busy: true };
-  if (!problem) return { text: "Aponte para o QR Code ou o código de barras", live: true };
+  if (!problem) return { text: "Nota, boleto ou Pix", detail: "Aponte para qualquer código", live: true };
   const [text, detail] = PROBLEMS[problem] ?? ["A câmera não abriu"];
   return { text, detail, held: again("camera") };
 }
@@ -39,8 +40,18 @@ export function scanPage(note, problem) {
       <button type="button" class="round" data-leave-note aria-label="Fechar">${icon("close")}</button></div>
     <div class="desk"><h1>Ler nota</h1>
       <div class="drop">${note?.status === "refused" ? html`${icon("close")}<div role="status">${said("")}</div>${held}<button type="button" class="btn small" data-leave-note>Descartar nota</button>`
-        : note ? html`${held}<div role="status">${said("")}</div>` : html`${icon("file")}<p>Arraste ou cole a imagem, o PDF ou o XML da nota</p><button type="button" class="btn" data-file>Escolher arquivo</button>`}</div>
-      <form id="link" class="joined"><input name="code" class="field" autocomplete="off" aria-label="Chave ou link da nota" placeholder="Chave ou link da nota"><button class="btn go">Ler nota</button></form></div>`;
+        : note ? html`${held}<div role="status">${said("")}</div>` : html`${icon("file")}<p>Arraste ou cole a nota, o boleto ou o comprovante do Pix</p><button type="button" class="btn" data-file>Escolher arquivo</button>`}</div>
+      <form id="link" class="joined"><input name="code" class="field" autocomplete="off" aria-label="Código da nota, do boleto ou do Pix" placeholder="Código da nota, do boleto ou do Pix"><button class="btn go">Ler código</button></form></div>`;
+}
+
+// The camera for a product on the shelf. The computer has none to point.
+export function productPage(problem) {
+  const { text, detail, held, live } = problem ? readState(null, problem) : { text: "Aponte para o código de barras do produto", live: true };
+  return html`<div class="scan" data-product><h1 class="hidden">Ler código</h1>${live && html`<video muted playsinline aria-label="Imagem da câmera"></video>`}
+      <div class="finder">${frame}${held}</div>
+      <div class="said" role="status"><p>${text}</p>${detail && html`<p class="mute">${detail}</p>`}</div>
+      <button type="button" class="round" data-back aria-label="Fechar">${icon("close")}</button></div>
+    <div class="desk"><h1>Ler código</h1><p>Abra no celular para ler o código de barras</p></div>`;
 }
 
 export const keyPage = () => html`${head("Digitar chave")}
@@ -58,7 +69,10 @@ function noteRow({ key, readAt, status, error, receipt }, today) {
     refused: () => [paper, REFUSED[error] ?? REFUSED.rejected, "ler"],
     ready: () => [receipt.store.name, `${longDate(receipt.issuedAt.slice(0, 10), today)}, R$ ${money(receipt.totalCents)}`, "nota"]
   }[status]();
-  return html`<div class="row"><div>${name}<small>${sub}</small></div>${page && html`<button type="button" class="btn small" data-go="${page}/${key}" aria-label="Conferir: ${name}">Conferir</button>`}</div>`;
+  return html`<div class="row"><div>${name}<small>${sub}</small></div>${page && html`<button type="button" class="btn small" ${page === "nota" ? html`data-note="${key}"` : html`data-go="${page}/${key}"`} aria-label="Conferir: ${name}">Conferir</button>`}</div>`;
 }
 
-export const notesPanel = (notes, today) => notes.length > 0 && panel("Notas para conferir", notes.map((note) => noteRow(note, today)), "notes");
+const doubtsRow = (count) => html`<div class="row"><div>Extrato do banco<small>${plural(count, "lançamento", "lançamentos")} para decidir</small></div><button type="button" class="btn small" data-go="extrato" aria-label="Conferir o extrato">Conferir</button></div>`;
+
+export const notesPanel = (notes, doubtCount, pairs, today) => notes.length + doubtCount + pairs.length > 0
+  && panel(notes.length && !pairs.length ? "Notas para conferir" : "Para conferir", html`${notes.map((note) => noteRow(note, today))}${sameRows(pairs)}${doubtCount > 0 && doubtsRow(doubtCount)}`, "notes");

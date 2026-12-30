@@ -1,9 +1,12 @@
 import { findKey } from "../worker/src/nfce.js";
+import { localToday } from "./format.js";
+import { isPlausibleKey } from "./key.js";
+import { readPayment } from "./pix-receipt.js";
 
 // Chrome on Android reads codes by itself; iPhones and computers need this library.
 const LIBRARY = "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/+esm";
-// A shop's receipt carries a QR Code, and the note of an online purchase a barcode.
-const FORMATS = ["qr_code", "code_128"];
+// The bars of an online purchase's note and of a bank slip are drawn in different formats.
+const FORMATS = ["qr_code", "code_128", "itf", "ean_13", "ean_8"];
 const PAUSE = 100;
 
 let opening = null;
@@ -25,10 +28,16 @@ function getReader() {
   return opening;
 }
 
-// Any other code in sight, such as a Pix one, is not a receipt.
-export async function findCode(image) {
+// A bank slip has as many digits as a key, and some pass for one by the check digit alone.
+export function readCode(text) {
+  const [key, payment] = [findKey(text), readPayment(text, localToday())];
+  return key && (!payment || isPlausibleKey(key)) ? { key } : payment;
+}
+
+export async function findCode(image, read = readCode) {
   const codes = await (await getReader()).detect(image);
-  return codes.map(({ rawValue }) => findKey(rawValue)).find(Boolean) ?? null;
+  const found = codes.map(({ rawValue }) => read(rawValue)).filter(Boolean);
+  return found.find(({ key }) => key) ?? found[0] ?? null;
 }
 
 function lastFrame(video) {
@@ -37,8 +46,8 @@ function lastFrame(video) {
   return still;
 }
 
-// Resolves with the first key the camera sees and the picture it was in, or null once the signal aborts.
-export async function readCamera(video, signal) {
+// Resolves with the first code the camera sees and the picture it was in, or null once the signal aborts.
+export async function readCamera(video, signal, read) {
   const loading = getReader();
   loading.catch(() => {});
   if (!navigator.mediaDevices) throw Object.assign(new Error("No camera"), { name: "NotFoundError" });
@@ -51,9 +60,9 @@ export async function readCamera(video, signal) {
     await video.play();
     await loading;
     while (!signal.aborted) {
-      const key = await findCode(video);
+      const code = await findCode(video, read);
       if (signal.aborted) return null;
-      if (key) return { key, still: lastFrame(video) };
+      if (code) return { code, still: lastFrame(video) };
       await new Promise((done) => setTimeout(done, PAUSE));
     }
     return null;

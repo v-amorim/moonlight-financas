@@ -6,11 +6,13 @@ import { dateIn, dayName, daysLeft, endsIn, longDate, money, monthName, monthOf,
 import { html, icon, tile } from "./html.js";
 import { creditCents } from "./installments.js";
 import { describeKey } from "./key.js";
-import { duePanel } from "./money-pages.js";
+import { averagePanel, duePanel } from "./money-pages.js";
 import { plain } from "./names.js";
 import { amount, card, empty, head, linkRow, minus, panel, plural, row, section, sum } from "./parts.js";
 import { BASES, fileRow } from "./purchase.js";
 import { notesPanel } from "./scan-pages.js";
+import { isDoubt } from "./statement-pages.js";
+import { guessShop } from "./statements.js";
 
 function capRow(name, spent, cap) {
   const left = cap - spent;
@@ -66,9 +68,10 @@ export function homePage(store, today, withMoon, notes) {
         : row("Definir tetos", icon("next"))}</a>
     </div><div class="stack">
       ${!purchases.length && firstSteps(store)}
-      ${notesPanel(notes, today)}
+      ${notesPanel(notes, store.statement().rows.filter(isDoubt).length, store.duplicates(), today)}
       ${onTheWay.length > 0 && panel("A caminho", onTheWay.map(({ id, store: place, date }) =>
         row(place, html`<button type="button" class="btn small" data-arrived="${id}" aria-label="Chegou: ${place}">Chegou</button>`, `Comprado em ${longDate(date, today).toLowerCase()}`, "bag")), "arriving")}
+      ${averagePanel(store, today)}
       ${duePanel(store, today)}
       ${out.length + soon.length > 0 && panel("Para comprar", [
         ...out.map(({ product }) => row(product.name, boughtButton(product), "Acabou", product.category)),
@@ -170,18 +173,27 @@ function knownFrom(key, store, today) {
   return { title: online ? "Compra online" : "Novo gasto", place: before?.store, category: before ? mainCategory(before) : "Outros", date: monthEnd < today ? monthEnd : today };
 }
 
-export function expensePage(store, today, key) {
-  const { title, place, category, date } = { title: "Novo gasto", date: today, ...(key ? knownFrom(key, store, today) : lastExpense(store)) };
+function knownFromPayment({ boleto, pix }, store, today) {
+  if (boleto) return { place: "", category: "Outros", cents: boleto.cents, source: "Lido do boleto" };
+  const { id, place, cents, date = today } = pix;
+  return { place, category: place ? guessShop(place, store.purchases()) : "Outros", cents, date, source: id ? "Lido do comprovante do Pix" : "Lido do código do Pix" };
+}
+
+export function expensePage(store, today, key, payment) {
+  const known = payment ? knownFromPayment(payment, store, today) : key ? knownFrom(key, store, today) : lastExpense(store);
+  const { title, place, category, date, cents, source } = { title: "Novo gasto", date: today, ...known };
+  const value = money(cents ?? 0);
   return html`${head(title)}
     <form id="expense" class="stack" data-key="${key}">
-      <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="0,00" aria-label="Valor em reais"></label>
+      <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="${value}" style="width:${value.length}ch" aria-label="Valor em reais"></label>
       ${key && fileRow("Tem o PDF ou o XML?", "Com ele, valor e itens entram sozinhos")}
       <div class="card">
         <label class="row">${icon("pin")}<span>Onde</span><input name="store" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" value="${place}"></label>
         <label class="row">${icon("bag")}<span>Categoria</span>${choiceField("category", category)}</label>
         <label class="row">${icon("date")}<span>Data</span>${dateField("date", date, today)}</label>
       </div>
-      <div class="foot"><button class="btn go" disabled>Salvar gasto</button></div>
+      ${source && html`<p class="mute source">${source}</p>`}
+      <div class="foot"><button class="btn go" ${!cents && "disabled"}>Salvar gasto</button></div>
     </form>`;
 }
 

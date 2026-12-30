@@ -2,27 +2,34 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { calendar, readTyped, slashed, written } from "../src/fields.js";
-import { balancePage, billForm, billsPage, goalForm, incomeForm, reportsPage } from "../src/money-pages.js";
+import { balancePage, billForm, billsPage, boletoPage, categoryPage, goalForm, incomeForm, reportsPage } from "../src/money-pages.js";
 import { itemCost } from "../src/insights.js";
 import { pricePage, purchasePage } from "../src/purchase.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
-import { keyPage, scanPage } from "../src/scan-pages.js";
+import { CATEGORIES } from "../src/categories.js";
+import { cartPage } from "../src/market-pages.js";
+import { keyPage, productPage, scanPage } from "../src/scan-pages.js";
 import { listPage } from "../src/shopping.js";
 import { createStore } from "../src/store.js";
 import { capsPage, expensePage, homePage, purchaseList, purchasesPage, stockPage } from "../src/views.js";
 
-const EMPTY = { products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], sealed: { caps: {}, bills: [], incomes: [], goals: [] } };
+const EMPTY = { products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], codes: {}, sealed: { caps: {}, bills: [], incomes: [], goals: [], statements: [], decisions: [], payments: [] } };
 const NOTES = [
   { status: "waiting" }, { status: "waiting", error: "offline" }, { status: "waiting", error: "login-required" },
   { status: "refused", error: "rejected", detail: "Nota inexistente" }, { status: "refused", error: "canceled" }, { status: "ready", receipt: sampleReceipt("2026-12-29") }
 ].map((note, i) => ({ key: `k${i}`, readAt: "2026-12-29T21:42:00.000Z", ...note }));
+
+const BOLETOS = [{ cents: 18745, due: "2027-01-15" }, { cents: 18745, due: null }, { cents: null, due: "2026-01-01" }];
+const PIXES = [{ place: "LOJA EXEMPLO", cents: null }, { id: "E1", place: "", cents: 4250, date: "2026-01-01" }];
 
 function drawAll(store, today) {
   return [
     ...[true, false].map((moon) => homePage(store, today, moon, NOTES)), keyPage(), scanPage(), scanPage(undefined, "NotAllowedError"),
     scanPage(undefined, "OtherError"), ...NOTES.map((note) => scanPage(note)), purchasesPage(store, today, "a"), stockPage(store, today), listPage(store, today),
     capsPage(store, today), expensePage(store, today), billsPage(store, today), balancePage(store, today), reportsPage(store, today),
-    billForm(undefined, today), incomeForm(undefined, today), goalForm(undefined, today),
+    ...BOLETOS.flatMap((boleto) => [boletoPage(store, boleto, today), billForm(undefined, today, boleto), expensePage(store, today, null, { boleto })]),
+    productPage(), productPage("NotAllowedError"), cartPage({ lines: [] }, store, today), ...CATEGORIES.map((name) => categoryPage(store, name, today)),
+    ...PIXES.map((pix) => expensePage(store, today, null, { pix })), billForm(undefined, today), incomeForm(undefined, today), goalForm(undefined, today),
     ...store.purchases().map((purchase) => purchasePage(purchase, today)), ...store.products().map((product) => pricePage(store.prices(product.id), itemCost(product.id, store, today), today)),
     ...store.bills().map((bill) => billForm(bill, today)), ...store.goals().map((goal) => goalForm(goal, today))
   ].map(String);

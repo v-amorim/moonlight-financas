@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bankByCode, bankByIspb, readBoleto, readEndToEndId, readPixCode } from "../src/payment-codes.js";
+import { readPayment, readPaymentFile } from "../src/pix-receipt.js";
+import { readCode } from "../src/scan.js";
+import { isKey } from "../worker/src/nfce.js";
 
 const TODAY = "2026-12-29";
 
@@ -127,6 +130,50 @@ test("finds the end-to-end id inside a receipt and reads its UTC time", () => {
   assert.equal(readEndToEndId(id.slice(0, -1)), null);
   assert.equal(readEndToEndId(`${id}9`), null);
   assert.equal(readEndToEndId(id.replace("20261215", "20261315")), null);
+});
+
+const RECEIPT = `Comprovante de Pix
+Valor: R$ 42,50
+Data/hora: 15/12/2026 - 11:32:07
+ID/Transação: E18236120202612151432AbCdEf12345
+INFORMAÇÕES DO DESTINATÁRIO
+Nome: Loja Exemplo
+CPF/CNPJ: ***.777.888-**
+PSP: BCO DO BRASIL S.A.
+INFORMAÇÕES DO PAGADOR
+Nome: Pessoa Exemplo
+CPF/CNPJ: ***.222.333-**
+PSP: NU PAGAMENTOS - IP`;
+// Each column of a line is a piece of its own, as a PDF gives them, and out of order.
+const toPieces = (text) => text.split("\n").flatMap((line, i) => line.split(" | ").map((part, x) => ({ page: 1, x: x * 100, y: 800 - i * 10, text: part })).reverse());
+const readFile = (text) => readPaymentFile(toPieces(text), TODAY);
+const PAID = { id: "E18236120202612151432AbCdEf12345", cents: 4250, date: "2026-12-15", place: "Loja Exemplo" };
+
+test("tells a bank slip from a Pix code, and either from a note's key", () => {
+  assert.deepEqual([POWER_LINE, POWER_BARS, BANK_LINE].map((text) => readCode(text).boleto.cents), [18745, 18745, 15990]);
+  assert.deepEqual(readCode(PRICED_PIX), { pix: { place: "LOJA EXEMPLO", cents: 4250 } });
+  assert.deepEqual(readCode("42261200000000000191550010000012341000056782"), { key: "42261200000000000191550010000012341000056782" });
+  assert.equal(readCode("https://example.com"), null);
+  const slips = Array.from({ length: 200 }, (_, i) => `0019${1690 + i}0000015990${String(i).padStart(25, "0")}`)
+    .map((rest) => [..."123456789"].map((digit) => rest.slice(0, 4) + digit + rest.slice(4)).find((bars) => readPayment(bars, TODAY)));
+  assert.ok(slips.some(isKey), "none of them passes for a key, so this test proves nothing");
+  assert.ok(slips.every((bars) => readCode(bars).boleto));
+});
+
+test("reads who received a Pix, how much and when, whatever the labels", () => {
+  assert.deepEqual(readFile(RECEIPT), { pix: PAID });
+  assert.deepEqual(readFile(RECEIPT.replaceAll(": ", " | ")), { pix: PAID }, "values in a column");
+  assert.deepEqual(readFile(RECEIPT.replace("Valor: ", "Tarifa: R$ 0,00\nValor: ").replace("15/12/2026", "15 DEZ 2026")), { pix: PAID }, "a fee and a month in letters");
+  const payerFirst = ["Quem pagou", "Pessoa Exemplo", "Quem recebeu", "Loja Exemplo", "ID | E18236120202612151432AbCdEf12345", "Valor pago | R$ 42,50"].join("\n");
+  assert.deepEqual(readFile(payerFirst), { pix: PAID });
+  assert.deepEqual(readFile("R$ 42,50\nE18236120202612151432AbCdEf12345"), { pix: { ...PAID, place: "" } });
+});
+
+test("refuses a scheduled Pix and finds the slip's line in a file", () => {
+  assert.throws(() => readFile(RECEIPT.replace("Comprovante de", "Agendamento de")), { code: "scheduled" });
+  assert.equal(readFile(`Banco Exemplo | 001-9 | 00190.00009 00000.000000 00000.123455 9 16920000015990\nVencimento | 15/01/2027`).boleto.due, "2027-01-15");
+  assert.equal(readFile("Conta de luz\n83670000001-8 87450000000-3 00000000000-0 00000000001-8").boleto.cents, 18745);
+  assert.equal(readFile("Uma página qualquer"), null);
 });
 
 test("names a bank by code or ISPB", () => {
