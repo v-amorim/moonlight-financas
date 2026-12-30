@@ -39,8 +39,15 @@ function monthOverview({ total, left, capTotal, month, today, purchases }) {
     <div class="panel">${chart("narrow", 308, 128)}${chart("wide", 620, 216)}</div></div>`;
 }
 
-const moonOverview = ({ left, capTotal, month, today }) => html`<div class="sky">${stars}${moon(left / capTotal)}
-  <div class="big">${reais(Math.abs(left))}</div><div class="mute">${left < 0 ? "acima do" : "ainda cabem no"} teto de ${monthName(month, today).toLowerCase()}</div></div>`;
+const moonLeft = ({ left, capTotal }) => moon(capTotal ? left / capTotal : 1);
+
+function moonOverview(facts) {
+  const { total, left, capTotal, month, today } = facts;
+  const name = monthName(month, today).toLowerCase();
+  const text = !capTotal ? `Gasto em ${name}` : `${left < 0 ? "acima do" : "ainda cabem no"} teto de ${name}`;
+  return html`<div class="sky">${stars}${moonLeft(facts)}
+    <div class="big">${reais(capTotal ? Math.abs(left) : total)}</div><div class="mute">${text}</div></div>`;
+}
 
 const firstSteps = (store) => panel("Comece por aqui", [linkRow("ler", "Ler a primeira nota", icon("next"), "", "scan"),
   !store.bills().length && linkRow("conta", "Cadastrar as contas do mês", icon("next"), "", "bill"),
@@ -57,12 +64,11 @@ export function homePage(store, today, withMoon, notes) {
   const purchases = store.purchases();
   const { out, soon } = store.stock(today);
   const onTheWay = awaiting(purchases, today);
-  const night = withMoon && capTotal > 0;
   const facts = { total, left, capTotal, month, today, purchases };
   return html`<h1 class="hidden">Início</h1>
-    <div class="top"><b>${monthName(month, today)}</b><a href="#ajustes" aria-label="Ajustes">${moon(capTotal ? left / capTotal : 1)}</a></div>
-    <div class="home ${night && "night"}"><div class="stack">
-      ${night ? moonOverview(facts) : monthOverview(facts)}
+    <div class="top"><b>${monthName(month, today)}</b><a href="#ajustes" aria-label="Ajustes">${moonLeft(facts)}</a></div>
+    <div class="home ${withMoon && "night"}"><div class="stack">
+      ${withMoon ?moonOverview(facts) : monthOverview(facts)}
       <a class="panel limits" href="#tetos"><h2>Tetos</h2>${caps.length
         ? tightest.map(([name, cap]) => capRow(name, spent[name] ?? 0, cap))
         : row("Definir tetos", icon("next"))}</a>
