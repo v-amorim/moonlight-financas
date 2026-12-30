@@ -307,7 +307,7 @@ dialog .stack { gap: var(--space-2); }
   .joined .field { flex: 1; min-width: 0; }
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--space-6); }
   .foot.phone { display: none; }
-  #expense, #caps, #key, .money, #search, #list, #list-total, .trip, .head ~ .hero, #cart-item, .head ~ .card, .head ~ .panel, .head ~ section, .head ~ .btn { max-width: 640px; }
+  #expense, #caps, #key, .money, #search, #list, #list-total, .trip, .tips, .head ~ .hero, #cart-item, .head ~ .card, .head ~ .panel, .head ~ section, .head ~ .btn { max-width: 640px; }
   .foot { max-width: 640px; }
   dialog { width: 480px; margin: auto; padding: var(--space-6); border-radius: var(--radius-lg); }
 }

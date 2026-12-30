@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addDays } from "../src/format.js";
 import { FORGOTTEN_DAYS } from "../src/stock.js";
-import { heaviest, itemCost, priceDifference, priceRises, RISE_FLOOR, SURE_PURCHASES } from "../src/insights.js";
+import { heaviest, itemCost, priceDifference, priceRises, RISE_FLOOR, suggestions, SURE_PURCHASES } from "../src/insights.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { createStore } from "../src/store.js";
 
@@ -37,6 +37,45 @@ test("the sample note shows what rose, and how much the same items cost more", (
     { name: "Detergente", productId: "dish-soap", unit: "ml", nowCents: 598, beforeCents: 558, store: "Atacado", date: "2026-12-15", extraCents: 60 }
   ]);
   assert.deepEqual(priceDifference(draft, store), { cents: 460, items: 5 });
+});
+
+const listed = (store, ...items) => {
+  for (const name of items) store.addToList(name, TODAY);
+  return suggestions(store, TODAY);
+};
+const shopsOf = ({ shops }) => shops.map(({ name, place, lessCents, size }) => [name, place, lessCents, size.amount]);
+const coffeeAt = (mercado, atacado, ago = 10) => after([addDays(TODAY, -ago - 1), [item("CAFE 500G", atacado)], { cnpj: OTHER }], [addDays(TODAY, -ago), [item("CAFE 500G", mercado)]]);
+
+test("a listed item is suggested at the shop whose last price is lower, for the size the house buys", () => {
+  assert.deepEqual(shopsOf(listed(coffeeAt(2000, 1500), "Café")), [["Café", "Atacado", 500, 500]]);
+  assert.deepEqual(shopsOf(listed(coffeeAt(1500, 2000), "Café")), [["Café", "Mercado", 500, 500]]);
+  const sameDay = after([addDays(TODAY, -5), [item("CAFE 500G", 1500)], { cnpj: OTHER }], [addDays(TODAY, -5), [item("CAFE 500G", 2000)]]);
+  assert.deepEqual(shopsOf(suggestions(sameDay, TODAY)), [], "what is not on the list says nothing");
+  assert.equal(shopsOf(listed(sameDay, "Café")).length, 1);
+  assert.deepEqual(shopsOf(listed(coffeeAt(2000, 1901), "Café")), [], "less than 5% is no reason to change shops");
+  assert.deepEqual(shopsOf(listed(coffeeAt(2000, 1500, FORGOTTEN_DAYS), "Café")), [], "an old price no longer counts");
+  assert.deepEqual(shopsOf(listed(after([addDays(TODAY, -9), [item("CAFE 500G", 1500)]]), "Café")), []);
+});
+
+test("the biggest savings come first, and only two show", () => {
+  const goods = [["CAFE 500G", 2000, 1800], ["ARROZ T1 5KG", 3000, 2000], ["DET NEUTRO 500ML", 900, 400]];
+  const store = after([addDays(TODAY, -9), goods.map(([name, , low]) => item(name, low)), { cnpj: OTHER }], [addDays(TODAY, -8), goods.map(([name, high]) => item(name, high))]);
+  assert.deepEqual(names(listed(store, ...names(store.products())).shops), ["Arroz tipo 1", "Detergente neutro"]);
+});
+
+// Bought every ten days, and gone `lasts` days after each of the first three purchases.
+function milkThatLasts(lasts, count = 6) {
+  const days = [35, 25, 15, 5].map((ago) => addDays(TODAY, -ago));
+  const store = after(...days.map((date) => [date, [item("LTE INTEG 1L", 500 * count, count)]]));
+  for (const [i, end] of lasts.entries()) if (end) store.markOut(store.products()[0].id, addDays(days[i], end));
+  return listed(store, store.products()[0].name).amounts.map((entry) => [entry.count, entry.better]);
+}
+
+test("what runs out before the next purchase twice asks for more, never above double", () => {
+  assert.deepEqual(milkThatLasts([6, 6, 6]), [[6, 10]]);
+  assert.deepEqual(milkThatLasts([1, 1, 1]), [[6, 12]]);
+  assert.deepEqual(milkThatLasts([0, 0, 6]), []);
+  assert.deepEqual(milkThatLasts([]), []);
 });
 
 test("reading the rises changes neither the house nor the draft", () => {

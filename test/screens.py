@@ -1232,6 +1232,27 @@ def case_list(page, url):
     expect(page.locator("#toast")).to_contain_text("já está na lista")
 
 
+def case_suggestions_on_list(page, url):
+    """The list says where an item costs less, in two unbroken lines, and a tap shows its prices."""
+    page.goto(f"{url}#lista")
+    tips = section(page, "Sugestões").locator(".row")
+    expect(tips).to_have_count(2)
+    coffee = tips.filter(has_text="Café")
+    expect(coffee).to_contain_text("Mais barato em Atacado")
+    expect(coffee).to_contain_text("R$ 1,00 a menos por 500 g")
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate(FIT) == [] and page.evaluate(LOOSE) == [], (width, page.evaluate(FIT), page.evaluate(LOOSE))
+        cut = tips.locator("small").evaluate_all("all => all.filter(e => e.scrollWidth > e.clientWidth || Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)) !== 2).map(e => e.innerText)")
+        assert cut == [], (width, cut)
+    page.set_viewport_size({"width": 390, "height": 844})
+    coffee.click()
+    expect(page.get_by_role("heading", name="Café")).to_be_visible()
+    expect(section(page, "Onde você pagou menos").locator(".row").first).to_contain_text("Atacado")
+    page.get_by_role("button", name="Voltar").click()
+    expect(tips).to_have_count(2)
+
+
 def case_stock(page, url):
     tab(page, "Casa")
     out = section(page, "Acabou")

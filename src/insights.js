@@ -7,6 +7,8 @@ import { createStore } from "./store.js";
 export const RISE_FLOOR = 0.05;
 export const SURE_PURCHASES = 4;
 const MONTH_DAYS = 30;
+const SHORT_CYCLES = { least: 2, of: 3 };
+const SHOWN = 2;
 
 const houseOf = (store) => fromDocuments(store.documents());
 const oldestFirst = (entries) => [...entries].sort((a, b) => a.date.localeCompare(b.date));
@@ -66,13 +68,11 @@ export function priceDifference(draft, store) {
 }
 
 const linesOf = ({ id }, { purchases }, today) => oldestFirst(purchases).filter(({ date }) => date <= today)
-  .flatMap(({ date, lines }) => lines.filter((line) => line.productId === id).map((line) => ({ ...line, date })));
+  .flatMap(({ date, store: place, lines }) => lines.filter((line) => line.productId === id).map((line) => ({ ...line, date, place })));
 const marksOf = ({ id }, { restocks }, today) => restocks.filter(({ productId, date }) => productId === id && date <= today);
 
-function middleAmount(entries) {
-  const amounts = entries.map(({ amount }) => amount).sort((a, b) => a - b);
-  return amounts[Math.floor((amounts.length - 1) / 2)];
-}
+const middleOf = (numbers) => [...numbers].sort((a, b) => a - b)[Math.floor((numbers.length - 1) / 2)];
+const middleAmount = (entries) => middleOf(entries.map(({ amount }) => amount));
 
 function costOf(product, house, today) {
   if (!STOCKED.has(product?.category)) return null;
@@ -96,6 +96,51 @@ function costOf(product, house, today) {
 export function itemCost(productId, store, today) {
   const house = houseOf(store);
   return costOf(house.products.find(({ id }) => id === productId), house, today);
+}
+
+const packOf = ({ amount, quantity, unit }) => ({ amount: amount / quantity, unit });
+
+// The shop whose last price beats every other shop's last price.
+function cheaperShop(product, house, today) {
+  const recent = linesOf(product, house, today).filter((line) => isPriced(line) && daysBetween(line.date, today) <= FORGOTTEN_DAYS);
+  const last = recent.at(-1);
+  const shops = [...Map.groupBy(recent.filter((line) => isAlike(line, last)), ({ place }) => place)]
+    .map(([place, lines]) => ({ place, price: pricePer(lines.filter(({ date }) => date === lines.at(-1).date)) })).sort((a, b) => a.price - b.price);
+  const [best, second] = shops;
+  if (!second || (second.price - best.price) / second.price < RISE_FLOOR) return null;
+  const size = packOf(last);
+  const lessFor = (amount) => Math.round((second.price - best.price) * amount / (last.unit === "un" ? 1 : 1000));
+  return { place: best.place, size, lessCents: lessFor(size.amount), savedCents: lessFor(last.amount) };
+}
+
+// How much would last until the next purchase, for what ran out before it at least twice in the last three times.
+function biggerAmount(product, house, today) {
+  const lines = linesOf(product, house, today);
+  const last = lines.at(-1);
+  if (!last || last.soldBy.toLowerCase() === "kg") return null;
+  const bought = mergeSameDay(lines.filter((line) => isAlike(line, last)));
+  const endings = house.endings.filter(({ productId }) => productId === product.id).map(({ date }) => date).sort();
+  const cycles = bought.slice(1).map(({ date }, i) => ({ from: bought[i].date, to: date, days: daysBetween(bought[i].date, date) }));
+  const ranOut = cycles.slice(-SHORT_CYCLES.of).filter(({ from, to }) => endings.some((date) => date > from && date < to));
+  if (ranOut.length < SHORT_CYCLES.least) return null;
+  const pack = packOf(last).amount;
+  const count = Math.round(bought.at(-1).amount / pack);
+  const needed = Math.ceil(usePerDay(bought, endings) * middleOf(cycles.map(({ days }) => days)) / pack);
+  return needed > count ? { count, better: Math.min(needed, count * 2) } : null;
+}
+
+// Only about what is on the shopping list, the biggest saving first.
+export function suggestions(store, today) {
+  const house = houseOf(store);
+  const products = store.shoppingList(today).map(({ name }) => store.findProduct(name)).filter(Boolean);
+  const about = (read) => products.flatMap((product) => {
+    const found = read(product, house, today);
+    return found ? [{ productId: product.id, name: product.name, category: product.category, ...found }] : [];
+  });
+  return {
+    shops: about(cheaperShop).sort((a, b) => b.savedCents - a.savedCents).slice(0, SHOWN),
+    amounts: about(biggerAmount).slice(0, SHOWN)
+  };
 }
 
 function isForgotten(product, house, today) {

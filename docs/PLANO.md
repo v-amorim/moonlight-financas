@@ -52,7 +52,8 @@ O app junta as compras da casa pela nota fiscal, estima o estoque e, depois, som
 | Duplicidade | Nota e extrato com mesmo valor e data próxima viram um gasto. Na dúvida, o app mostra os dois lado a lado e pergunta. Nota, Pix e gasto digitado de mesmo valor e data próxima perguntam logo depois de salvar; juntos, contam uma vez, e a compra mostra Pago por Pix com o botão Separar. O Pix de uma conta já marcada como paga também pergunta e, junto, conta só na conta. O par sem resposta espera no Início, em Para conferir | Confirmar cada par, marcar numa lista, arrastar. Para nota e Pix: perguntar antes de salvar, perguntar só no Início, juntar sem perguntar |
 | Alertas | Teto por categoria desde o início. Com compras nos três meses anteriores, o painel Acima da média aparece no Início com a categoria que, até o mesmo dia do mês, gastou pelo menos 20% e R$ 20 acima do costume, em duas linhas. Tocar abre os gastos da categoria | Dentro da linha do teto, só nos Relatórios, porcentagem, previsão do fim do mês |
 | Compras de 2025 | Os CSVs do extrator antigo entram por Ler nota, vários de uma vez no computador, sem mexer na lista nem no carrinho. O que a casa não compra há mais de 90 dias, e cuja previsão já passou, sai do Estoque | |
-| Databricks | Só compras e estoque, na etapa 5. O app funciona sem ele | Hospedar o app: o plano grátis desliga apps após 24 horas |
+| Sugestões | Painel na Lista de compras, só sobre o que está na lista, até duas de cada tipo. Loja mais barata: o último preço nos últimos 90 dias, pelo menos 5% abaixo das outras lojas. Quanto comprar: quando o item acabou antes da compra seguinte em duas das últimas três vezes, até o dobro do costume. Tocar abre a página do item. Tudo calculado no aparelho | Painel no Início, aba própria, na linha do item, ao começar a compra; dispensar, pôr na lista, mostrar a conta; sugerir teto, conta ou item que subiu |
+| Databricks | Fora por enquanto: previsão, comparação com a média e sugestões já rodam no app | Hospedar o app: o plano grátis desliga apps após 24 horas |
 | Fora | Conta PJ por enquanto. O extrator SAT fica em `self_development`, sem uso | |
 
 ## Etapas
@@ -63,6 +64,6 @@ Cada etapa só avança depois do teste no celular.
 2. **Primeira versão.** Login com a senha da casa e a cifra, QR Code, categorias, lançamento manual, estoque, tetos e as outras funções da tabela. Os CSVs de 2025 do extrator antigo entram como histórico.
 3. **Compras online.** Nota por PDF e XML; depois código de barras, foto e chave.
 4. **Extrato.** OFX, união com as notas, boletos e comprovante de Pix. Testar também o Nubank para IAs, só com permissão de consulta.
-5. **Databricks.** Previsão, agente de sugestões e comparação com a média.
+5. **Previsão, comparação com a média e sugestões.** Feitas no próprio app, sem Databricks.
 
 As telas passam por um board do `pick` antes de serem construídas.
