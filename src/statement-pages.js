@@ -64,15 +64,19 @@ const PARTS = {
   app: ["Já estavam no app", isKnown], novos: ["Gastos novos", isBankExpense], entradas: ["Entradas novas", isBankIncome]
 };
 
+function monthsOf(rows, today) {
+  const months = rows.map(({ entry }) => monthOf(entry.date)).sort();
+  return [...new Set([months[0], months.at(-1)])].map((month) => monthName(month, today).toLowerCase()).join(" a ");
+}
+
 export function statementPage(rows, isDraft, part, today, store) {
   const doubts = rows.filter(isDoubt);
   if (part === "duvidas") return html`${head("Para decidir")}<div class="columns">${doubts.map((line) => questionPanel(line, today, store))}</div>`;
   if (part in PARTS) return html`${head(PARTS[part][0])}${listed(rows.filter(PARTS[part][1]), today)}`;
-  const last = rows.map(({ entry }) => entry.date).sort().at(-1);
   const [known, spent, earned] = Object.values(PARTS).map(([, test]) => rows.filter(test));
   const moved = known.filter(isMoved).length;
   const counted = (list, name, id, sub, picture) => list.length > 0 && linkRow(`extrato/${id}`, name, html`<span class="num">${list.length}</span>${icon("next")}`, sub, picture);
-  return html`${head(isDraft ? `Extrato de ${monthName(monthOf(last), today).toLowerCase()}` : "Extrato")}
+  return html`${head(isDraft ? `Extrato de ${monthsOf(rows, today)}` : "Extrato")}
     ${isDraft || doubts.length ? big("Falta decidir", doubts.length, isDraft && `de ${plural(rows.length, "lançamento", "lançamentos")}`) : ""}
     ${isDraft && card([counted(known, PARTS.app[0], "app", moved > 0 && `${moved} entre contas e cartão`, "check"),
       counted(spent, PARTS.novos[0], "novos", `R$ ${money(total(spent))}`, "bag"), counted(earned, PARTS.entradas[0], "entradas", `R$ ${money(total(earned))}`, "wallet")])}

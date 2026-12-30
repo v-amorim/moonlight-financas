@@ -45,6 +45,58 @@ test("a statement adds only what the app did not know, and a file sent twice add
   assert.deepEqual(store.incomes().slice(1).map(({ name, cents }) => [name, cents]), [["Ana Souza", 5000]]);
 });
 
+test("a Pix from one person of the house to the other is neither expense nor income once both statements are in", () => {
+  const pix = (way, name) => `Transferência ${way} pelo Pix - ${name} - •••.123.456-•• - NU PAGAMENTOS - IP (0260) Agência: 1 Conta: 1234567-8`;
+  const [sent, received] = [statement(line("1", "2026-12-20", -50000, pix("enviada", "ANA SOUZA LIMA"))), statement(line("9", "2026-12-20", 50000, pix("recebida", "Davi Rocha Prado")))];
+  received.statements[0].number = "9876";
+  const counted = (store) => [fromBank(store).length, store.incomes().filter(({ id }) => isFromBank(id)).length, store.statement().rows.map(({ status }) => status)];
+
+  const named = open();
+  for (const name of ["Ana", "Davi"]) named.savePerson("", { name });
+  named.saveStatement(structuredClone(sent));
+  assert.deepEqual(counted(named), [1, 0, ["new"]]);
+  named.saveStatement(structuredClone(received));
+  assert.deepEqual(counted(named), [0, 0, ["transfer", "transfer"]]);
+
+  const unnamed = open();
+  unnamed.saveStatement(structuredClone(sent));
+  unnamed.saveStatement(structuredClone(received));
+  assert.deepEqual(counted(unnamed), [0, 0, ["ask", "ask"]], "with no name written, it asks and counts nothing meanwhile");
+
+  const told = open();
+  told.saveStatement(structuredClone(sent));
+  told.removePurchase(fromBank(told)[0].id);
+  assert.deepEqual(counted(told), [0, 0, ["transfer"]]);
+  told.saveStatement(structuredClone(received));
+  assert.deepEqual(counted(told), [0, 0, ["transfer", "transfer"]], "said before the other statement came");
+
+  const sorted = open();
+  for (const name of ["Ana", "Davi"]) sorted.savePerson("", { name });
+  sorted.saveStatement(structuredClone(sent));
+  sorted.changeLine(fromBank(sorted)[0].id, 0, { category: "Lazer" });
+  sorted.saveStatement(structuredClone(received));
+  assert.deepEqual(counted(sorted), [0, 0, ["transfer", "transfer"]], "a category given earlier does not keep it an expense");
+});
+
+test("what was saved as Lanches shows its new name, and goes back to the records under the first one", () => {
+  const saved = new Map([
+    ["caps/Lanches", { key: "Lanches", cents: 25000 }], ["products/p", { id: "p", name: "Bombom", category: "Lanches" }],
+    ["purchases/n", { id: "n", store: "Lanches", date: TODAY, totalCents: 900, lines: [{ category: "Lanches", cents: 900 }] }],
+    ["purchases/s", { id: "s", store: "Lanches da Praça", date: TODAY, totalCents: 100, lines: [{ category: "Lanches", cents: 100 }] }]
+  ]);
+  const store = createStore(fromDocuments(saved));
+  assert.deepEqual([store.caps(), store.spent(MONTH)], [{ "Comidas e lanches": 25000 }, { "Comidas e lanches": 1000 }]);
+  assert.deepEqual([store.products()[0].category, store.purchase("n").store, store.purchase("s").store], ["Comidas e lanches", "Comidas e lanches", "Lanches da Praça"]);
+  assert.deepEqual(store.documents(), saved);
+});
+
+test("the statement knows a shop of ready food by its name", () => {
+  const store = open();
+  const shops = ["DIVINOSCHOCO", "DOCERIA DA ANA", "ACAI DO PORTO", "HAMBURGUERIA SOL"];
+  store.saveStatement(statement(...shops.map((name, i) => line(String(i), "2026-12-26", -1000 - i, `Compra no débito - ${name}`))));
+  assert.deepEqual(fromBank(store).map(({ lines }) => lines[0].category), shops.map(() => "Comidas e lanches"));
+});
+
 test("a note that comes after the statement takes the place of the bank's expense", () => {
   const store = open();
   store.saveStatement(statement(line("1", "2026-12-28", -18000, "Compra no débito - MERCADO")));
@@ -236,10 +288,10 @@ test("the old extractor's files become purchases once, and leave the list, the c
 });
 
 test("spending above the average shows after three months, compared up to the same day", () => {
-  const spend = (date, cents, category = "Lanches") => ({ id: date + category, store: "Loja", date, totalCents: cents, lines: [{ category, cents }] });
+  const spend = (date, cents, category = "Comidas e lanches") => ({ id: date + category, store: "Loja", date, totalCents: cents, lines: [{ category, cents }] });
   const usual = [spend("2026-09-05", 6000), spend("2026-10-05", 8000), spend("2026-11-05", 7000), spend("2026-11-30", 90000)];
   const seen = (...purchases) => aboveAverage(purchases, "2026-12-17").map(({ category, cents, averageCents }) => [category, cents, averageCents]);
-  assert.deepEqual(seen(...usual, spend("2026-12-10", 10700)), [["Lanches", 10700, 7000]]);
+  assert.deepEqual(seen(...usual, spend("2026-12-10", 10700)), [["Comidas e lanches", 10700, 7000]]);
   assert.deepEqual(seen(...usual.slice(1), spend("2026-12-10", 10700)), [], "two months are not enough");
   assert.deepEqual(seen(...usual, spend("2026-12-10", 8900)), [], "a small difference");
   assert.deepEqual(seen(...usual, spend("2026-12-10", 50000, "Lazer")), [], "nothing to compare with");
@@ -279,7 +331,7 @@ test("Comprei brings an item back", () => {
 test("a receipt asks only about names this store never used", () => {
   const store = open();
   const { lines } = store.draftReceipt(sampleReceipt(TODAY));
-  assert.deepEqual(lines.filter((line) => line.isNew).map(({ name, category }) => [name, category]), [["Lâmpada led 9w", "Casa"], ["Salgadinho assado", "Lanches"]]);
+  assert.deepEqual(lines.filter((line) => line.isNew).map(({ name, category }) => [name, category]), [["Lâmpada led 9w", "Casa"], ["Salgadinho assado", "Comidas e lanches"]]);
 });
 
 test("saving a receipt spends what was paid, discount included, and remembers the names", () => {
@@ -682,7 +734,7 @@ test("an expense typed as paid with a voucher leaves the balance alone and comes
   const voucher = addVoucher(store, { name: "Vale refeição" }, 30000);
   const spent = () => balanceSpent(store.purchases(), MONTH, []);
   const before = spent();
-  const id = store.saveExpense({ store: "Restaurante", category: "Lanches", date: TODAY, cents: 4500, voucher });
+  const id = store.saveExpense({ store: "Restaurante", category: "Comidas e lanches", date: TODAY, cents: 4500, voucher });
   assert.deepEqual(holds(store), [25500]);
   assert.deepEqual(spent(), { ...before, mealCents: before.mealCents + 4500 });
   assert.equal(store.takesCard(id), false);
@@ -930,7 +982,7 @@ test("a store that changes an item's code still finds the product by the text, a
   store.saveReceipt(first);
   const second = store.draftReceipt(withCode("999", "second"));
   assert.deepEqual([snackOf(second).isNew, snackOf(second).name], [false, "Pão"]);
-  Object.assign(snackOf(second), { name: "Esfiha", category: "Lanches" });
+  Object.assign(snackOf(second), { name: "Esfiha", category: "Comidas e lanches" });
   store.saveReceipt(second);
   assert.deepEqual(snackLines(store), ["Esfiha", "Esfiha"]);
   assert.equal(snackOf(store.draftReceipt(withCode("202", "third"))).name, "Esfiha");
@@ -949,7 +1001,7 @@ test("one text under two codes can be two products, and then a third code asks",
   assert.deepEqual(snackLines(store), ["Pão", "Esfiha"]);
   assert.equal(snackOf(store.draftReceipt(withCode("203", "x"))).name, "Esfiha");
   assert.equal(snackOf(store.draftReceipt(withCode("204", "y"))).isNew, true);
-  store.changeLine("first", draft.lines.length - 1, { name: "Coxinha", category: "Lanches" });
+  store.changeLine("first", draft.lines.length - 1, { name: "Coxinha", category: "Comidas e lanches" });
   assert.deepEqual(snackLines(store), ["Pão", "Coxinha"]);
 });
 
@@ -959,5 +1011,5 @@ test("keeps the new categories out of the stock", () => {
 
 test("guesses the category from the clean name", () => {
   assert.deepEqual(["Detergente maçã", "Papel higiênico", "Lâmpada led", "Refrigerante", "Panqueca", "Feijão"].map((name) => guessCategory(name)),
-    ["Limpeza", "Higiene", "Casa", "Lanches", "Mercado", "Mercado"]);
+    ["Limpeza", "Higiene", "Casa", "Comidas e lanches", "Mercado", "Mercado"]);
 });

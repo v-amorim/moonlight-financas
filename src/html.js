@@ -57,7 +57,7 @@ const PATHS = {
   shield: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
   trash: "M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14",
   Mercado: "M6 8h12l1 13H5zM9 8V6a3 3 0 016 0v2",
-  Lanches: "M5 8h12v6a5 5 0 01-5 5h-2a5 5 0 01-5-5zM17 9h2a2 2 0 010 5h-2M9 2v3M13 2v3",
+  "Comidas e lanches": "M5 8h12v6a5 5 0 01-5 5h-2a5 5 0 01-5-5zM17 9h2a2 2 0 010 5h-2M9 2v3M13 2v3",
   Limpeza: "M8 10h7v11H8zM9 10V6h5v4M9 6V3h6l2 2",
   Higiene: "M12 3s7 7 7 12a7 7 0 01-14 0c0-5 7-12 7-12z",
   Casa: "M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6",

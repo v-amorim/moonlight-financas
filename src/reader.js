@@ -70,11 +70,28 @@ export function startReader({ take, takeInvoice, takeHistory, takeStatement, red
     }
   }
 
+  const isStatement = async (file) => /OFXHEADER|<OFX>/i.test(await file.slice(0, 2048).text());
+  const accountsIn = async (file) => parseOfx(new Uint8Array(await file.arrayBuffer())).accounts;
+
+  // One broken file stops them all, so no month is left out without a word.
+  async function readStatements(files) {
+    if (!(await Promise.all(files.map(isStatement))).every(Boolean)) return toast("Só extratos OFX entram juntos. Envie as notas uma por vez");
+    const accounts = [];
+    for (const file of files) {
+      try {
+        accounts.push(...await accountsIn(file));
+      } catch (error) {
+        if (!(error.code in REFUSED)) throw error;
+        return toast(`${file.name}: ${REFUSED[error.code]}`);
+      }
+    }
+    takeStatement(accounts);
+  }
+
   async function readDocument(file) {
-    const start = await file.slice(0, 2048).text();
     try {
-      if (/OFXHEADER|<OFX>/i.test(start)) {
-        const { accounts } = parseOfx(new Uint8Array(await file.arrayBuffer()));
+      if (await isStatement(file)) {
+        const accounts = await accountsIn(file);
         return () => takeStatement(accounts);
       }
       const { receipt, ...payment } = await readPaper(file);
@@ -98,7 +115,8 @@ export function startReader({ take, takeInvoice, takeHistory, takeStatement, red
 
   function readFiles(files) {
     const tables = files.filter(({ name }) => /\.csv$/i.test(name));
-    return tables.length ? readOldNotes(tables) : readFile(files[0]);
+    if (tables.length) return readOldNotes(tables);
+    return files.length > 1 ? readStatements(files) : readFile(files[0]);
   }
 
   async function readFile(file) {
@@ -179,7 +197,8 @@ export function startReader({ take, takeInvoice, takeHistory, takeStatement, red
 
     // A phone does not know the OFX type and would show the statement greyed out, so its picker takes any file.
     pickFile(kind) {
-      picker = Object.assign(document.createElement("input"), { type: "file", accept: kind === "statement" ? "" : FILES });
+      const isBank = kind === "statement";
+      picker = Object.assign(document.createElement("input"), { type: "file", accept: isBank ? "" : FILES, multiple: isBank });
       picker.onchange = () => readFiles([...picker.files]);
       picker.click();
     },

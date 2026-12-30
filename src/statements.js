@@ -6,7 +6,7 @@ import { plain } from "./names.js";
 
 const LONGEST_NAME = 40;
 const SHOPS = [
-  ["Transporte", /\b(posto|combustive\w*|uber|99app|99pop|estacionamento|pedagio|metro|onibus)\b/], ["Lanches", /\b(padaria|restaurante|lanchonete|pizzaria|ifood|burger|cafe|bar)\b/],
+  ["Transporte", /\b(posto|combustive\w*|uber|99app|99pop|estacionamento|pedagio|metro|onibus)\b/], ["Comidas e lanches", /\b(padaria|restaurante|lanchonete|pizzaria|ifood|rappi|burger|hamburgueria|cafe|cafeteria|bar|acai|sushi|esfiharia|churrascaria|sorveteria|gelateria|confeitaria|doceria|doces|\w*choco\w*)\b/],
   ["Mercado", /\b(\w*mercado|mercearia|atacad\w*|hortifruti|acougue|feira)\b/], ["Saúde", /\b(farmacia|drogaria|droga\w*|clinica|hospital|laboratorio)\b/], ["Pets", /\bpet\w*/]
 ];
 
@@ -72,8 +72,8 @@ function readBoxes(rows, boxes, moves) {
 }
 
 // What the bank tells is never copied into a record: a note that comes later explains its line, and the expense leaves by itself.
-export function readStatements({ statements, decisions, purchases, bills, incomes, boxes = [], moves = [] }) {
-  const { rows: read, duplicates, joined } = reconcile({ accounts: statements, purchases, bills: withOpenBills(bills, statements), incomes, decisions });
+export function readStatements({ statements, decisions, purchases, bills, incomes, boxes = [], moves = [], people = [] }) {
+  const { rows: read, duplicates, joined } = reconcile({ accounts: statements, purchases, bills: withOpenBills(bills, statements), incomes, decisions, people: people.map(({ name }) => name) });
   const { rows, found } = readBoxes(read, boxes, moves);
   const byKey = new Map(purchases.map((purchase) => [`purchase:${purchase.id}`, purchase]));
   const paidBills = new Set(bills.flatMap(({ id, paid }) => paid.map(({ month }) => `bill:${id}:${month}`)));

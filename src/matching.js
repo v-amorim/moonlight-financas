@@ -374,6 +374,9 @@ function isOwnTransfer(debit, credit, people) {
   const sides = [debit, credit].filter((line) => ownerWords(line.text).length);
   if (!sides.length) return [debit, credit].some((line) => OWN.test(line.plainText) || INVESTMENT.test(line.plainText));
   if (sides.length === 2 && samePerson(debit.text, credit.text)) return true;
+  // A house writes first names, which are enough only when each side names another person of it.
+  const [to, from] = [debit, credit].map((line) => people.findIndex((person) => ownerWords(person).length > 0 && ownerWords(person).every((word) => ownerWords(line.text).includes(word))));
+  if (to >= 0 && from >= 0 && to !== from) return true;
   return sides.every((line) => people.some((person) => samePerson(person, line.text)));
 }
 
@@ -453,14 +456,18 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
   }
 
   function markTransfers() {
-    const [debits, credits] = [true, false].map((isDebit) => undecided((line) => line.isDebit === isDebit && looksLikeTransfer(line)));
-    const known = new Set([...debits.filter((line) => agreesWith(line, expenses)), ...credits.filter((line) => agreesWith(line, earned))]);
+    // The person said it only moved before the other account's file came, so its other side is still to be found.
+    const told = new Set(lines.filter((line) => result.get(line)?.status === "transfer" && !result.get(line).counterpart && looksLikeTransfer(line) && !isInvestment(line)));
+    const [debits, credits] = [true, false].map((isDebit) => lines.filter((line) => line.isDebit === isDebit && (told.has(line) || (isOpen(line) && (!line.decision || line.decision.category) && looksLikeTransfer(line)))));
+    const isKnown = (records) => (line) => !told.has(line) && agreesWith(line, records);
+    const known = new Set([...debits.filter(isKnown(expenses)), ...credits.filter(isKnown(earned))]);
     const edgeOf = (debit, credit) => {
       const days = pairDays(debit, credit);
       if (days === null || debit.account === credit.account) return null;
-      const isOwn = isOwnTransfer(debit, credit, people);
+      const isOwn = told.has(debit) || told.has(credit) || isOwnTransfer(debit, credit, people);
       const isContested = known.has(debit) || known.has(credit);
-      if (isContested && !isOwn) return null;
+      // A category given to the line before the other file came does not make it an expense, and does not reopen an answer either.
+      if ((isContested || debit.decision?.category) && !isOwn) return null;
       return { row: debit, col: credit, days, name: isOwn ? "agrees" : "differs", doubt: isOwn && !isContested ? null : "maybe-transfer" };
     };
     const sameAccount = (a, b) => a.account === b.account;

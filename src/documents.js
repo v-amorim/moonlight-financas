@@ -1,9 +1,25 @@
 // How the house becomes documents, one per record, so two devices changing different records never overwrite each other.
 const byId = { id: (entry) => entry.id };
 const byDay = { id: ({ productId, date }) => `${productId} ${date}` };
+
+// A category that changed its name keeps the first one in the records, so a device with an older app still knows it.
+const STORED = { "Comidas e lanches": "Lanches" };
+const SHOWN = Object.fromEntries(Object.entries(STORED).map(([shown, stored]) => [stored, shown]));
+const renamed = (name, names) => names[name] ?? name;
+function withNames(entry, names) {
+  const { category, lines, store } = entry;
+  return {
+    ...entry, ...(category && { category: renamed(category, names) }),
+    ...(lines && { lines: lines.map((line) => ({ ...line, category: renamed(line.category, names) })) }),
+    // An expense with no shop is called by its category.
+    ...(store && store === lines?.[0]?.category && { store: renamed(store, names) })
+  };
+}
+const byCategory = { ...byId, write: (entry) => withNames(entry, STORED), read: (entry) => withNames(entry, SHOWN) };
+
 const LISTS = {
-  products: byId, purchases: byId, bills: byId, incomes: byId, goals: byId, cards: byId, restocks: byId,
-  endings: byDay, statements: byId, decisions: byId, payments: byId, people: byId, boxes: byId, moves: byId,
+  products: byCategory, purchases: byCategory, bills: byId, incomes: byId, goals: byId, cards: byId, restocks: byId,
+  endings: byDay, statements: byId, decisions: byCategory, payments: byCategory, people: byId, boxes: byId, moves: byId,
   added: { id: (name) => name, write: (name) => ({ name }), read: ({ name }) => name },
   cart: { id: ({ name }) => name }
 };
@@ -22,7 +38,10 @@ export function toDocuments({ sealed, ...data }) {
   const lists = Object.entries(LISTS).flatMap(([kind, { id, write = (entry) => entry }]) =>
     house[kind].map((entry) => [pathOf(kind, id(entry)), write(entry)]));
   const maps = Object.entries(MAPS).flatMap(([kind, field]) =>
-    Object.entries(house[kind]).map(([key, value]) => [pathOf(kind, key), { key, [field]: value }]));
+    Object.entries(house[kind]).map(([name, value]) => {
+      const key = kind === "caps" ? renamed(name, STORED) : name;
+      return [pathOf(kind, key), { key, [field]: value }];
+    }));
   return new Map([...lists, ...maps]);
 }
 
@@ -30,7 +49,7 @@ export function fromDocuments(documents) {
   const house = Object.fromEntries([...Object.keys(LISTS).map((kind) => [kind, []]), ...Object.keys(MAPS).map((kind) => [kind, {}])]);
   for (const [path, value] of documents) {
     const kind = kindOf(path);
-    if (kind in MAPS) house[kind][value.key] = value[MAPS[kind]];
+    if (kind in MAPS) house[kind][kind === "caps" ? renamed(value.key, SHOWN) : value.key] = value[MAPS[kind]];
     else house[kind].push((LISTS[kind].read ?? ((entry) => entry))(value));
   }
   const part = (isIn) => Object.fromEntries(Object.entries(house).filter(([kind]) => SEALED.has(kind) === isIn));

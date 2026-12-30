@@ -273,7 +273,7 @@ def case_moon(page, url):
     expect(page.locator(".chart")).to_have_count(0)
     expect(shown(page.locator(".limits .cap"))).to_have_count(4)
     page.goto(f"{url}#tetos")
-    for name in ("Mercado", "Lanches", "Limpeza", "Higiene"):
+    for name in ("Mercado", "Comidas e lanches", "Limpeza", "Higiene"):
         page.get_by_label(f"Teto de {name}").fill("1")
     page.get_by_role("button", name="Salvar tetos").click()
     expect(page.locator(".sky")).to_contain_text("acima do teto")
@@ -343,7 +343,7 @@ def case_installments(page, url):
     count.fill("3")
     count.blur()
     page.locator("#page .row", has_text="Café").click()
-    choose_category(page, "Lanches")
+    choose_category(page, "Comidas e lanches")
     page.get_by_role("button", name="Trocar produto").click()
     expect(count).to_have_value("3 vezes")
     page.get_by_role("button", name="Salvar R$ 180,00").click()
@@ -1037,6 +1037,44 @@ def case_statement(page, url):
     assert month_total(page) - before == 80
 
 
+def case_statement_months(page, url):
+    """Several months sent at once are one statement, a repeated day counts once, and a broken file stops them all by name."""
+    page.clock.set_fixed_time("2026-12-20T12:00:00")
+    page.reload()
+    month = lambda *entries: draw_ofx(page, entries)
+    october, november = month((60, "-10.00", "Compra no debito - LOJA UM")), month((30, "-20.00", "Compra no debito - LOJA DOIS"), (25, "-30.00", "Compra no debito - LOJA TRES"))
+    december = month((30, "-20.00", "Compra no debito - LOJA DOIS"), (1, "-40.00", "Compra no debito - LOJA QUATRO"))
+    entries = lambda *files: [{"name": f"{name}.ofx", "mimeType": "", "buffer": data} for name, data in files]
+
+    def send(files):
+        page.get_by_role("button", name="Adicionar").click()
+        with page.expect_file_chooser() as chooser:
+            page.locator("#add").get_by_role("button", name="Enviar extrato").click()
+        chooser.value.set_files(files)
+
+    toast = page.locator("#toast")
+    send(entries(("outubro", october), ("novembro", b"OFXHEADER:100\n<OFX><STMTTRN>")))
+    expect(toast).to_contain_text("novembro.ofx: O extrato está incompleto")
+    expect(page.locator("h1")).not_to_contain_text("Extrato")
+    send(entries(("outubro", october), ("nota", b"<nfeProc></nfeProc>")))
+    expect(toast).to_contain_text("Só extratos OFX entram juntos")
+    send(entries(("dezembro", december), ("outubro", october), ("novembro", november)))
+    expect(page.locator("h1")).to_have_text("Extrato de outubro a dezembro")
+    expect(page.locator("#page")).to_contain_text("de 4 lançamentos")
+    expect(page.locator("#page .row", has_text="Gastos novos")).to_contain_text("R$ 100,00")
+    check_sizes(page)
+    page.get_by_role("button", name="Salvar extrato").click()
+    expect(toast).to_contain_text("Extrato salvo")
+    page.get_by_role("button", name="Desfazer").click()
+
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(f"{url}#ler")
+    page.evaluate("""texts => { const data = new DataTransfer(); texts.forEach((text, i) => data.items.add(new File([text], `${i}.ofx`)));
+      document.querySelector(".drop").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }""", [october.decode(), november.decode()])
+    expect(page.locator("h1")).to_have_text("Extrato de outubro a novembro")
+    expect(page.locator("#page")).to_contain_text("de 3 lançamentos")
+
+
 def case_statement_boxes(page, url):
     """Money the statement says was put away asks for its box, one tap answers, and none keeps it out."""
     page.clock.set_fixed_time("2026-12-10T12:00:00")
@@ -1284,7 +1322,7 @@ def case_expense(page, url):
     expect(value).to_have_value("4,50")
     page.keyboard.type("0")
     page.get_by_label("Onde").fill("Padaria")
-    expect(page.locator("#expense").get_by_label("Categoria")).to_have_text("Lanches")
+    expect(page.locator("#expense").get_by_label("Categoria")).to_have_text("Comidas e lanches")
     page.get_by_label("Onde").fill("<b>Bar</b>")
     save.click()
     assert month_total(page) - before == 45
@@ -1417,12 +1455,12 @@ def case_caps(page, url):
     page.goto(f"{url}#tetos")
     page.get_by_label("Teto de Higiene").fill("1000")
     expect(page.get_by_label("Teto de Higiene")).to_have_value("1.000")
-    page.get_by_label("Teto de Lanches").fill("")
+    page.get_by_label("Teto de Comidas e lanches").fill("")
     page.get_by_label("Teto de Casa").fill("80")
     page.get_by_role("button", name="Salvar tetos").click()
     caps = page.locator(".limits")
     expect(caps).to_contain_text("Casa")
-    expect(caps).not_to_contain_text("Lanches")
+    expect(caps).not_to_contain_text("Comidas e lanches")
     expect(caps).not_to_contain_text("Passou")
 
 
@@ -1952,7 +1990,7 @@ def case_menus(page, url):
     page.set_viewport_size({"width": 390, "height": 844})
     expect(popup.get_by_role("option", selected=True)).to_have_css("background-color", "rgb(37, 42, 66)")
     page.keyboard.press("ArrowDown")
-    active = popup.get_by_role("option", name="Lanches")
+    active = popup.get_by_role("option", name="Comidas e lanches")
     expect(active).to_have_css("background-color", "rgb(47, 54, 84)")
     expect(active).to_have_css("outline-style", "none")
     page.keyboard.press("Escape")
@@ -1963,13 +2001,13 @@ def case_menus(page, url):
     trigger.press("Enter")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
-    expect(trigger).to_have_text("Lanches")
+    expect(trigger).to_have_text("Comidas e lanches")
     trigger.click()
     page.mouse.click(195, 40)
     expect(popup).to_be_hidden()
     expect(page.locator("#product")).to_be_visible()
     page.get_by_role("button", name="Trocar categoria").click()
-    expect(page.locator("#page .row")).to_contain_text("Lanches")
+    expect(page.locator("#page .row")).to_contain_text("Comidas e lanches")
 
 
 def case_suggestions(page, url):
@@ -1991,7 +2029,7 @@ def case_suggestions(page, url):
     page.goto(f"{url}#gasto")
     page.get_by_label("Onde").fill("pad")
     popup.get_by_role("option", name="Padaria").click()
-    expect(page.locator("#expense").get_by_label("Categoria")).to_have_text("Lanches")
+    expect(page.locator("#expense").get_by_label("Categoria")).to_have_text("Comidas e lanches")
 
 
 def case_dates(page, url):
@@ -2404,7 +2442,7 @@ def case_press(page, url):
     pressed(bill.locator("> a"), two_up, bill)
     page.goto(f"{url}#gasto")
     page.locator("#category-choice").click()
-    pressed(page.get_by_role("option", name="Lanches"), over_menu)
+    pressed(page.get_by_role("option", name="Comidas e lanches"), over_menu)
 
 
 def case_fields_alike(page, url):

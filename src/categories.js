@@ -1,6 +1,6 @@
 import { plain } from "./names.js";
 
-export const CATEGORIES = ["Mercado", "Lanches", "Limpeza", "Higiene", "Casa", "Saúde", "Transporte", "Educação", "Lazer", "Roupas", "Pets", "Eletrônicos", "Outros"];
+export const CATEGORIES = ["Mercado", "Comidas e lanches", "Limpeza", "Higiene", "Casa", "Saúde", "Transporte", "Educação", "Lazer", "Roupas", "Pets", "Eletrônicos", "Outros"];
 export const STOCKED = new Set(["Mercado", "Limpeza", "Higiene"]);
 
 // First match wins, so look-alikes come first. Food is the default since most items are food.
@@ -15,7 +15,7 @@ const RULES = [
   ["Saúde", ["\\d+ ?mg", "\\d* ?(cpr|cprs|drg)", "(cp|com|comp) rev", "comprimidos?", "dipirona", "paracetamol", "ibuprofeno", "losartana", "amoxicilina", "omeprazol", "nimesulida", "simeticona", "loratadina", "metformina", "sinvastatina", "anlodipino", "dorflex", "neosaldina", "novalgina", "buscopan", "curativos?", "band aid", "esparadrapo", "gaze", "soro fisiologico", "termometro", "agua oxigenada", "colirio", "pomada", "preservativo"]],
   ["Transporte", ["gasolina", "gas( c)? (comum|aditivada)", "etanol", "diesel", "gnv", "oleo (de )?motor", "oleo lubrif(icante)?", "\\d+w\\d+", "estacionamento", "pedagio", "aditivo( de)? radiador", "arla", "fluido de freio", "vela de ignicao", "pneu"]],
   ["Casa", ["jogo (de )?(cama|panelas|toalhas?|copos|pratos|talheres|lencol|americano)", "guardanapo", "lampada", "pilha", "vela"]],
-  ["Lanches", ["biscoito", "bombom", "chocolate", "coxinha", "refrigerante", "salgadinho", "salgado", "sorvete"]],
+  ["Comidas e lanches", ["biscoito", "bombom", "chocolate", "coxinha", "refrigerante", "salgadinho", "salgado", "sorvete"]],
   ["Educação", ["cadernos?", "cad univ", "lapis", "lapiseira", "canetas?", "apontador", "mochila", "livros?", "apostila", "marca texto", "regua", "cola (bastao|branca)", "sulfite", "giz de cera", "estojo escolar", "mensalidade"]],
   ["Lazer", ["cinema", "ingressos?", "brinquedos?", "jogo", "quebra cabeca", "baralho", "boneca", "boneco", "lego", "pelucia", "bola (de )?(futebol|volei|basquete)"]],
   ["Roupas", ["camisetas?", "camisas?", "calcas?", "cuecas?", "calcinhas?", "meias", "meia (soquete|cano|calca|masc|fem|inf)", "par(es)? (de )?meia", "sapatos?", "sapatilha", "tenis", "sandalia", "chinelos?", "bermuda", "shorts?", "vestido", "saia", "blusa", "jaqueta", "moletom", "botas", "bota (fem|masc|inf|couro)"]]

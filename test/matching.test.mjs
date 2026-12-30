@@ -14,7 +14,7 @@ const checking = (...entries) => ({ kind: "checking", bank: "0260", number: "123
 const other = (...entries) => ({ kind: "checking", bank: "0341", number: "7654321", entries });
 const card = (...entries) => ({ kind: "card", bank: "0260", number: "card-1", entries });
 const note = (id, store, date, totalCents) => ({ id, store, date, totalCents, lines: [{ link: "12345678:1", category: "Mercado", cents: totalCents }] });
-const typed = (id, store, date, totalCents, category = "Lanches") => ({ id, store, date, totalCents, lines: [{ category, cents: totalCents }] });
+const typed = (id, store, date, totalCents, category = "Comidas e lanches") => ({ id, store, date, totalCents, lines: [{ category, cents: totalCents }] });
 const bill = (id, name, on, cents) => ({ id, name, day: 10, cents, from: "2026-01", ended: false, paid: [{ month: on.slice(0, 7), cents, on }] });
 const income = (id, name, date, cents, monthly = false) => ({ id, name, date, cents, monthly });
 const run = (accounts, rest = {}) => reconcile({ accounts: [accounts].flat(), ...rest });
@@ -50,7 +50,7 @@ test("a name that does not agree needs a nearer date, and a round value asks", (
 });
 
 test("a typed expense without a store matches by value and day only", () => {
-  const at = (days) => outcome(card(line(addDays(DAY, days), -4500, "PADARIA AURORA")), { purchases: [typed("t", "Lanches", DAY, 4500)] })[0];
+  const at = (days) => outcome(card(line(addDays(DAY, days), -4500, "PADARIA AURORA")), { purchases: [typed("t", "Comidas e lanches", DAY, 4500)] })[0];
   assert.deepEqual([NEAR_DAYS, NEAR_DAYS + 1].map(at), ["matched t", "ask far-date"]);
 });
 
@@ -94,7 +94,7 @@ test("one note and two lines of the same store leave the second line as an expen
 
 test("one record that two stores could explain asks on both lines, and one answer settles both", () => {
   const accounts = [card(line(DAY, -4590, "LOJA ALFA"), line(DAY, -4590, "LOJA BETA"))];
-  const purchases = [typed("t", "Lanches", DAY, 4590)];
+  const purchases = [typed("t", "Comidas e lanches", DAY, 4590)];
   const { rows } = run(accounts, { purchases });
   assert.deepEqual(rows.map(short), ["ask several-lines", "ask several-lines"]);
   assert.deepEqual(options(rows[1]), ["matched t"]);
@@ -103,7 +103,7 @@ test("one record that two stores could explain asks on both lines, and one answe
 });
 
 test("one line that two records could explain asks, nearest date first", () => {
-  const purchases = [typed("far", "Lanches", addDays(DAY, -1), 4590), typed("near", "Casa", DAY, 4590, "Casa")];
+  const purchases = [typed("far", "Comidas e lanches", addDays(DAY, -1), 4590), typed("near", "Casa", DAY, 4590, "Casa")];
   const [row] = run(card(line(DAY, -4590, "LOJA ALFA")), { purchases }).rows;
   assert.equal(short(row), "ask several-records");
   assert.deepEqual(options(row), ["matched near", "matched far"]);
@@ -163,6 +163,8 @@ test("a transfer between the house's accounts is seen from both sides", () => {
   const pair = (out, back, people) => outcome([checking(line(DAY, -50000, out)), other(line(DAY, 50000, back))], { people });
   assert.deepEqual(pair("PIX ENVIADO ANA SOUZA", "PIX RECEBIDO ANA SOUZA"), ["transfer", "transfer"]);
   assert.deepEqual(pair("PIX ENVIADO LEO SOUZA", "PIX RECEBIDO", ["Leo Souza"]), ["transfer", "transfer"]);
+  assert.deepEqual(pair("PIX ENVIADO ANA SOUZA", "PIX RECEBIDO LEO LIMA", ["Leo", "Ana"]), ["transfer", "transfer"]);
+  assert.deepEqual(pair("PIX ENVIADO ANA SOUZA", "PIX RECEBIDO RUI LIMA", ["Leo", "Ana"]), ["ask maybe-transfer", "ask maybe-transfer"], "one first name proves nothing");
   assert.deepEqual(pair("TED Conta: 765432-1", "TED RECEBIDA"), ["transfer", "transfer"]);
   assert.deepEqual(pair("TRANSF ENTRE CONTAS", "TRANSF ENTRE CONTAS"), ["transfer", "transfer"]);
 });

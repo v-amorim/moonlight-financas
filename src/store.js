@@ -43,7 +43,7 @@ export function createStore(house) {
   const readBank = (more = { statements: [], decisions: [] }) => readStatements({
     statements: [...sealed.statements, ...more.statements], decisions: [...inOrder(sealed.decisions), ...more.decisions],
     purchases: ownPurchases(), bills: sealed.bills, incomes: sealed.incomes.filter((income) => !isVoucher(income)),
-    boxes: sealed.boxes, moves: sealed.moves
+    boxes: sealed.boxes, moves: sealed.moves, people: sealed.people
   });
   const bank = () => (kept ??= readBank());
   // An expense read from a bank slip or a Pix is sealed like the statement.

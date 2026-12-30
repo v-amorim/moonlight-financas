@@ -25,10 +25,10 @@ const VISITS = [
 const EXPENSES = [
   [2, "Feira", "Mercado", 4500],
   [3, "Farmácia", "Higiene", 6200],
-  [5, "Padaria", "Lanches", 1850],
+  [5, "Padaria", "Comidas e lanches", 1850],
   [10, "Açougue", "Mercado", 21000],
   [12, "Farmácia", "Higiene", 5710],
-  [17, "Pizzaria", "Lanches", 8900],
+  [17, "Pizzaria", "Comidas e lanches", 8900],
   [32, "Feira", "Mercado", 5200]
 ];
 
@@ -39,7 +39,7 @@ function sampleMoney(today) {
     return { id, name, day: Number(date.slice(8)), cents, from: monthOf(date), paid, ended: false };
   };
   return {
-    caps: { Mercado: 140000, Lanches: 25000, Limpeza: 15000, Higiene: 14000 },
+    caps: { Mercado: 140000, "Comidas e lanches": 25000, Limpeza: 15000, Higiene: 14000 },
     bills: [
       bill("rent", "Aluguel", dateIn(month, 5), 180000), bill("water", "Água", dateIn(month, 10), 8430), bill("gym", "Academia", dateIn(month, 15), 9990),
       bill("power", "Energia", addDays(today, 1), 18740), bill("internet", "Internet", addDays(today, 2), 11990)
