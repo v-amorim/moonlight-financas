@@ -1,6 +1,7 @@
 import { CATEGORIES } from "./categories.js";
 import { addMonths, dateIn, daysInMonth, monthName, monthOf, MONTHS } from "./format.js";
 import { html, icon } from "./html.js";
+import { INCOME_TYPES } from "./vouchers.js";
 
 const WEEK = ["D", "S", "T", "Q", "Q", "S", "S"];
 
@@ -13,7 +14,10 @@ export const MENUS = {
   category: { label: "Categorias", names: CATEGORIES, pictured: true },
   repeat: { label: "Repetições", names: Object.values(REPEATS) },
   yearMonth: { label: "Meses", names: MONTHS },
-  // The house's own cards fill these when they open.
+  type: { label: "Tipos de entrada", names: INCOME_TYPES },
+  // The house's own names fill these when they open.
+  owner: { label: "Donos", names: [] },
+  voucher: { label: "Vales", names: [] },
   payment: { label: "Formas de pagamento", names: [] },
   card: { label: "Cartões", names: [] }
 };

@@ -1,5 +1,7 @@
 import { findKey, isFetchableKey } from "../worker/src/nfce.js";
-import { cardForm, cardNamed, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NO_CARD, NOT_CREDIT } from "./cards.js";
+import { boxForm, boxPage, moveButton, moveDate, movedText } from "./box-pages.js";
+import { cardForm, cardNamed, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NO_CARD, NOT_CREDIT, voucherName, voucherNamed, voucherPayment } from "./cards.js";
+import { anchorOf, createRates, estimateYield } from "./cdi.js";
 import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
 import { fromDocuments } from "./documents.js";
 import { returnDeadline, returnEvent } from "./deadlines.js";
@@ -12,9 +14,10 @@ import { itemCost, priceRises } from "./insights.js";
 import { creditCents } from "./installments.js";
 import { balancePage, billForm, billsPage, boletoPage, categoryOf, categoryPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
 import { nextInYear } from "./money.js";
-import { bar, inBar, nameOf, parentOf, side, tabs } from "./nav.js";
+import { bar, inBar, nameOf, parentName, parentOf, side, tabs } from "./nav.js";
 import { endOpening, startOpening } from "./opening.js";
 import { backButton, card } from "./parts.js";
+import { HOUSE, ownerNamed, ownerNames, personForm } from "./people.js";
 import { lacksItems, pricePage, purchasePage, samePage } from "./purchase.js";
 import { startReader } from "./reader.js";
 import { askWorker, createReceipts } from "./receipts.js";
@@ -30,6 +33,7 @@ import { isDoubt, statementPage } from "./statement-pages.js";
 import { nameOfEntry, pixIdOf, rowOf, rowsIn } from "./statements.js";
 import { createStore } from "./store.js";
 import { createTrip } from "./trip.js";
+import { isVoucher, OTHER_INCOME } from "./vouchers.js";
 import { capsPage, expensePage, foundText, homePage, purchaseList, purchasesPage, receiptPage, settingsPage, stockPage } from "./views.js";
 
 const TOAST_TIME = 5000;
@@ -70,6 +74,8 @@ const readyNote = (key) => notes.find(key)?.status === "ready";
 const trip = createTrip({ store, today: () => today, redraw: render, toast });
 // The bar code just read, which the cart asks about once its page is back.
 let scanned = null;
+const rates = createRates(showNews);
+const earnedBy = (box) => ({ cents: estimateYield(box, rates.days(), today), from: anchorOf(box) });
 const isWhole = (key) => Boolean(store.purchase(key)) && !lacksItems(store.purchase(key));
 
 const PAGES = {
@@ -81,14 +87,16 @@ const PAGES = {
   mercado: () => cartPage(trip.cart(), store, today),
   codigo: () => productPage(reader.problem()),
   caixa: (key) => checkPage(trip.check(draftOf(key).receipt), draft.receipt),
-  nota: (key) => receiptPage(draftOf(key), priceRises(draftOf(key), store), today, draftCard()),
+  nota: (key) => receiptPage(draftOf(key), priceRises(draftOf(key), store), today, draftCard(), voucherPayment(store, store.vouchersFor(draft.receipt), draftVoucher())),
   gasto: (id) => expensePage(store, today, findKey(id), id === READ && payment),
   boleto: () => boletoPage(store, payment.boleto, today),
-  extrato: (part) => statementPage(bankRows(), Boolean(bankDraft), part, today),
+  extrato: (part) => statementPage(bankRows(), Boolean(bankDraft), part, today, store),
   categoria: (slug) => categoryPage(store, categoryOf(slug), today),
   tetos: () => capsPage(store, today),
-  ajustes: () => settingsPage(showsMoon(), Boolean(account)),
-  compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id), store.takesCard(id) && store.cards()),
+  ajustes: () => settingsPage(store, showsMoon(), Boolean(account)),
+  pessoa: (id) => personForm(store.person(id)),
+  compra: (id) => purchasePage(store.purchase(id), today, store.joinedTo(id), store.takesCard(id) && store.cards(),
+    voucherPayment(store, store.vouchersFor(store.purchase(id)), store.voucherOf(store.purchase(id)))),
   salvo: (id) => samePage(id, store.duplicateOf(id), today, true),
   mesma: (id) => samePage(id, store.duplicateOf(id), today, false),
   item: (id) => pricePage(store.prices(id), itemCost(id, store, today), today),
@@ -97,14 +105,17 @@ const PAGES = {
   saldo: () => balancePage(store, today),
   relatorios: () => reportsPage(store, today),
   conta: (id) => billForm(store.bill(id), today, id === READ && payment.boleto),
-  entrada: (id) => incomeForm(store.income(id), today),
-  meta: (id) => goalForm(store.goal(id), today),
-  cartao: (id) => cardForm(store.card(id), today),
+  entrada: (id) => incomeForm(store.income(id), today, store),
+  meta: (id) => goalForm(store.goal(id), today, store),
+  guardado: (id) => boxPage(store.box(id), today, earnedBy(store.box(id))),
+  caixinha: (id) => boxForm(store.box(id), store),
+  cartao: (id) => cardForm(store.card(id), today, store),
   fatura: (address) => invoicePage(store, address, today)
 };
-const FIND = { categoria: categoryOf, compra: store.purchase, salvo: store.duplicateOf, mesma: store.duplicateOf, item: store.prices, boleto: () => payment?.boleto, conta: (id) => (id === READ ? payment?.boleto : store.bill(id)), entrada: store.income, meta: store.goal, cartao: store.card, fatura: (address) => findInvoice(store, address), ler: notes.find, nota: readyNote, caixa: (key) => readyNote(key) && trip.check(notes.find(key).receipt), extrato: () => bankDraft || bankRows().length };
+const FIND = { categoria: categoryOf, compra: store.purchase, salvo: store.duplicateOf, mesma: store.duplicateOf, item: store.prices, boleto: () => payment?.boleto, conta: (id) => (id === READ ? payment?.boleto : store.bill(id)), entrada: store.income, meta: store.goal, guardado: store.box, caixinha: store.box, pessoa: store.person, cartao: store.card, fatura: (address) => findInvoice(store, address), ler: notes.find, nota: readyNote, caixa: (key) => readyNote(key) && trip.check(notes.find(key).receipt), extrato: () => bankDraft || bankRows().length };
 const FORMS = new Set(["conta", "entrada", "meta"]);
-const NEEDS_NO_ID = new Set([...FORMS, "cartao", "ler"]);
+const NAMED_FORMS = new Set(["cartao", "caixinha", "pessoa"]);
+const NEEDS_NO_ID = new Set([...FORMS, ...NAMED_FORMS, "ler"]);
 
 function route() {
   const [page, id] = location.hash.slice(1).split("/");
@@ -140,7 +151,7 @@ function render() {
   keepFocus(() => { $("#page").innerHTML = html`${shortcut && nameOf(page) && page !== "inicio" && backButton("lone")}${tabs(page)}${PAGES[page](id)}`; });
   const back = $("#page .back");
   if (back) {
-    const name = from?.name ?? nameOf(parentOf(page));
+    const name = from?.name ?? parentName(page);
     back.querySelector("span").textContent = name;
     back.ariaLabel = `Voltar para ${name}`;
   }
@@ -160,9 +171,10 @@ function showPage() {
   if (stage !== "open") return;
   scrollTo(0, history.state?.scroll ?? 0);
   const { page, id } = route();
+  if (page === "guardado") rates.refresh(store.boxes(), today);
   const hasValue = id === READ && Boolean((payment?.boleto ?? payment?.pix)?.cents);
   if ((page === "gasto" || (FORMS.has(page) && (!id || id === READ))) && !hasValue) focusValue();
-  else if ((page === "conta" && hasValue) || (page === "cartao" && !id)) $("#page [name=name]").focus();
+  else if ((page === "conta" && hasValue) || (NAMED_FORMS.has(page) && !id)) $("#page [name=name]").focus();
   else if (page === "chave") $("#key .field").focus();
   else $("#page").focus({ preventScroll: true });
   if (page === "mercado" && scanned) trip.ask({ ean: scanned });
@@ -329,7 +341,9 @@ function takeStatement(accounts) {
 function answerBank(value) {
   const [id, answer] = value.split(" ");
   const line = rowOf(bankRows(), id);
-  const decision = decide(line, line.candidates[answer] ?? { status: line.entry.cents < 0 ? "new" : "income" });
+  // Money that went to no box of the house was still only moved.
+  const none = line.candidates[0].box ? "transfer" : line.entry.cents < 0 ? "new" : "income";
+  const decision = decide(line, line.candidates[answer] ?? { status: none });
   let restore;
   if (bankDraft) {
     const { decisions } = bankDraft;
@@ -385,6 +399,13 @@ function draftOf(key) {
 }
 
 const draftCard = () => (creditCents(draft.receipt) ? store.card(draft.card) ?? lastCard(store) : undefined);
+
+// The voucher used last, since a house tends to repeat it. With a single one there is nothing to choose.
+function draftVoucher() {
+  const able = store.vouchersFor(draft.receipt);
+  const last = store.purchases().find(({ voucher }) => able.some(({ id }) => id === voucher))?.voucher;
+  return able.length > 1 ? able.find(({ id }) => id === (draft.voucher ?? last)) ?? able[0] : undefined;
+}
 
 function showMoreMonths() {
   const before = document.querySelectorAll("#purchases a").length;
@@ -497,6 +518,59 @@ function askPaid(name, cents, pay) {
   input.setSelectionRange(input.value.length, input.value.length);
 }
 
+const readMove = () => {
+  const fields = new FormData($("#move .stack"));
+  return { kind: fields.get("kind"), cents: digitsOf(fields.get("value")), date: fields.get("date") };
+};
+
+function openMove(value) {
+  const [kind, id] = value.split(" ");
+  const { name, cents: held } = store.box(id);
+  const dialog = $("#move");
+  const input = $("#move [name=value]");
+  dialog.dataset.earned = earnedBy(store.box(id)).cents;
+  $("#move-title").textContent = name;
+  $(`#move [value=${kind}]`).checked = true;
+  $("#move-date").innerHTML = moveDate(today);
+  setMoveCents(0);
+  dialog.dataset.held = held;
+  drawMove();
+  dialog.returnValue = "";
+  dialog.onclose = () => {
+    if (dialog.returnValue !== "save") return;
+    const move = readMove();
+    toast(movedText(move.kind, move.cents, name), store.saveMove({ box: id, ...move }));
+    render();
+  };
+  dialog.showModal();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+function setMoveCents(cents) {
+  const input = $("#move [name=value]");
+  input.value = money(cents);
+  input.style.width = `${input.value.length}ch`;
+}
+
+// The yield starts from the estimate, which leaves with its tab unless the person changed it.
+function chooseMove() {
+  const { kind, cents } = readMove();
+  const earned = Number($("#move").dataset.earned);
+  if (kind === "yield" && !cents) setMoveCents(earned);
+  else if (kind !== "yield" && cents === earned) setMoveCents(0);
+  drawMove();
+}
+
+// The button says what it will do, and no more leaves a box than it holds.
+function drawMove() {
+  const { kind, cents } = readMove();
+  const held = Number($("#move").dataset.held);
+  const isTooMuch = kind === "take" && cents > held;
+  $("#move-limit").textContent = isTooMuch ? `Esta caixinha tem R$ ${money(held)}` : "";
+  $("#move .go").textContent = moveButton(kind, cents);
+  $("#move .go").disabled = !cents || isTooMuch;
+}
+
 function unpayBill(value) {
   const [id, month] = value.split(" ");
   store.unpayBill(id, month);
@@ -508,6 +582,8 @@ const MONEY = {
   bill: { find: store.bill, remove: store.endBill, done: "Conta apagada" },
   income: { find: store.income, remove: store.removeIncome, done: "Entrada apagada" },
   goal: { find: store.goal, remove: store.removeGoal, done: "Meta apagada" },
+  person: { find: store.person, remove: store.removePerson, done: "Pessoa apagada" },
+  box: { find: store.box, remove: store.removeBox, done: "Caixinha apagada" },
   card: { find: store.card, remove: store.removeCard, done: "Cartão apagado" }
 };
 
@@ -531,6 +607,31 @@ function repeatOf(bill, fields, due) {
   return isSame ? { repeat } : { repeat, from: nextInYear(number, Number(fields.get("day")), today) };
 }
 
+const ownerIn = (fields) => (fields.has("owner") ? { owner: ownerNamed(store, fields.get("owner")) } : {});
+
+function saveIncome({ dataset: { id } }, fields) {
+  const [cents, type] = [digitsOf(fields.get("value")), fields.get("type")];
+  if (!cents) return;
+  const income = { name: type === OTHER_INCOME ? fields.get("name").trim() : type, cents, date: fields.get("date"), monthly: Boolean(fields.get("monthly")), ...ownerIn(fields) };
+  // The menus find a voucher by its name and owner, so two never share both.
+  const label = isVoucher(income) && voucherName(store, income);
+  const other = label && voucherNamed(store, label);
+  if (other && other.id !== id) return toast(`Já existe ${label}${store.people().length ? ". Mude De quem" : ". Escreva os nomes nos Ajustes para ter um de cada pessoa"}`);
+  finishMoney("Entrada salva", store.saveIncome(id, income, today, digitsOf(fields.get("balance") ?? "")));
+}
+
+function chooseType({ value, form: { elements } }) {
+  elements.name.disabled = value !== OTHER_INCOME;
+  elements.balance.disabled = !isVoucher({ name: value });
+}
+
+function savePerson({ dataset: { id } }, fields) {
+  const name = fields.get("name").trim();
+  const other = ownerNamed(store, name);
+  if (name === HOUSE || (other && other !== id)) return toast(`Já existe ${name}. Use outro nome`);
+  finishMoney("Pessoa salva", store.savePerson(id, { name }));
+}
+
 function saveMoney(form, fields) {
   const cents = digitsOf(fields.get("value"));
   const name = fields.get("name").trim();
@@ -541,10 +642,8 @@ function saveMoney(form, fields) {
     const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents, varies: fields.has("varies"), ...repeatOf(store.bill(id), fields, due) }, today);
     finishMoney(from > monthOf(today) ? `Conta salva: vence em ${longDate(dateIn(from, day), today)}` : "Conta salva");
     payment = null;
-  } else if (form.id === "income") {
-    finishMoney("Entrada salva", store.saveIncome(id, { name, cents, date: fields.get("date"), monthly: fields.has("monthly") }, today));
   } else {
-    finishMoney("Meta salva", store.saveGoal(id, { name, targetCents: cents, savedCents: digitsOf(fields.get("saved")), until: fields.get("until") }));
+    finishMoney("Meta salva", store.saveGoal(id, { name, targetCents: cents, savedCents: digitsOf(fields.get("saved")), until: fields.get("until") }, fields.getAll("box")));
   }
 }
 
@@ -555,13 +654,19 @@ function saveCard(form, fields) {
   const name = fields.get("name").trim();
   const { id } = form.dataset;
   const other = cardNamed(store, name);
-  if ([NOT_CREDIT, NO_CARD].includes(name) || (other && other.id !== id)) return toast(`Já existe ${name}. Use outro nome`);
-  finishMoney("Cartão salvo", store.saveCard(id, { name, ...cardDays(fields) }));
+  if ([NOT_CREDIT, NO_CARD].includes(name) || voucherNamed(store, name) || (other && other.id !== id)) return toast(`Já existe ${name}. Use outro nome`);
+  finishMoney("Cartão salvo", store.saveCard(id, { name, ...cardDays(fields), ...ownerIn(fields) }));
+}
+
+function saveBox(form, fields) {
+  const start = fields.has("saved") && { cents: digitsOf(fields.get("saved")), date: today };
+  finishMoney("Caixinha salva", store.saveBox(form.dataset.id, { name: fields.get("name").trim(), cdi: digitsOf(fields.get("cdi")) || undefined, ...ownerIn(fields) }, start));
+  rates.refresh(store.boxes(), today);
 }
 
 function finishMoney(message, onUndo) {
   const parent = parentOf(route().page);
-  if (history.state?.from?.page === parent) history.back();
+  if ([parent, "guardado"].includes(history.state?.from?.page)) history.back();
   else go(parent, { replace: true });
   toast(message, onUndo);
 }
@@ -593,7 +698,7 @@ function saveReceipt() {
   const { receipt } = draft;
   const repeated = isWhole(receipt.key);
   if (trip.check(receipt)) trip.end();
-  if (!repeated) store.saveReceipt({ ...draft, card: draftCard()?.id });
+  if (!repeated) store.saveReceipt({ ...draft, card: draftCard()?.id, voucher: draftVoucher()?.id });
   notes.drop(receipt.key);
   draft = null;
   finishPurchase(receipt.key, repeated ? "Esta nota já estava salva" : `Compra salva: R$ ${money(receipt.totalCents)}`);
@@ -628,6 +733,7 @@ const ACTIONS = {
   askAgain,
   leaveNote,
   pay: payBill,
+  move: openMove,
   unpay: unpayBill,
   removeMoney,
   invoice: (address) => go(`fatura/${address}`, { replace: true }),
@@ -674,6 +780,7 @@ document.addEventListener("input", ({ target }) => {
     target.value = money(cents);
     target.style.width = `${target.value.length}ch`;
     target.form.querySelector(".go").disabled = cents === 0;
+    if (target.closest("#move")) drawMove();
   } else if (target.classList.contains("cents")) {
     target.value = money(Math.min(digitsOf(target.value), 99999999));
   } else if (target.name === "store") {
@@ -690,6 +797,7 @@ document.addEventListener("input", ({ target }) => {
 
 document.addEventListener("change", ({ target }) => {
   if (target.name === "moon") setMoon(target.checked);
+  if (target.name === "kind") chooseMove();
   if (target.name === "tick") {
     store.tick(target.value, target.checked, today);
     session?.push();
@@ -716,10 +824,16 @@ document.addEventListener("submit", (event) => {
     const paid = route().id === READ && payment;
     if (paid?.pix?.id && store.purchase(pixIdOf(paid.pix.id))) return takePayment(paid);
     payment = null;
-    const id = store.saveExpense({ key, payment: paid && (paid.pix ?? paid.boleto), store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents, card: cardNamed(store, fields.get("payment"))?.id });
+    const id = store.saveExpense({ key, payment: paid && (paid.pix ?? paid.boleto), store: fields.get("store"), category: fields.get("category"), date: fields.get("date"), cents, card: cardNamed(store, fields.get("payment"))?.id, voucher: voucherNamed(store, fields.get("payment"))?.id });
     finishPurchase(id,`Gasto salvo: R$ ${money(cents)}`);
   } else if (event.target.id === "credit-card") {
     saveCard(event.target, fields);
+  } else if (event.target.id === "income") {
+    saveIncome(event.target, fields);
+  } else if (event.target.id === "person") {
+    savePerson(event.target, fields);
+  } else if (event.target.id === "box") {
+    saveBox(event.target, fields);
   } else if (event.target.classList.contains("money")) {
     saveMoney(event.target, fields);
   } else if (event.target.id === "cart-item") {
@@ -747,7 +861,9 @@ document.addEventListener("visibilitychange", retryNotes);
 startControls({
   products: () => store.products().map((product) => product.name),
   places: () => [...new Set(store.purchases().map((purchase) => purchase.store))],
-  payment: () => [NOT_CREDIT, ...store.cards().map(({ name }) => name)],
+  owner: () => ownerNames(store),
+  voucher: () => store.vouchersFor(route().page === "compra" ? store.purchase(route().id) : draft.receipt).map((voucher) => voucherName(store, voucher)),
+  payment: () => [NOT_CREDIT, ...store.cards().map(({ name }) => name), ...store.vouchers().map((voucher) => voucherName(store, voucher))],
   card: () => [...(route().page === "compra" ? [NO_CARD] : []), ...store.cards().map(({ name }) => name)]
 });
 
@@ -759,14 +875,23 @@ function changePayment({ name, value }) {
     render();
     return toast(`${value}: ${place}`, restore);
   }
+  if (name === "voucher") {
+    const restore = store.setVoucher(id, voucherNamed(store, value).id);
+    render();
+    return toast(`${value}: ${place}`, restore);
+  }
   store.setInstallments(id, digitsOf(value), installments?.first ?? monthOf(date));
   session?.push();
 }
 
 // After the controls, which first settle what was typed.
 document.addEventListener("change", ({ target }) => {
-  if (["card", "installments"].includes(target.name) && route().page === "compra") {
+  if (["card", "installments", "voucher"].includes(target.name) && route().page === "compra") {
     changePayment(target);
+  } else if (target.name === "type") {
+    chooseType(target);
+  } else if (target.name === "voucher") {
+    draft.voucher = voucherNamed(store, target.value).id;
   } else if (target.name === "installments") {
     const count = digitsOf(target.value);
     draft.installments = count > 1 ? { count, first: monthOf(draft.receipt.issuedAt) } : undefined;

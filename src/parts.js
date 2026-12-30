@@ -1,5 +1,12 @@
 import { money } from "./format.js";
 import { html, icon, tile } from "./html.js";
+import { plain } from "./names.js";
+
+const PICTURES = [
+  ["power", ["energia", "luz"]], ["drop", ["agua", "gas"]], ["wifi", ["internet", "wifi", "celular", "telefone"]], ["key", ["aluguel", "condominio"]],
+  ["gym", ["academia"]], ["play", ["streaming", "netflix", "spotify", "prime", "disney"]], ["plane", ["viagem", "ferias"]], ["shield", ["reserva", "emergencia"]]
+];
+export const pictureOf = (name, other) => PICTURES.find(([, words]) => words.some((word) => plain(name).split(/\s+/).includes(word)))?.[0] ?? other;
 
 export const row = (name, right, sub, picture) => html`<div class="row">${picture && tile(picture)}<div>${name}${sub && html`<small>${sub}</small>`}</div>${right}</div>`;
 export const linkRow = (page, name, right, sub, picture) => html`<a class="row" href="#${page}">${tile(picture)}<span>${name}${sub && html`<small>${sub}</small>`}</span>${right}</a>`;
@@ -8,6 +15,7 @@ export const panel = (title, content, kind = "") => html`<section class="panel $
 export const section = (title, content) => html`<section><h2 class="sec">${title}</h2>${content}</section>`;
 export const amount = (cents) => html`<span class="num">${money(cents)}</span>`;
 export const minus = (cents) => html`<span class="num">− ${money(cents)}</span>`;
+export const plus = (cents) => html`<span class="num">+ ${money(cents)}</span>`;
 // The empty span takes the name of the page it leads to, which only the browser's history knows.
 export const backButton = (kind = "") => html`<button type="button" class="back ${kind}" data-back>${icon("back")}<span></span></button>`;
 export const head = (title) => html`<div class="head">${backButton()}<i aria-hidden="true">›</i><h1>${title}</h1></div>`;

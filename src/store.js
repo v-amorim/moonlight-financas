@@ -1,4 +1,5 @@
 import { isKey, isOnlineKey } from "../worker/src/nfce.js";
+import { fillBox, fillGoal } from "./boxes.js";
 import { CATEGORIES, guessCategory, STOCKED } from "./categories.js";
 import { changes, fromDocuments, toDocuments } from "./documents.js";
 import { dateIn, monthOf } from "./format.js";
@@ -8,6 +9,7 @@ import { advertName, cleanName, plain, stockAmount, withoutSize } from "./names.
 import { decide, decideDuplicate } from "./matching.js";
 import { isFromBank, pixIdOf, readStatements, rowOf } from "./statements.js";
 import { readStock } from "./stock.js";
+import { isVoucher, startBalance, voucherCents, voucherOf, vouchersFor } from "./vouchers.js";
 
 // Branches of one chain share the first 8 characters of the CNPJ and the item codes.
 const linkKey = (cnpj, code) => `${cnpj.replace(/[^0-9A-Z]/g, "").slice(0, 8)}:${code}`;
@@ -40,7 +42,8 @@ export function createStore(house) {
   const inOrder = (decisions) => [...decisions].sort((a, b) => a.at.localeCompare(b.at));
   const readBank = (more = { statements: [], decisions: [] }) => readStatements({
     statements: [...sealed.statements, ...more.statements], decisions: [...inOrder(sealed.decisions), ...more.decisions],
-    purchases: ownPurchases(), bills: sealed.bills, incomes: sealed.incomes
+    purchases: ownPurchases(), bills: sealed.bills, incomes: sealed.incomes.filter((income) => !isVoucher(income)),
+    boxes: sealed.boxes, moves: sealed.moves
   });
   const bank = () => (kept ??= readBank());
   // An expense read from a bank slip or a Pix is sealed like the statement.
@@ -155,18 +158,39 @@ export function createStore(house) {
     });
   }
 
-  function saveIn(kind, id, fields) {
-    return undoable(() => {
-      const known = sealed[kind].find((entry) => entry.id === id);
-      if (known) Object.assign(known, fields);
-      else sealed[kind].push({ id: crypto.randomUUID(), ...fields });
-    });
+  // A field given as undefined leaves the record.
+  function keep(kind, id, fields) {
+    let entry = sealed[kind].find((other) => other.id === id);
+    if (!entry) {
+      entry = { id: crypto.randomUUID() };
+      sealed[kind].push(entry);
+    }
+    Object.assign(entry, fields);
+    for (const name of Object.keys(entry)) if (entry[name] === undefined) delete entry[name];
+    return entry;
   }
+  const saveIn = (kind, id, fields) => undoable(() => keep(kind, id, fields));
+
+  const allMoves = () => [...sealed.moves, ...bank().moves];
+  const allBoxes = () => sealed.boxes.map((box) => fillBox(box, allMoves()));
+  const allVouchers = () => sealed.incomes.filter(isVoucher);
+  const voucherHouse = (today) => ({ purchases: data.purchases, vouchers: allVouchers(), today });
+  const allGoals = () => sealed.goals.map((goal) => fillGoal(goal, allBoxes()));
 
   // Running out and buying on one day means the purchase came after.
   function dropEndings(productIds, date) {
     data.endings = data.endings.filter((ending) => !(ending.date === date && productIds.includes(ending.productId)));
   }
+
+  // A second voucher of a kind would leave the notes the first one paid without an owner, so they are tied to it first.
+  const saveVoucher = (id, fields, today, cents) => undoable(() => {
+    for (const purchase of data.purchases) {
+      const voucher = !purchase.voucher && voucherOf(purchase, allVouchers());
+      if (voucher) purchase.voucher = voucher.id;
+    }
+    const voucher = keep("incomes", id, fields);
+    voucher.balance = startBalance(voucher, cents, voucherHouse(today));
+  });
 
   const removeFrom = (kind, id) => undoable(() => { sealed[kind] = sealed[kind].filter((entry) => entry.id !== id); });
 
@@ -180,12 +204,19 @@ export function createStore(house) {
     caps: () => sealed.caps,
     bills: () => sealed.bills,
     incomes: allIncomes,
-    goals: () => sealed.goals,
+    goals: allGoals,
+    boxes: allBoxes,
+    moves: allMoves,
+    people: () => sealed.people,
+    vouchers: allVouchers,
+    voucherCents: (voucher, today) => voucherCents(voucher, voucherHouse(today)),
     cards: () => sealed.cards,
     card: (id) => sealed.cards.find((card) => card.id === id),
     bill: (id) => sealed.bills.find((bill) => bill.id === id),
     income: (id) => allIncomes().find((income) => income.id === id),
-    goal: (id) => sealed.goals.find((goal) => goal.id === id),
+    goal: (id) => allGoals().find((goal) => goal.id === id),
+    person: (id) => sealed.people.find((person) => person.id === id),
+    box: (id) => allBoxes().find((box) => box.id === id),
     purchases: () => countedPurchases().sort((a, b) => b.date.localeCompare(a.date)),
     purchase: purchaseById,
     joinedTo,
@@ -246,7 +277,7 @@ export function createStore(house) {
       };
     },
 
-    saveReceipt({ receipt, lines, installments, card }) {
+    saveReceipt({ receipt, lines, installments, card, voucher }) {
       const links = lines.map(({ item }) => linkKey(receipt.store.cnpj, item.code));
       const previous = lines.map(({ item }, i) => linkedProduct(links[i], item.name));
       const saved = lines.map(({ item, size, name, category }, i) => {
@@ -263,7 +294,7 @@ export function createStore(house) {
       data.purchases = data.purchases.filter(({ id }) => id !== receipt.key);
       data.purchases.push({
         id: receipt.key, store: receipt.store.name, date: receipt.issuedAt.slice(0, 10), totalCents: receipt.totalCents,
-        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), ...(installments && { installments }), ...(card && { card }), ...(arrivedOn && { arrivedOn }),
+        ...(freightCents && { freightCents }), ...(taxCents && { taxCents }), ...(payments?.length && { payments }), ...(installments && { installments }), ...(card && { card }), ...(voucher && { voucher }), ...(arrivedOn && { arrivedOn }),
         lines: spreadTotal(saved, receipt.totalCents)
       });
       dropEndings(saved.map((line) => line.productId), receipt.issuedAt.slice(0, 10));
@@ -322,10 +353,10 @@ export function createStore(house) {
     },
 
     // `payment` marks what a bank slip or a Pix told, and its `id` is the one the bank gave the Pix.
-    saveExpense({ key, payment, store, category, date, cents, installments, card }) {
+    saveExpense({ key, payment, store, category, date, cents, installments, card, voucher }) {
       const id = payment?.id ? pixIdOf(payment.id) : key || crypto.randomUUID();
       (payment ? sealed.payments : data.purchases).push({
-        id, store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), ...(card && { card }), lines: [{ category, cents }]
+        id, store: store.trim() || category, date, totalCents: cents, ...(installments && { installments }), ...(card && { card }), ...(voucher && { voucher }), lines: [{ category, cents }]
       });
       return id;
     },
@@ -339,7 +370,7 @@ export function createStore(house) {
     // A Pix, a bank slip and a line of the statement are money that already left the account.
     takesCard(id) {
       const purchase = data.purchases.find((each) => each.id === id);
-      if (!purchase || !sealed.cards.length) return false;
+      if (!purchase || !sealed.cards.length || purchase.voucher) return false;
       const isPaid = joinedTo(id).some((other) => sealed.payments.some((paid) => paid.id === other.id));
       return Boolean(purchase.card) || (!isPaid && (!purchase.payments?.length || creditCents(purchase) > 0));
     },
@@ -350,6 +381,11 @@ export function createStore(house) {
       if (card) purchase.card = card;
       else delete purchase.card;
     }),
+
+    // The vouchers that may have paid a purchase, or a note not saved yet.
+    vouchersFor: (purchase) => vouchersFor(purchase, allVouchers()),
+    voucherOf: (purchase) => voucherOf(purchase, allVouchers()),
+    setVoucher: (purchaseId, voucher) => undoable(() => { purchaseById(purchaseId).voucher = voucher; }),
 
     changeLine(purchaseId, index, { name, category }) {
       if (isFromBank(purchaseId)) return addDecision({ ...decide(rowOf(bank().rows, purchaseId), { status: "new" }), category });
@@ -425,14 +461,32 @@ export function createStore(house) {
     // What was already paid stays in the balance, so the bill ends instead of leaving.
     endBill: (id) => undoable(() => { sealed.bills.find((other) => other.id === id).ended = true; }),
 
-    // An income that stops repeating counts for the last time in the current month.
-    saveIncome(id, fields, today) {
+    // An income that stops repeating counts for the last time in the current month. A voucher comes with the balance it has today.
+    saveIncome(id, fields, today, balanceCents) {
+      if (isVoucher(fields)) return saveVoucher(id, fields, today, balanceCents);
       const repeated = sealed.incomes.find((income) => income.id === id)?.monthly;
       const stops = repeated && !fields.monthly && monthOf(fields.date) < monthOf(today);
       return saveIn("incomes", id, stops ? { ...fields, date: dateIn(monthOf(today), Number(fields.date.slice(8))) } : fields);
     },
 
-    saveGoal: (id, fields) => saveIn("goals", id, fields),
+    // A box serves one goal, so the link is kept in the box.
+    saveGoal: (id, fields, boxIds = []) => undoable(() => {
+      const goal = keep("goals", id, fields);
+      for (const box of sealed.boxes) {
+        if (boxIds.includes(box.id)) box.goal = goal.id;
+        else if (box.goal === goal.id) delete box.goal;
+      }
+    }),
+
+    // `start` is what a new box already holds, with its day.
+    saveBox: (id, fields, start) => undoable(() => {
+      const box = keep("boxes", id, { ...fields, ...(start && { since: start.date }) });
+      if (start?.cents) keep("moves", null, { box: box.id, kind: "start", ...start });
+    }),
+    saveMove: (fields) => saveIn("moves", null, fields),
+    removeBox: (id) => removeFrom("boxes", id),
+    savePerson: (id, fields) => saveIn("people", id, fields),
+    removePerson: (id) => removeFrom("people", id),
     removeIncome: (id) => (isFromBank(id) ? store.answer(decide(rowOf(bank().rows, id), { status: "transfer" })) : removeFrom("incomes", id)),
     removeGoal: (id) => removeFrom("goals", id),
     saveCard: (id, fields) => saveIn("cards", id, fields),

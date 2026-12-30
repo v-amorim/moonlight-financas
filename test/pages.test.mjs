@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { boxForm, boxPage } from "../src/box-pages.js";
 import { cardForm, invoicePage } from "../src/cards.js";
 import { calendar, readTyped, slashed, written } from "../src/fields.js";
 import { balancePage, billForm, billsPage, boletoPage, categoryPage, goalForm, incomeForm, reportsPage } from "../src/money-pages.js";
@@ -12,9 +13,10 @@ import { cartPage } from "../src/market-pages.js";
 import { keyPage, productPage, scanPage } from "../src/scan-pages.js";
 import { listPage } from "../src/shopping.js";
 import { createStore } from "../src/store.js";
-import { capsPage, expensePage, homePage, purchaseList, purchasesPage, stockPage } from "../src/views.js";
+import { capsPage, expensePage, homePage, purchaseList, purchasesPage, settingsPage, stockPage } from "../src/views.js";
+import { personForm } from "../src/people.js";
 
-const EMPTY = { products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], codes: {}, sealed: { caps: {}, bills: [], incomes: [], goals: [], cards: [], statements: [], decisions: [], payments: [] } };
+const EMPTY = { products: [], purchases: [], links: {}, endings: [], restocks: [], added: [], cart: [], codes: {}, sealed: { caps: {}, bills: [], incomes: [], goals: [], cards: [], statements: [], decisions: [], payments: [], people: [], boxes: [], moves: [] } };
 const NOTES = [
   { status: "waiting" }, { status: "waiting", error: "offline" }, { status: "waiting", error: "login-required" },
   { status: "refused", error: "rejected", detail: "Nota inexistente" }, { status: "refused", error: "canceled" }, { status: "ready", receipt: sampleReceipt("2026-12-29") }
@@ -30,10 +32,12 @@ function drawAll(store, today) {
     capsPage(store, today), expensePage(store, today), billsPage(store, today), balancePage(store, today), reportsPage(store, today),
     ...BOLETOS.flatMap((boleto) => [boletoPage(store, boleto, today), billForm(undefined, today, boleto), expensePage(store, today, null, { boleto })]),
     productPage(), productPage("NotAllowedError"), cartPage({ lines: [] }, store, today), ...CATEGORIES.map((name) => categoryPage(store, name, today)),
-    ...PIXES.map((pix) => expensePage(store, today, null, { pix })), billForm(undefined, today), incomeForm(undefined, today), goalForm(undefined, today),
+    ...PIXES.map((pix) => expensePage(store, today, null, { pix })), billForm(undefined, today), incomeForm(undefined, today, store), goalForm(undefined, today, store),
+    ...store.incomes().map((income) => incomeForm(income, today, store)), settingsPage(store, true, true), personForm(), ...store.people().map(personForm),
+    boxForm(undefined, store), ...store.boxes().flatMap((box) => [boxPage(box, today), boxPage(box, today, { cents: 1230, from: today }), boxForm(box, store)]),
     ...store.purchases().map((purchase) => purchasePage(purchase, today)), ...store.products().map((product) => pricePage(store.prices(product.id), itemCost(product.id, store, today), today)),
-    cardForm(undefined, today), ...store.cards().flatMap((card) => [cardForm(card, today), invoicePage(store, card.id, today), invoicePage(store, `${card.id}@2030-01`, today)]),
-    ...store.bills().map((bill) => billForm(bill, today)), ...store.goals().map((goal) => goalForm(goal, today))
+    cardForm(undefined, today, store), ...store.cards().flatMap((card) => [cardForm(card, today, store), invoicePage(store, card.id, today), invoicePage(store, `${card.id}@2030-01`, today)]),
+    ...store.bills().map((bill) => billForm(bill, today)), ...store.goals().map((goal) => goalForm(goal, today, store))
   ].map(String);
 }
 
@@ -90,6 +94,10 @@ test("every page draws whole on the first day, the last day, in a short month, a
     const withCards = sampleData(today);
     withCards.sealed.cards.push({ id: "blue", name: "Azul", closes: 31, due: 5 }, { id: "red", name: "Vermelho", closes: 8, due: 31 });
     withCards.purchases.forEach((purchase, i) => { purchase.card = ["blue", "red"][i % 3]; });
+    withCards.sealed.people.push({ id: "ana", name: "Ana" });
+    withCards.sealed.incomes.push({ id: "food", name: "Vale alimentação", owner: "ana", cents: 60000, date: today, monthly: true, balance: { cents: 100, date: today } }, { id: "old", name: "Vale refeição", cents: 100, date: today, monthly: false });
+    withCards.sealed.boxes.push({ id: "travel", name: "Viagem", goal: "trip" }, { id: "gifts", name: "Presentes" });
+    withCards.sealed.moves.push(...["start", "put", "take", "yield"].map((kind) => ({ id: kind, box: "travel", kind, cents: 5000, date: today })));
     for (const data of [sampleData(today), withCards, EMPTY]) {
       for (const page of drawAll(createStore(data), today)) {
         assert.doesNotMatch(page, /undefined|NaN|Infinity|null|\[object/, `${today}: ${page.match(/.{0,80}(undefined|NaN|Infinity|null|\[object).{0,40}/)?.[0]}`);

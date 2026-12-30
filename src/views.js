@@ -10,6 +10,7 @@ import { describeKey } from "./key.js";
 import { averagePanel, duePanel } from "./money-pages.js";
 import { plain } from "./names.js";
 import { amount, card, empty, head, linkRow, minus, panel, plural, row, section, sum } from "./parts.js";
+import { peopleSection } from "./people.js";
 import { BASES, fileRow } from "./purchase.js";
 import { notesPanel } from "./scan-pages.js";
 import { isDoubt } from "./statement-pages.js";
@@ -148,7 +149,7 @@ const gapNotice = (cents) => card(html`<div class="row">${icon("warning")}<span>
 
 const riseMark = ({ beforeCents, unit, store }) => html`<span class="up" title="Era R$ ${money(beforeCents)} por ${BASES[unit].name} em ${store}">${icon("up")}<span class="hidden">Subiu, era R$ ${money(beforeCents)} por ${BASES[unit].name} em ${store}</span></span>`;
 
-export function receiptPage({ receipt, lines, installments }, rises, today, paidWith) {
+export function receiptPage({ receipt, lines, installments }, rises, today, paidWith, voucherPart) {
   const riseOf = (name) => rises.find((rise) => rise.name === name);
   const numbered = lines.map((line, index) => ({ ...line, index, cents: line.item.totalCents }));
   const fresh = numbered.filter((line) => line.isNew);
@@ -160,7 +161,7 @@ export function receiptPage({ receipt, lines, installments }, rises, today, paid
       row(label(line), html`<button type="button" class="btn small" data-change="${line.index}" aria-label="Trocar: ${line.name}">Trocar</button>`, `${line.item.name}, ${line.category}`))))}
     ${CATEGORIES.filter((name) => known.has(name)).map((name) => html`<section>
       <h2 class="sec between"><span>${name}</span>${amount(sum(known.get(name)))}</h2>
-      ${card(known.get(name).map((line) => html`<button type="button" class="row" data-change="${line.index}"><span>${label(line)}</span>${riseOf(line.name) && riseMark(riseOf(line.name))}${amount(line.cents)}</button>`), "dense")}</section>`)}${extraRows(receipt)}${creditCents(receipt) > 0 && notePayment(installments, paidWith, receipt.issuedAt.slice(0, 10))}</div>
+      ${card(known.get(name).map((line) => html`<button type="button" class="row" data-change="${line.index}"><span>${label(line)}</span>${riseOf(line.name) && riseMark(riseOf(line.name))}${amount(line.cents)}</button>`), "dense")}</section>`)}${extraRows(receipt)}${creditCents(receipt) > 0 && notePayment(installments, paidWith, receipt.issuedAt.slice(0, 10))}${voucherPart}</div>
     <div class="foot"><button type="button" class="btn go" data-save-receipt>Salvar R$ ${money(receipt.totalCents)}</button></div>`;
 }
 
@@ -195,7 +196,7 @@ export function expensePage(store, today, key, payment) {
         <label class="row">${icon("pin")}<span>Onde</span><textarea name="store" class="well" rows="1" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" enterkeyhint="done">${place}</textarea></label>
         <label class="row">${icon("bag")}<span>Categoria</span>${choiceField("category", category)}</label>
         <label class="row">${icon("date")}<span>Data</span>${dateField("date", date, today)}</label>
-        ${!payment && store.cards().length > 0 && html`<label class="row">${icon("card")}<span>Pagamento<small id="falls">${fallsText(paidWith, date)}</small></span>${choiceField("payment", paidWith?.name ?? NOT_CREDIT)}</label>`}
+        ${!payment && store.cards().length + store.vouchers().length > 0 && html`<label class="row">${icon("card")}<span>Pagamento<small id="falls">${fallsText(paidWith, date)}</small></span>${choiceField("payment", paidWith?.name ?? NOT_CREDIT)}</label>`}
       </div>
       ${source && html`<p class="mute source">${source}</p>`}
       <div class="foot"><button class="btn go" ${!cents && "disabled"}>Salvar gasto</button></div>
@@ -213,6 +214,7 @@ export function capsPage(store, today) {
     </form>`;
 }
 
-export const settingsPage = (withMoon, signedIn) => html`${head("Ajustes")}
+export const settingsPage = (store, withMoon, signedIn) => html`${head("Ajustes")}
   ${card(html`<label class="row"><span>Lua no Início<small>Míngua conforme o teto é gasto</small></span><input type="checkbox" role="switch" name="moon" class="switch" ${withMoon && "checked"}></label>`)}
+  ${peopleSection(store)}
   ${signedIn && html`<button type="button" class="btn" data-sign-out>Sair da conta</button>`}`;

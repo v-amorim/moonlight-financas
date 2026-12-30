@@ -3,6 +3,7 @@ import { addMonths, dateIn, longDate, monthName, monthOf, MONTHS, reais } from "
 import { html, icon } from "./html.js";
 import { creditCents, installmentsOf, invoiceMonth, invoicesIn } from "./installments.js";
 import { amount, big, card as box, head, linkRow, minus, section } from "./parts.js";
+import { ownerField, withOwner } from "./people.js";
 
 export const NOT_CREDIT = "Pix ou débito";
 export const NO_CARD = "Sem cartão";
@@ -25,11 +26,19 @@ export function savedPayment(purchase, cards) {
   return creditSection(purchase.installments, card?.name ?? NO_CARD, countsIn(installmentsOf(purchase, cards)[0]?.month ?? monthOf(purchase.date)));
 }
 
+// Two people may have the same kind of voucher, so the owner is part of what it is called.
+export const voucherName = (store, voucher) => withOwner(store, voucher, "") ? `${voucher.name}, ${withOwner(store, voucher, "")}` : voucher.name;
+export const voucherNamed = (store, name) => store.vouchers().find((voucher) => voucherName(store, voucher) === name);
+
+// Asked only when more than one voucher may have paid.
+export const voucherPayment = (store, able, chosen) => able.length > 1 && section("Pagamento", box(html`<label class="row"><span>Vale</span>
+  ${choiceField("voucher", chosen ? voucherName(store, chosen) : "Escolher")}</label>`));
+
 // The card of the last purchase that has one, since a house tends to repeat it.
 export const lastCard = (store) => store.card(store.purchases().find(({ card }) => store.card(card))?.card) ?? store.cards()[0];
 
-export const cardsSection = (store) => html`${store.cards().length > 0 && section("Cartões", box(store.cards().map(({ id, name, closes, due }) =>
-  linkRow(`cartao/${id}`, name, icon("next"), `Fecha dia ${closes}, vence dia ${due}`, "card"))))}
+export const cardsSection = (store) => html`${store.cards().length > 0 && section("Cartões", box(store.cards().map((card) =>
+  linkRow(`cartao/${card.id}`, card.name, icon("next"), withOwner(store, card, `Fecha dia ${card.closes}, vence dia ${card.due}`), "card"))))}
   <button type="button" class="btn" data-go="cartao">Novo cartão</button>`;
 
 export function invoiceOfToday({ closes, due }, today) {
@@ -37,13 +46,14 @@ export function invoiceOfToday({ closes, due }, today) {
   return `Compra de hoje entra na fatura de ${dayOf(date)} de ${lower(monthOf(date))}`;
 }
 
-export function cardForm(card, today) {
+export function cardForm(card, today, store) {
   const { id, name, closes, due } = card ?? { closes: 1, due: 8 };
   const day = (field, value) => numberField({ id: `${field}-day`, name: field, value, min: 1, max: 31 });
   return html`${head(card ? name : "Novo cartão")}
     <form id="credit-card" class="stack money" data-id="${id}">
       <div class="card">
         <label class="row">${icon("pen")}<span>Nome</span><input name="name" class="well" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${name}"></label>
+        ${ownerField(store, card)}
         <label class="row" for="closes-day">${icon("date")}<span>Fecha no dia<small>1 a 31</small></span>${day("closes", closes)}</label>
         <label class="row" for="due-day">${icon("bill")}<span>Vence no dia<small>1 a 31</small></span>${day("due", due)}</label>
       </div>
@@ -55,8 +65,8 @@ export function cardForm(card, today) {
 
 const dueText = (date, today) => `${date < today ? "Venceu" : "Vence"} ${date === today ? "hoje" : `dia ${dayOf(date)}`}`;
 
-export const invoiceRows = (invoices, today) => invoices.map(({ card, date, cents }) =>
-  linkRow(`fatura/${card.id}`, `Fatura do ${card.name}`, minus(cents), dueText(date, today), "card"));
+export const invoiceRows = (store, invoices, today) => invoices.map(({ card, date, cents }) =>
+  linkRow(`fatura/${card.id}`, `Fatura do ${card.name}`, minus(cents), withOwner(store, card, dueText(date, today)), "card"));
 
 // An invoice's address is its card, and its month when it is not this one.
 export function findInvoice(store, address = "") {

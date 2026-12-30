@@ -26,7 +26,8 @@ export function creditCents(purchase) {
   return Math.min(paidBy("credit", purchase), purchase.totalCents);
 }
 
-const mealCentsOf = (purchase) => Math.min(paidBy("meal", purchase), purchase.totalCents - creditCents(purchase));
+const mealCentsOf = (purchase) => (purchase.voucher && !purchase.payments?.length ? purchase.totalCents
+  : Math.min(paidBy("meal", purchase), purchase.totalCents - creditCents(purchase)));
 
 // The month whose invoice a purchase falls in, named by when it is due. The closing day itself is still in.
 export function invoiceMonth({ closes, due }, date) {

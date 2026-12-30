@@ -1,3 +1,4 @@
+import { boxesSection, goalBoxes, movedRow } from "./box-pages.js";
 import { cardsSection, invoiceRows } from "./cards.js";
 import { CATEGORIES } from "./categories.js";
 import { monthBars } from "./charts.js";
@@ -8,13 +9,10 @@ import { heaviest } from "./insights.js";
 import { balanceSpent, invoicesIn, splitIn } from "./installments.js";
 import { aboveAverage, againstAverage, billPlan, dueSoon, goalPlan, listBills, monthBalance, nextPayments, spendingReport } from "./money.js";
 import { plain } from "./names.js";
-import { amount, big, card, empty, head, linkRow, minus, panel, plural, row, section } from "./parts.js";
+import { amount, big, card, empty, head, linkRow, minus, panel, pictureOf, plural, row, section } from "./parts.js";
+import { ownerField, ownerText, withOwner } from "./people.js";
+import { isVoucher, OTHER_INCOME, typeOf } from "./vouchers.js";
 
-const PICTURES = [
-  ["power", ["energia", "luz"]], ["drop", ["agua", "gas"]], ["wifi", ["internet", "wifi", "celular", "telefone"]], ["key", ["aluguel", "condominio"]],
-  ["gym", ["academia"]], ["play", ["streaming", "netflix", "spotify", "prime", "disney"]], ["plane", ["viagem", "ferias"]], ["shield", ["reserva", "emergencia"]]
-];
-const pictureOf = (name, other) => PICTURES.find(([, words]) => words.some((word) => plain(name).split(/\s+/).includes(word)))?.[0] ?? other;
 const track = (share) => html`<div class="track"><i style="width:${Math.min(100, share)}%"></i></div>`;
 const lower = (month, today) => monthName(month, today).toLowerCase();
 const total = (entries) => entries.reduce((all, entry) => all + entry.cents, 0);
@@ -102,25 +100,28 @@ export function balancePage(store, today) {
   const { spentCents, mealCents } = balanceSpent(store.purchases(), month, cards);
   const [split, splitNext] = [month, addMonths(month, 1)].map((each) => splitIn(store.purchases(), each, cards));
   const invoices = invoicesIn(store.purchases(), month, cards);
-  const { incomes, billCount, billCents, savings, savingCents, savedCents, leftCents } = monthBalance({ bills: store.bills(), incomes: store.incomes(), spentCents, month });
+  const { incomes, billCount, billCents, savings, savingCents, savedCents, leftCents, ...moved } = monthBalance({ bills: store.bills(), incomes: store.incomes(), moves: store.moves(), spentCents, month });
   const [first, ...others] = savings;
   const saving = first && linkRow(others.length ? "contas" : `conta/${first.bill.id}`, "Para guardar", minus(savingCents),
     others.length ? plural(savings.length, "conta do ano", "contas do ano") : `${first.bill.name}, em ${lower(first.until, today)}`, "goal");
   const billText = `${plural(billCount, "conta", "contas")}${savedCents ? `, ${reais(savedCents)} já guardados` : ""}`;
-  const later = store.incomes().filter((income) => monthOf(income.date) > month);
+  const later = store.incomes().filter((income) => !isVoucher(income) && monthOf(income.date) > month);
   const day = ({ date }) => `dia ${Number(date.slice(8))}`;
-  const earned = incomes.length > 1
-    ? incomes.map((income) => linkRow(`entrada/${income.id}`, income.name, amount(income.cents), `Entrada, ${day(income)}`, "wallet"))
+  const hasOwners = store.people().length > 0;
+  const vouchers = store.vouchers().map((voucher) => linkRow(`entrada/${voucher.id}`, voucher.name, amount(store.voucherCents(voucher, today)), ownerText(store, voucher), voucher.name === "Vale refeição" ? "bag" : "cart"));
+  const earned = incomes.length > 1 || hasOwners
+    ? incomes.map((income) => linkRow(`entrada/${income.id}`, income.name, amount(income.cents), hasOwners ? withOwner(store, income, day(income)) : `Entrada, ${day(income)}`, "wallet"))
     : incomes.map((income) => linkRow(`entrada/${income.id}`, "Entradas", amount(income.cents), `${income.name}, ${day(income)}`, "wallet"));
   return html`<h1>Saldo e metas</h1><div class="split"><div class="stack">
       ${big(`${leftCents < 0 ? "Falta" : "Sobra"} em ${lower(month, today)}`, reais(Math.abs(leftCents)))}
       ${card([earned.length ? earned : linkRow("entrada", "Entradas", amount(0), "Nenhuma ainda", "wallet"),
-        later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, `Entra em ${longDate(income.date, today)}`, "wallet")),
+        later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, withOwner(store, income, `Entra em ${longDate(income.date, today)}`), "wallet")),
         linkRow("contas", "Contas", minus(billCents - savedCents), billCount ? billText : "Nenhuma conta", "bill"), saving,
         linkRow("compras", "Compras", minus(spentCents - total(split) - total(invoices)), mealCents ? `Fora R$ ${money(mealCents)} pagos com vale` : "", "bag"),
-        invoiceRows(invoices, today),
-        split.length + splitNext.length > 0 && linkRow("compras", "Parcelas", minus(total(split)), nextSplit(total(split), total(splitNext), lower(addMonths(month, 1), today)), "list")])}
-    </div>${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div>`;
+        invoiceRows(store, invoices, today),
+        split.length + splitNext.length > 0 && linkRow("compras", "Parcelas", minus(total(split)), nextSplit(total(split), total(splitNext), lower(addMonths(month, 1), today)), "list"),
+        movedRow(moved)])}
+    </div><div class="stack">${vouchers.length > 0 && section("Vales", card(vouchers))}${boxesSection(store)}${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div></div>`;
 }
 
 const change = (now, before) => (now === before ? html`<span class="mute">Igual</span>`
@@ -140,13 +141,13 @@ export function reportsPage(store, today) {
 
 const field = (picture, name, input, target, kind = "") => html`<label class="row ${kind}" ${target && html`for="${target}"`}>${icon(picture)}<span>${name}</span>${input}</label>`;
 const toggle = (name, text, on) => field("repeat", text, html`<input type="checkbox" role="switch" class="switch" name="${name}" ${on && "checked"}>`);
-const nameField = (value) => field("pen", "Nome", html`<input name="name" class="well" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${value}">`);
+const nameField = (value, isOff = false) => field("pen", "Nome", html`<input name="name" class="well" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${value}" ${isOff && "disabled"}>`);
 
-function moneyForm({ kind, id, title, cents, fields, remove, extra }) {
+function moneyForm({ kind, id, title, cents, top, fields, more, remove, extra }) {
   return html`${head(title)}
     <form id="${kind}" class="stack money" data-id="${id}">
       <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="${money(cents ?? 0)}" style="width:${money(cents ?? 0).length}ch" aria-label="Valor em reais">${icon("pen")}</label>
-      <div class="card">${fields}</div>
+      ${top}<div class="card">${fields}</div>${more}
       <div class="foot"><button class="btn go" ${!cents && "disabled"}>Salvar</button></div>
       ${extra}${id && html`<button type="button" class="btn remove" data-remove-money="${kind} ${id}">${icon("trash")}${remove}</button>`}
     </form>`;
@@ -171,14 +172,29 @@ export function billForm(bill, today, boleto) {
   });
 }
 
-export const incomeForm = (income, today) => moneyForm({
-  kind: "income", id: income?.id, title: income ? income.name : "Nova entrada", cents: income?.cents, remove: "Apagar entrada",
-  fields: [nameField(income?.name), field("date", "Data", dateField("date", income?.date ?? today)),
-    toggle("monthly", "Todo mês", income?.monthly ?? true)]
-});
+const often = (value, text, isOn) => html`<label><input type="radio" class="hidden" name="monthly" value="${value}" ${isOn && "checked"}>${text}</label>`;
 
-export const goalForm = (goal, today) => moneyForm({
+// A field the chosen type has no use for is off, and the page hides what is off.
+export function incomeForm(income, today, store) {
+  const type = income ? typeOf(income.name) : "Salário";
+  const isMonthly = income?.monthly ?? true;
+  const heldCents = income && isVoucher(income) ? store.voucherCents(income, today) : 0;
+  return moneyForm({
+    kind: "income", id: income?.id, title: income ? income.name : "Nova entrada", cents: income?.cents, remove: "Apagar entrada",
+    top: html`<div class="kinds" style="--count:2" role="radiogroup" aria-label="Quando entra">${often("yes", "Todo mês", isMonthly)}${often("", "Só uma vez", !isMonthly)}</div>`,
+    fields: [
+      field("wallet", "Tipo", choiceField("type", type)),
+      nameField(type === OTHER_INCOME ? income?.name : "", type !== OTHER_INCOME),
+      field("cart", "Saldo hoje", html`<input name="balance" class="well cents" inputmode="numeric" autocomplete="off" value="${money(Math.max(0, heldCents))}" ${!isVoucher({ name: type }) && "disabled"}>`),
+      ownerField(store, income),
+      field("date", "Data", dateField("date", income?.date ?? today))
+    ]
+  });
+}
+
+export const goalForm = (goal, today, store) => moneyForm({
   kind: "goal", id: goal?.id, title: goal ? goal.name : "Nova meta", cents: goal?.targetCents, remove: "Apagar meta",
-  fields: [nameField(goal?.name), field("wallet", "Já guardado", html`<input name="saved" class="well cents" inputmode="numeric" autocomplete="off" value="${money(goal?.savedCents ?? 0)}">`),
-    field("date", "Até", monthField("until", goal?.until ?? addMonths(monthOf(today), 12)))]
+  fields: [nameField(goal?.name), field("wallet", "Já guardado", html`<input name="saved" class="well cents" inputmode="numeric" autocomplete="off" value="${money(goal?.savedCents ?? 0)}">`, "", "typed"),
+    field("date", "Até", monthField("until", goal?.until ?? addMonths(monthOf(today), 12)))],
+  more: goalBoxes(store, goal)
 });

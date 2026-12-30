@@ -1,6 +1,7 @@
 import { longDate, money, monthName, monthOf } from "./format.js";
 import { html, icon } from "./html.js";
-import { amount, big, card, head, linkRow, panel, plural, row, section } from "./parts.js";
+import { amount, big, card, head, linkRow, panel, pictureOf, plural, row, section } from "./parts.js";
+import { ownerText } from "./people.js";
 import { idOf, isBankExpense, isBankIncome, nameOfEntry } from "./statements.js";
 
 export const isDoubt = ({ status }) => status === "ask";
@@ -17,7 +18,8 @@ export const recordQuestion = {
 const moneyQuestion = {
   transfer: { ask: "É dinheiro entre as contas da casa?", hint: () => "Pode ser da casa", yes: "É da casa", no: "Não é" },
   "card-payment": { ask: "É o pagamento do cartão?", hint: () => "Pode ser o cartão", yes: "É do cartão", no: "Outro gasto" },
-  refund: { ask: "É dinheiro devolvido?", hint: () => "Pode ser devolução", yes: "Foi devolvido", no: "Não é" }
+  refund: { ask: "É dinheiro devolvido?", hint: () => "Pode ser devolução", yes: "Foi devolvido", no: "Não é" },
+  box: { ask: "De qual caixinha é?", hint: () => "Pode ser de uma caixinha", yes: "É esta", no: "Nenhuma" }
 };
 const questionOf = ({ status, record }) => (record ? recordQuestion[record.kind] : moneyQuestion[status]);
 
@@ -32,7 +34,20 @@ function candidateRow({ record, entry }, today, right) {
   return entry && row(nameOfEntry(entry), html`${amount(Math.abs(entry.cents))}${right}`, `No extrato, ${day(entry.date, today)}`);
 }
 
-function questionPanel(line, today) {
+// Several boxes may fit, and even a single one is shown by name.
+function boxPanel({ key, entry, candidates }, today, store) {
+  const { ask, yes, no } = moneyQuestion.box;
+  const button = (text, answer, kind) => html`<button type="button" class="btn ${kind}" data-answer="${idOf(key)} ${answer}">${text}</button>`;
+  return panel(ask, html`${row(nameOfEntry(entry), amount(Math.abs(entry.cents)), `No extrato, ${entry.cents < 0 ? "saiu" : "entrou"} ${day(entry.date, today)}`, "wallet")}
+    ${candidates.map(({ box: id }, i) => {
+      const box = store.box(id);
+      return row(box.name, button(yes, i, "small"), ownerText(store, box), pictureOf(box.name, "box"));
+    })}
+    <div class="answers">${button(no, "no")}</div>`);
+}
+
+function questionPanel(line, today, store) {
+  if (line.candidates[0].box) return boxPanel(line, today, store);
   const { key, entry, candidates } = line;
   const { ask, yes, no } = questionOf(candidates[0]);
   const button = (text, answer, kind = "") => html`<button type="button" class="btn ${kind}" data-answer="${idOf(key)} ${answer}">${text}</button>`;
@@ -49,9 +64,9 @@ const PARTS = {
   app: ["Já estavam no app", isKnown], novos: ["Gastos novos", isBankExpense], entradas: ["Entradas novas", isBankIncome]
 };
 
-export function statementPage(rows, isDraft, part, today) {
+export function statementPage(rows, isDraft, part, today, store) {
   const doubts = rows.filter(isDoubt);
-  if (part === "duvidas") return html`${head("Para decidir")}<div class="columns">${doubts.map((line) => questionPanel(line, today))}</div>`;
+  if (part === "duvidas") return html`${head("Para decidir")}<div class="columns">${doubts.map((line) => questionPanel(line, today, store))}</div>`;
   if (part in PARTS) return html`${head(PARTS[part][0])}${listed(rows.filter(PARTS[part][1]), today)}`;
   const last = rows.map(({ entry }) => entry.date).sort().at(-1);
   const [known, spent, earned] = Object.values(PARTS).map(([, test]) => rows.filter(test));

@@ -11,11 +11,12 @@ const GROUPS = [
   ] }
 ];
 const SETTINGS = { id: "ajustes", picture: "sliders", name: "Ajustes" };
-const PARENT = { compra: "compras", item: "compras", conta: "contas", cartao: "contas", fatura: "saldo", entrada: "saldo", meta: "saldo", mercado: "lista", codigo: "mercado" };
+const PARENT = { compra: "compras", item: "compras", conta: "contas", cartao: "contas", fatura: "saldo", entrada: "saldo", meta: "saldo", guardado: "saldo", caixinha: "saldo", pessoa: "ajustes", mercado: "lista", codigo: "mercado" };
 
 export const parentOf = (page) => PARENT[page] ?? "inicio";
 // Only the pages of the menu have a fixed name; the others are named by what they show.
 export const nameOf = (page) => GROUPS.flatMap(({ pages }) => pages).find(({ id }) => id === page)?.name;
+export const parentName = (page) => (parentOf(page) === SETTINGS.id ? SETTINGS.name : nameOf(parentOf(page)));
 export const inBar = (page) => page === "item" || nameOf(page) !== undefined;
 
 const addButton = html`<button type="button" class="go" data-add>${icon("plus")}Adicionar</button>`;

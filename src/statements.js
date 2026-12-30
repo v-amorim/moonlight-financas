@@ -1,5 +1,6 @@
 import { guessCategory } from "./categories.js";
-import { compareNames, reconcile, shopWords } from "./matching.js";
+import { daysBetween } from "./format.js";
+import { ACCOUNT_LATE_DAYS, compareNames, reconcile, shopWords } from "./matching.js";
 import { listBills } from "./money.js";
 import { plain } from "./names.js";
 
@@ -51,9 +52,29 @@ function withOpenBills(bills, statements) {
 export const isBankExpense = ({ status, refundedBy }) => status === "new" && !refundedBy;
 export const isBankIncome = ({ status, record }) => status === "income" && !record;
 
+const kindOfMove = ({ cents }) => (cents < 0 ? "put" : "take");
+
+// The bank says money was invested or taken back, and only the person knows which box. A move typed by hand explains its line.
+function readBoxes(rows, boxes, moves) {
+  const free = new Set(moves);
+  function claim({ entry, box }) {
+    const away = (move) => Math.abs(daysBetween(move.date, entry.date));
+    const [typed] = [...free].filter((move) => move.kind === kindOfMove(entry) && move.cents === Math.abs(entry.cents) && (!box || move.box === box) && away(move) <= ACCOUNT_LATE_DAYS)
+      .sort((a, b) => away(a) - away(b));
+    return typed && free.delete(typed);
+  }
+  const found = rows.filter((row) => row.status === "box" && !claim(row))
+    .map(({ key, box, entry }) => ({ id: idOf(key), box, kind: kindOfMove(entry), cents: Math.abs(entry.cents), date: entry.date }));
+  // What a box held when it was typed in already counts the moves up to that day.
+  const able = ({ entry }) => boxes.filter(({ since }) => since < entry.date);
+  const isAsked = (row) => row.isInvestment && able(row).length > 0 && !claim(row);
+  return { found, rows: rows.map((row) => (isAsked(row) ? { ...row, status: "ask", reason: "which-box", candidates: able(row).map(({ id }) => ({ status: "box", box: id })) } : row)) };
+}
+
 // What the bank tells is never copied into a record: a note that comes later explains its line, and the expense leaves by itself.
-export function readStatements({ statements, decisions, purchases, bills, incomes }) {
-  const { rows, duplicates, joined } = reconcile({ accounts: statements, purchases, bills: withOpenBills(bills, statements), incomes, decisions });
+export function readStatements({ statements, decisions, purchases, bills, incomes, boxes = [], moves = [] }) {
+  const { rows: read, duplicates, joined } = reconcile({ accounts: statements, purchases, bills: withOpenBills(bills, statements), incomes, decisions });
+  const { rows, found } = readBoxes(read, boxes, moves);
   const byKey = new Map(purchases.map((purchase) => [`purchase:${purchase.id}`, purchase]));
   const paidBills = new Set(bills.flatMap(({ id, paid }) => paid.map(({ month }) => `bill:${id}:${month}`)));
   const paysBill = ({ same }) => same.some((key) => paidBills.has(key));
@@ -64,6 +85,7 @@ export function readStatements({ statements, decisions, purchases, bills, income
     : !(isPix(first.id) && isPix(second.id)));
   return {
     rows,
+    moves: found,
     duplicates: duplicates.filter(isQuestion),
     // The purchases one expense stands for, under the id of the one that is shown and counted.
     joined: new Map(joined.map((record) => [record.id, purchasesIn(record)])),

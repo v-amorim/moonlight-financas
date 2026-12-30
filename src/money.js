@@ -1,4 +1,6 @@
+import { movedIn } from "./boxes.js";
 import { addDays, addMonths, dateIn, daysBetween, monthOf, monthsBetween } from "./format.js";
+import { isVoucher } from "./vouchers.js";
 
 const isPaid = (bill, month) => bill.paid.some((payment) => payment.month === month);
 const due = (bill, month) => ({ bill, month, date: dateIn(month, bill.day), cents: bill.cents, paidOn: null });
@@ -113,9 +115,11 @@ export function dueSoon(bills, today) {
     .filter((entry) => !entry.paidOn && entry.date <= addDays(today, 7));
 }
 
-export const monthIncomes = (incomes, month) => incomes.filter(({ date, monthly }) => (monthly ? monthOf(date) <= month : monthOf(date) === month));
+// A voucher pays only for food, so it never adds to what is left of the month.
+export const monthIncomes = (incomes, month) => incomes.filter((income) => !isVoucher(income)).filter(({ date, monthly }) => (monthly ? monthOf(date) <= month : monthOf(date) === month));
 
-export function monthBalance({ bills, incomes, spentCents, month }) {
+export function monthBalance({ bills, incomes, moves = [], spentCents, month }) {
+  const { putCents, takeCents } = movedIn(moves, month);
   const own = monthBills(bills, month);
   const total = (entries) => entries.reduce((all, entry) => all + entry.cents, 0);
   const earned = monthIncomes(incomes, month);
@@ -126,8 +130,8 @@ export function monthBalance({ bills, incomes, spentCents, month }) {
   const savedCents = own.filter(({ bill, paidOn }) => repeatOf(bill) === "year" && !(paidOn && monthOf(paidOn) < month))
     .reduce((all, { bill }) => all + yearShare(bill, month).savedCents, 0);
   return {
-    incomes: earned, incomeCents, billCount: own.length, billCents, savings, savingCents, savedCents, spentCents,
-    leftCents: incomeCents - billCents + savedCents - savingCents - spentCents
+    incomes: earned, incomeCents, billCount: own.length, billCents, savings, savingCents, savedCents, spentCents, putCents, takeCents,
+    leftCents: incomeCents - billCents + savedCents - savingCents - spentCents - putCents + takeCents
   };
 }
 

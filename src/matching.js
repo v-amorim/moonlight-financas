@@ -406,8 +406,10 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
   function applyDecisions() {
     const byKey = (key) => lines.find((line) => line.key === key);
     for (const line of lines) {
-      const { status, record: key, counterpart } = line.decision ?? {};
-      if (key) {
+      const { status, record: key, counterpart, box } = line.decision ?? {};
+      if (box) {
+        result.set(line, { status, box });
+      } else if (key) {
         const record = [...expenses, ...earned].find((each) => holds(each, key));
         if (!record) line.decision = null;
         else if (taken.add(record)) result.set(line, { status, record });
@@ -468,7 +470,7 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
       ask(debit, "maybe-transfer", [entryCandidate("transfer", edge.col, edge)]);
       ask(edge.col, "maybe-transfer", [entryCandidate("transfer", debit, edge)]);
     }
-    for (const line of [...debits, ...credits]) if (isOpen(line) && !pending.has(line) && isInvestment(line)) result.set(line, { status: "transfer", counterpart: null });
+    for (const line of [...debits, ...credits]) if (isOpen(line) && !pending.has(line) && isInvestment(line)) result.set(line, { status: "transfer", counterpart: null, isInvestment: true });
   }
 
   function markRefunds() {
@@ -588,7 +590,7 @@ export function decide(row, choice) {
   const chosen = candidateKey(choice);
   return {
     entry: { ...row.entry, key: row.key, account: row.account, kind: row.kind },
-    status: choice.status, record: choice.record?.key ?? null, counterpart: choice.counterpart ?? null,
+    status: choice.status, record: choice.record?.key ?? null, counterpart: choice.counterpart ?? null, ...(choice.box && { box: choice.box }),
     rejected: (row.candidates ?? []).map(candidateKey).filter((key) => key && key !== chosen)
   };
 }

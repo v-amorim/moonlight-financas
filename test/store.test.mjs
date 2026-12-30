@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guessCategory, STOCKED } from "../src/categories.js";
+import { estimateYield } from "../src/cdi.js";
 import { runningTotals } from "../src/charts.js";
 import { addMonths, daysInMonth, dueName, longDate, onDay } from "../src/format.js";
 import { balancePage, billForm } from "../src/money-pages.js";
@@ -8,6 +9,8 @@ import { fromDocuments, isSealed } from "../src/documents.js";
 import { decide } from "../src/matching.js";
 import { readHistory } from "../src/history.js";
 import { aboveAverage, billPlan, dueSoon, firstMonth, goalPlan, listBills, monthBalance, nextInYear, nextPayments, spendingReport } from "../src/money.js";
+import { balanceSpent } from "../src/installments.js";
+import { withOwner } from "../src/people.js";
 import { lacksItems } from "../src/purchase.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { isFromBank, pixIdOf } from "../src/statements.js";
@@ -493,6 +496,178 @@ test("a goal says how much to save per month until its last month", () => {
   assert.equal(goalPlan({ ...goal, until: "2026-12" }, TODAY).perMonthCents, 360000);
   assert.equal(goalPlan({ ...goal, savedCents: 600000 }, TODAY).stage, "reached");
   assert.equal(goalPlan({ ...goal, until: "2026-11" }, TODAY).stage, "late");
+});
+
+const leftWith = (store, month = MONTH) => monthBalance({ bills: [], incomes: [], moves: store.moves(), spentCents: 0, month }).leftCents;
+const openBox = (store, name, cents = 0) => {
+  store.saveBox("", { name }, { cents, date: "2026-12-01" });
+  return store.boxes().at(-1).id;
+};
+
+test("a box holds its starting value and its moves, and only what is put or taken changes the month's balance", () => {
+  const store = open();
+  const id = openBox(store, "Viagem", 240000);
+  assert.equal(leftWith(store), 0);
+  store.saveMove({ box: id, kind: "put", cents: 30000, date: "2026-12-05" });
+  store.saveMove({ box: id, kind: "yield", cents: 1820, date: "2026-12-10" });
+  const undo = store.saveMove({ box: id, kind: "take", cents: 15000, date: "2026-12-10" });
+  assert.deepEqual([store.box(id).cents, store.box(id).yieldCents, leftWith(store), leftWith(store, "2027-01")], [256820, 1820, -15000, 0]);
+  assert.deepEqual([store.box(id).moves.length, store.box(id).moves.at(-1).kind], [4, "start"]);
+  undo();
+  assert.deepEqual([store.box(id).cents, leftWith(store)], [271820, -30000]);
+  const restore = store.removeBox(id);
+  assert.deepEqual([store.boxes(), leftWith(store)], [[], -30000], "a past month stays as it was");
+  restore();
+  assert.equal(store.box(id).cents, 271820);
+});
+
+test("boxes and their moves reach the other device sealed, and two devices' moves add up", () => {
+  const store = open();
+  const id = openBox(store, "Presentes", 5000);
+  assert.doesNotMatch(JSON.stringify([...store.documents()].filter(([path]) => !isSealed(path))), /Presentes/);
+  const other = createStore(fromDocuments(store.documents()));
+  store.saveMove({ box: id, kind: "put", cents: 1000, date: TODAY });
+  other.saveMove({ box: id, kind: "put", cents: 200, date: TODAY });
+  store.receive([...other.documents()].filter(([path]) => path.startsWith("moves/")));
+  assert.equal(store.box(id).cents, 6200);
+});
+
+test("a goal adds up its boxes, a box serves one goal, and a goal without boxes keeps the typed value", () => {
+  const store = open();
+  const [first, second] = [openBox(store, "Azul", 10000), openBox(store, "Verde", 5000)];
+  const saved = () => ["trip", "reserve"].map((id) => store.goal(id).savedCents);
+  const link = (id, boxIds) => store.saveGoal(id, { name: "Meta" }, boxIds);
+  link("trip", [first, second]);
+  assert.deepEqual(saved(), [15000, 500000]);
+  const undo = link("reserve", [second]);
+  assert.deepEqual(saved(), [10000, 5000]);
+  undo();
+  assert.deepEqual(saved(), [15000, 500000]);
+  link("trip", []);
+  assert.deepEqual(saved(), [240000, 500000]);
+  store.saveGoal("", { name: "Nova", savedCents: 0, targetCents: 90000, until: "2027-07" }, [first]);
+  assert.equal(store.goals().at(-1).savedCents, 10000);
+});
+
+const invested = (id, date, cents) => line(id, date, cents, cents < 0 ? "Aplicação RDB" : "Resgate RDB");
+const asked = (store) => store.statement().rows.filter(({ status }) => status === "ask");
+
+test("the statement asks which box the money went to, counts the answer once, and does not ask again after none", () => {
+  const store = open();
+  const id = openBox(store, "Viagem", 10000);
+  const file = statement(invested("1", "2026-12-05", -30000), invested("2", "2026-12-10", 5000), invested("3", "2026-12-01", -700));
+  store.saveStatement(file);
+  assert.deepEqual([asked(store).length, store.box(id).cents, leftWith(store)], [2, 10000, 0], "the day the box was typed in is already in its value");
+  const [put, take] = asked(store);
+  const undo = store.answer(decide(put, put.candidates[0]));
+  assert.deepEqual([store.box(id).cents, leftWith(store), asked(store).length], [40000, -30000, 1]);
+  store.saveStatement(structuredClone(file));
+  assert.equal(store.box(id).cents, 40000);
+  store.answer(decide(take, { status: "transfer" }));
+  assert.deepEqual([store.box(id).cents, asked(store).length], [40000, 0]);
+  store.saveMove({ box: id, kind: "put", cents: 30000, date: "2026-12-06" });
+  assert.equal(store.box(id).cents, 40000, "typed after the answer");
+  store.removeBox(id);
+  assert.equal(leftWith(store), -30000);
+  undo();
+  assert.equal(createStore(fromDocuments(store.documents())).statement().rows.length, 3);
+});
+
+test("a move typed by hand explains one line of the bank, and a house with no box is not asked", () => {
+  const store = open();
+  store.saveStatement(statement(invested("1", "2026-12-05", -30000), invested("2", "2026-12-07", -30000), invested("3", "2026-12-08", 30000)));
+  assert.equal(asked(store).length, 0);
+  const id = openBox(store, "Viagem");
+  store.saveMove({ box: id, kind: "put", cents: 30000, date: "2026-12-05" });
+  assert.deepEqual(asked(store).map(({ entry }) => entry.id), ["2", "3"]);
+  assert.equal(store.box(id).cents, 30000);
+});
+
+test("the CDI estimate grows each working day from the last known value, follows the moves, and restarts at a noted yield", () => {
+  const days = { "2026-11-30": 5, "2026-12-01": 1, "2026-12-02": 1, "2026-12-04": 1, "2026-12-07": 1 };
+  const box = (cdi, ...moves) => ({ cdi, since: "2026-12-01", moves: moves.map(([kind, cents, date]) => ({ kind, cents, date })) });
+  const start = ["start", 100000, "2026-12-01"];
+  const earned = (each, today = "2026-12-03") => estimateYield(each, days, today);
+  assert.deepEqual([earned(box(100, start)), earned(box(50, start)), earned(box(undefined, start))], [2010, 1002, 0]);
+  assert.equal(earned(box(100, start), "2026-12-01"), 0, "today's rate only counts tomorrow");
+  assert.equal(earned(box(100, start, ["put", 100000, "2026-12-02"])), 1000 + 2010);
+  assert.equal(earned(box(100, start, ["take", 100000, "2026-12-02"])), 1000 + 10);
+  assert.equal(earned(box(100, start, ["put", 50000, "2026-12-03"])), 2010, "money put today has earned nothing");
+  assert.equal(earned(box(100, start, ["yield", 2010, "2026-12-03"]), "2026-12-05"), 1020);
+  assert.equal(earned({ cdi: 100, moves: [] }), 0);
+});
+
+const FOOD = { name: "Vale alimentação", cents: 60000, date: "2026-12-05", monthly: true };
+const addVoucher = (store, fields = {}, balance = 41230) => {
+  store.saveIncome("", { ...FOOD, ...fields }, TODAY, balance);
+  return store.vouchers().at(-1).id;
+};
+const holds = (store, today = TODAY) => store.vouchers().map((voucher) => store.voucherCents(voucher, today));
+const mealNote = (key, method, day = TODAY) => ({ ...sampleReceipt(TODAY), key, issuedAt: `${day}T10:00:00-03:00`, payments: [{ method, cents: 18000 }] });
+
+test("a voucher stays out of the balance and of the statement, starts at the typed value and gains its value each month", () => {
+  const store = open();
+  const id = addVoucher(store);
+  assert.deepEqual(holds(store), [41230]);
+  assert.deepEqual([holds(store, "2027-01-04"), holds(store, "2027-01-05"), holds(store, "2027-02-28")], [[41230], [101230], [161230]]);
+  assert.equal(monthBalance({ bills: [], incomes: store.incomes(), spentCents: 0, month: MONTH }).incomeCents, 650000);
+  assert.deepEqual(store.statement(statement(line("1", "2026-12-05", 60000, "Pix recebido - VALE ALIMENTACAO"))).rows.map(({ record }) => record), [null]);
+  store.saveIncome(id, { ...FOOD, cents: 80000 }, "2027-01-10", 101230);
+  assert.deepEqual([holds(store, "2027-01-10"), holds(store, "2027-02-05")], [[101230], [181230]], "a new value leaves the past alone");
+});
+
+test("a voucher credited today or used today still shows the value typed today", () => {
+  const store = open();
+  store.saveReceipt(store.draftReceipt(mealNote("note", "Vale Alimentação")));
+  addVoucher(store, { date: TODAY }, 50000);
+  assert.deepEqual(holds(store), [50000]);
+});
+
+test("a note takes its value from the only voucher of its kind, and with two it waits for the choice", () => {
+  const store = open();
+  const first = addVoucher(store, {}, 50000);
+  store.saveReceipt(store.draftReceipt(mealNote("note", "Vale Alimentação")));
+  store.saveReceipt(store.draftReceipt(mealNote("lunch", "Vale Refeição")));
+  assert.deepEqual([holds(store), store.vouchersFor(store.purchase("note")).length], [[32000], 1]);
+  store.saveReceipt(store.draftReceipt(mealNote("late", "Vale Alimentação", "2026-12-20")));
+  assert.deepEqual(holds(store), [32000], "a note from before the typed value was already in it");
+  const second = addVoucher(store, { owner: "ana" }, 10000);
+  store.saveReceipt(store.draftReceipt(mealNote("other", "Vale Alimentação")));
+  assert.deepEqual(store.vouchersFor(store.purchase("other")).map(({ id }) => id), [first, second]);
+  const before = holds(store);
+  const undo = store.setVoucher("other", second);
+  assert.deepEqual(holds(store), [before[0], before[1] - 18000]);
+  undo();
+  assert.deepEqual(holds(store), before);
+});
+
+test("an expense typed as paid with a voucher leaves the balance alone and comes off the voucher", () => {
+  const store = open();
+  const voucher = addVoucher(store, { name: "Vale refeição" }, 30000);
+  const spent = () => balanceSpent(store.purchases(), MONTH, []);
+  const before = spent();
+  const id = store.saveExpense({ store: "Restaurante", category: "Lanches", date: TODAY, cents: 4500, voucher });
+  assert.deepEqual(holds(store), [25500]);
+  assert.deepEqual(spent(), { ...before, mealCents: before.mealCents + 4500 });
+  assert.equal(store.takesCard(id), false);
+  store.removeIncome(voucher);
+  assert.deepEqual(spent(), { ...before, mealCents: before.mealCents + 4500 }, "it never came out of the account");
+});
+
+test("an item belongs to a person or to the house, sealed, and goes back to the house when the person is deleted", () => {
+  const store = open();
+  assert.equal(withOwner(store, store.income("salary"), "dia 5"), "dia 5");
+  store.savePerson("", { name: "Ana" });
+  const [{ id }] = store.people();
+  assert.equal(withOwner(store, store.income("salary"), "dia 5"), "Da casa, dia 5");
+  store.saveIncome("salary", { ...store.income("salary"), owner: id }, TODAY);
+  assert.equal(withOwner(store, store.income("salary"), "dia 5"), "Ana, dia 5");
+  assert.doesNotMatch(JSON.stringify([...store.documents()].filter(([path]) => !isSealed(path))), /Ana/);
+  const undo = store.removePerson(id);
+  assert.equal(withOwner(store, store.income("salary"), ""), "");
+  undo();
+  store.saveIncome("salary", { ...store.income("salary"), owner: undefined }, TODAY);
+  assert.equal("owner" in store.income("salary"), false);
 });
 
 test("the report compares both months up to the same day and shows only months with data", () => {
