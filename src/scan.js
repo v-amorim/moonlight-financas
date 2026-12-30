@@ -8,8 +8,11 @@ const LIBRARY = "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/+esm";
 // The bars of an online purchase's note and of a bank slip are drawn in different formats.
 const FORMATS = ["qr_code", "code_128", "itf", "ean_13", "ean_8"];
 const PAUSE = 100;
+const REOPEN = 500;
 const WRONG_SURE = 800;
 const WRONG_GONE = 2000;
+
+const wait = (time) => new Promise((done) => setTimeout(done, time));
 
 let opening = null;
 
@@ -63,28 +66,47 @@ function lastFrame(video) {
   return still;
 }
 
-// Resolves with the first code the camera sees and the picture it was in, or null once the signal aborts.
-export async function readCamera(video, signal, read, onWrong = () => {}) {
-  const watch = watchWrong(onWrong);
-  const loading = getReader();
-  loading.catch(() => {});
+// A phone may take a moment to let go of a camera that was just closed.
+async function openCamera(signal) {
   if (!navigator.mediaDevices) throw Object.assign(new Error("No camera"), { name: "NotFoundError" });
-  const stream = await navigator.mediaDevices.getUserMedia({
+  const open = () => navigator.mediaDevices.getUserMedia({
     audio: false, video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }
   });
   try {
+    return await open();
+  } catch (error) {
+    if (error.name !== "NotReadableError" || signal.aborted) throw error;
+    await wait(REOPEN);
+    return open();
+  }
+}
+
+async function watchVideo(video, stream, signal, read, watch, loading) {
+  video.srcObject = stream;
+  await video.play();
+  await loading;
+  while (!signal.aborted) {
+    const { code, seen } = await readCodes(video, read);
     if (signal.aborted) return null;
-    video.srcObject = stream;
-    await video.play();
-    await loading;
-    while (!signal.aborted) {
-      const { code, seen } = await readCodes(video, read);
-      if (signal.aborted) return null;
-      if (code) return { code, still: lastFrame(video) };
-      watch(seen, performance.now());
-      await new Promise((done) => setTimeout(done, PAUSE));
-    }
-    return null;
+    if (code) return { code, still: lastFrame(video) };
+    watch(seen, performance.now());
+    await wait(PAUSE);
+  }
+  return null;
+}
+
+// Resolves with the first code the camera sees and the picture it was in, or null once the signal aborts.
+export async function readCamera(video, signal, read, onWrong = () => {}) {
+  const loading = getReader();
+  loading.catch(() => {});
+  const stream = await openCamera(signal);
+  // With a weak signal the reader may never answer, and the camera cannot wait for it to be let go.
+  const closed = new Promise((done) => {
+    if (signal.aborted) done(null);
+    signal.addEventListener("abort", () => done(null), { once: true });
+  });
+  try {
+    return await Promise.race([closed, watchVideo(video, stream, signal, read, watchWrong(onWrong), loading)]);
   } finally {
     for (const track of stream.getTracks()) track.stop();
   }

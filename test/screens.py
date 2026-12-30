@@ -1269,6 +1269,24 @@ def case_camera_stops(page, url):
     assert page.evaluate("streams.length") == 1, "the computer opened the camera"
 
 
+def case_camera_freed(page, url):
+    """A reader that never answers, as with a weak signal, does not keep the camera: closing frees it at once, and it opens again."""
+    page.add_init_script("""const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.streams = []; window.clashes = 0;
+      navigator.mediaDevices.getUserMedia = async (wish) => { if (streams.flatMap(s => s.getTracks()).some(t => t.readyState === "live")) { clashes++; throw new DOMException("in use", "NotReadableError"); }
+        const stream = await open(wish); streams.push(stream); return stream; };
+      globalThis.BarcodeDetector = class { static getSupportedFormats = async () => ["qr_code", "code_128", "itf", "ean_13", "ean_8"]; detect = () => new Promise(() => {}); };""")
+    page.goto(f"{url}#lista")
+    page.reload()
+    page.get_by_role("button", name="Começar compra").click()
+    lights = "streams.flatMap(s => s.getTracks()).map(t => t.readyState).join()"
+    for opened in (1, 2, 3):
+        page.get_by_role("button", name="Ler código").click()
+        page.wait_for_function(f"streams.length === {opened} && {lights}.endsWith('live') && document.querySelector('video')?.videoWidth > 0", timeout=5000)
+        page.get_by_role("button", name="Fechar").click()
+        page.wait_for_function(f"!{lights}.includes('live')", timeout=1000)
+    assert page.evaluate("clashes") == 0
+
+
 def case_opens_offline(page, url):
     server = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT))
     threading.Thread(target=server.serve_forever, daemon=True).start()
