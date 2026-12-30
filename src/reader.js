@@ -1,8 +1,9 @@
-import { readKey } from "../worker/src/nfce.js";
+import { isFetchableKey, readKey } from "../worker/src/nfce.js";
 import { setBusy } from "./gate.js";
 import { html } from "./html.js";
 import { readInvoice } from "./invoice.js";
-import { readCamera, readImage } from "./scan.js";
+import { readKeyFrom } from "./key-photo.js";
+import { readCamera } from "./scan.js";
 
 const KEY_LENGTH = 44;
 const COMPUTER = matchMedia("(min-width: 1024px)");
@@ -18,6 +19,7 @@ const REFUSED = {
   locked: "Este PDF pede senha. Envie o XML da nota",
   "reader-unavailable": "O leitor de PDF não carregou. Confira a internet"
 };
+const NEEDS_FILE = "O app não busca esta nota pela chave. Envie o PDF ou o XML dela";
 
 // Turns the camera, a picture, a pasted link or typed digits into a receipt key and hands it to `take`. A PDF or an XML already brings the whole receipt.
 export function startReader({ take, takeInvoice, redraw, toast }) {
@@ -36,7 +38,7 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
     if (!video || COMPUTER.matches || document.hidden) return;
     const stop = new AbortController();
     watching = stop;
-    readCamera(video, stop.signal).then((found) => {
+    readCamera(video, stop.signal, () => toast(NEEDS_FILE)).then((found) => {
       if (!found) return;
       still = found.still;
       take(found.key);
@@ -50,12 +52,12 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
 
   async function readPhoto(image) {
     try {
-      const key = await readImage(image);
-      if (key) return () => take(key);
-      toast("Nenhuma nota encontrada na imagem. Tente outra foto ou digite a chave");
+      const key = await readKeyFrom(image);
+      if (key && isFetchableKey(key)) return () => take(key);
+      toast(key ? NEEDS_FILE : "Nenhuma nota encontrada na imagem. Tente outra foto ou digite a chave");
     } catch (error) {
       console.error(error);
-      toast(error.name === "ReaderError" ? "O leitor de QR Code não carregou. Confira a internet" : "Não deu para abrir a imagem. Escolha outra");
+      toast(error.name === "ReaderError" ? "O leitor de códigos não carregou. Confira a internet" : "Não deu para abrir a imagem. Escolha outra");
     }
   }
 
@@ -158,7 +160,7 @@ export function startReader({ take, takeInvoice, redraw, toast }) {
       } catch (error) {
         clearError(form);
         const [wrong, place] = form.id === "key" ? ["Algum número não confere", form.querySelector(".groups")] : ["Nenhuma nota neste texto. Cole a chave de 44 números ou o link", form];
-        const text = error.code === "needs-file" ? "O app não busca esta nota pela chave. Envie o PDF ou o XML dela" : wrong;
+        const text = error.code === "needs-file" ? NEEDS_FILE : wrong;
         place.insertAdjacentHTML("afterend", html`<small class="missing" id="code-error" role="alert">${text}</small>`);
         for (const field of form.querySelectorAll(".field")) {
           field.setAttribute("aria-invalid", "true");

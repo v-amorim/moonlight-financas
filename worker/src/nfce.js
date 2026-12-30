@@ -27,13 +27,20 @@ export const isKey = (text) => KEY_PATTERN.test(text) && hasValidCheckDigit(text
 // Model 55 is the note of an online purchase, and 65 the receipt of a shop.
 export const isOnlineKey = (key) => key.slice(20, 22) === "55";
 
+export const isFetchableKey = (key) => SAO_PAULO_RECEIPT.test(key);
+
 // Only the key leaves this function: a contingency QR Code also carries the buyer's CPF.
-export function readKey(scanned) {
+export function findKey(scanned) {
   const text = String(scanned ?? "").trim();
   const fromQrCode = text.match(/[?&]p=(\d{6}[0-9A-Z]{12}\d{26})/i)?.[1].toUpperCase();
   const key = fromQrCode ?? text.replace(/[\s.]/g, "").toUpperCase();
-  if (!isKey(key)) throw new ReceiptError("invalid-key");
-  if (!SAO_PAULO_RECEIPT.test(key)) throw new ReceiptError("needs-file");
+  return isKey(key) ? key : null;
+}
+
+export function readKey(scanned) {
+  const key = findKey(scanned);
+  if (!key) throw new ReceiptError("invalid-key");
+  if (!isFetchableKey(key)) throw new ReceiptError("needs-file");
   return key;
 }
 

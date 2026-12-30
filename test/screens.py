@@ -366,7 +366,7 @@ def case_no_camera(page, url):
     expect(shown(page.get_by_text("Câmera bloqueada"))).to_be_visible()
     page.evaluate(f"void ({SLOW_CAMERA})")
     shown(page.get_by_role("button", name="Tentar de novo")).click()
-    expect(shown(page.get_by_text("Aponte para o QR Code da nota"))).to_be_visible()
+    expect(shown(page.get_by_text("Aponte para o QR Code ou o código de barras"))).to_be_visible()
     page.get_by_role("button", name="Digitar chave").click()
     groups, read = page.locator(".groups .field"), page.get_by_role("button", name="Ler nota", exact=True)
     expect(groups.first).to_be_focused()
@@ -403,7 +403,38 @@ def case_photo(page, url):
     expect(section(page, "Notas para conferir")).to_contain_text("Conferir")
 
 
-INVOICE = ROOT / "test" / "invoice.xml"
+ONLINE_KEY = "42261200000000000191550010000012341000056782"
+NEEDS_FILE = "O app não busca esta nota pela chave. Envie o PDF ou o XML dela"
+
+
+def case_photo_of_invoice(page, url):
+    """The same invented invoice large enough for its barcode, and so small that only the printed digits can be read."""
+    page.add_init_script(SLOW_CAMERA)
+    page.reload()
+    add(page, "Ler nota")
+    read = """async at => { const { readKeyFrom } = await import("/src/key-photo.js"); const { findCode } = await import("/src/scan.js");
+      const blob = await (await fetch(at)).blob(); return [await findCode(await createImageBitmap(blob)), await readKeyFrom(blob)]; }"""
+    assert page.evaluate(read, f"{url}test/invoice-barcode.png") == [ONLINE_KEY, ONLINE_KEY]
+    assert page.evaluate(read, f"{url}test/invoice-digits.png") == [None, ONLINE_KEY]
+    for name in ("invoice-barcode.png", "invoice-digits.png"):
+        page.evaluate("document.querySelector('#toast').textContent = ''")
+        send(page, name, (ROOT / "test" / name).read_bytes(), "image/png")
+        expect(page.locator("#toast")).to_contain_text(NEEDS_FILE, timeout=20000)
+
+
+def case_camera_barcode(page, url):
+    """A barcode Sefaz-SP cannot answer is explained once, and the camera goes on to the next code."""
+    page.add_init_script(f"""window.seen = "{ONLINE_KEY}"; globalThis.BarcodeDetector = class {{
+      static getSupportedFormats = async () => ["qr_code", "code_128"]; detect = async () => [{{ rawValue: window.seen }}]; }};""")
+    page.reload()
+    add(page, "Ler nota")
+    expect(page.locator("#toast")).to_contain_text(NEEDS_FILE)
+    expect(page.locator(".scan video")).to_be_visible()
+    page.evaluate("key => { window.seen = key; }", KEY)
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible()
+
+
+INVOICE =ROOT / "test" / "invoice.xml"
 
 
 def draw_pdf(page, layout, changed=("", "")):
@@ -543,7 +574,7 @@ def case_computer_invoice(page, url):
 def case_camera_stops(page, url):
     page.add_init_script("""const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.streams = [];
       navigator.mediaDevices.getUserMedia = async (wish) => { const stream = await open(wish); streams.push(stream); return stream; };
-      globalThis.BarcodeDetector = class { static getSupportedFormats = async () => ["qr_code"]; detect = async () => []; };""")
+      globalThis.BarcodeDetector = class { static getSupportedFormats = async () => ["qr_code", "code_128"]; detect = async () => []; };""")
     page.reload()
     lights = "streams.flatMap(s => s.getTracks()).map(t => t.readyState).join()"
     add(page, "Ler nota")
@@ -1138,7 +1169,7 @@ def case_back(page, url):
     title, back = page.locator("h1"), shown(page.get_by_role("button", name="Voltar"))
     page.goto(f"{url}#saldo")
     expect(back).to_have_count(0)
-    page.locator("#page").get_by_role("link", name="Contas 5 contas").click()
+    page.locator("#page").get_by_role("link", name=re.compile(r"^Contas \d+ contas")).click()
     expect(title).to_have_text("Contas")
     expect(back).to_have_accessible_name("Voltar para Saldo e metas")
     page.get_by_role("link", name="Energia").click()
@@ -1181,7 +1212,7 @@ def case_back_on_computer(page, url):
     trail, name = back.bounding_box(), title.bounding_box()
     assert trail["x"] + trail["width"] < name["x"] and abs(trail["y"] + trail["height"] / 2 - name["y"] - name["height"] / 2) <= 1, "the way back and the title share a line"
     back.click()
-    page.locator("#page").get_by_role("link", name="Contas 5 contas").click()
+    page.locator("#page").get_by_role("link", name=re.compile(r"^Contas \d+ contas")).click()
     assert back.bounding_box()["y"] < title.bounding_box()["y"]
     back.click()
     expect(title).to_have_text("Saldo e metas")

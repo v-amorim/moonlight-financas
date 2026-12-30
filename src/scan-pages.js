@@ -11,7 +11,7 @@ const frame = html`<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M1 22V
 const PROBLEMS = {
   NotAllowedError: ["Câmera bloqueada", "Libere nas permissões do navegador"],
   NotFoundError: ["Nenhuma câmera encontrada"],
-  ReaderError: ["O leitor de QR Code não carregou", "Confira a internet"]
+  ReaderError: ["O leitor de códigos não carregou", "Confira a internet"]
 };
 const REFUSED = {
   rejected: "A Sefaz recusou a nota",
@@ -23,7 +23,7 @@ const REFUSED = {
 function readState(note, problem) {
   if (note?.status === "refused") return { text: REFUSED[note.error] ?? REFUSED.rejected, detail: note.detail, held: note.error !== "canceled" && again("ask-again") };
   if (note) return { text: "Buscando os itens na Sefaz", held: dots, busy: true };
-  if (!problem) return { text: "Aponte para o QR Code da nota", live: true };
+  if (!problem) return { text: "Aponte para o QR Code ou o código de barras", live: true };
   const [text, detail] = PROBLEMS[problem] ?? ["A câmera não abriu"];
   return { text, detail, held: again("camera") };
 }

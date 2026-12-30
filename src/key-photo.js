@@ -1,9 +1,7 @@
-import { isKey, ReceiptError } from "../worker/src/nfce.js";
 import { isPlausibleKey } from "./key.js";
+import { findCode, readerError } from "./scan.js";
 
-const CODES = "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/+esm";
 const DIGITS = "https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.esm.min.js";
-const FORMATS = ["qr_code", "code_128"];
 // An iPhone draws nothing on a canvas above 16.7 million pixels.
 const MOST_PIXELS = 16e6;
 const BANDS = 4;
@@ -12,25 +10,6 @@ const KEY_GROUPS = 11;
 const LINES = 3;
 // In glyph heights. A receipt printer leaves a whole character between two groups.
 const WIDEST_GAP = 1.8;
-
-let opening = null;
-
-const unavailable = (cause) => new ReceiptError("reader-unavailable", cause.message);
-
-async function openDetector() {
-  const native = await globalThis.BarcodeDetector?.getSupportedFormats();
-  if (FORMATS.every((format) => native?.includes(format))) return new BarcodeDetector({ formats: FORMATS });
-  const library = await import(CODES);
-  return new library.BarcodeDetector({ formats: FORMATS });
-}
-
-function getDetector() {
-  opening ??= openDetector().catch((cause) => {
-    opening = null;
-    throw unavailable(cause);
-  });
-  return opening;
-}
 
 function makeCanvas(width, height) {
   const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(width), height: Math.round(height) });
@@ -51,14 +30,6 @@ function turnSideways(image) {
   context.rotate(Math.PI / 2);
   context.drawImage(image, 0, 0);
   return canvas;
-}
-
-async function findCode(image) {
-  for (const { rawValue } of await (await getDetector()).detect(image)) {
-    const key = rawValue.match(/[?&]p=(\d{44})/i)?.[1] ?? rawValue;
-    if (isKey(key)) return key;
-  }
-  return null;
 }
 
 async function readCodes(image) {
@@ -187,7 +158,7 @@ async function openDigitReader() {
     await reader.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: library.PSM.SINGLE_LINE });
     return reader;
   } catch (cause) {
-    throw unavailable(cause instanceof Error ? cause : new Error(String(cause)));
+    throw readerError(cause);
   }
 }
 

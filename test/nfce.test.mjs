@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import worker from "../worker/src/index.js";
-import { fetchReceipt, hasValidCheckDigit, isKey, isOnlineKey, parseReceipt, readKey } from "../worker/src/nfce.js";
+import { fetchReceipt, findKey, hasValidCheckDigit, isFetchableKey, isKey, isOnlineKey, parseReceipt, readKey } from "../worker/src/nfce.js";
 
 const BASE = "3526010000000000019165001000000001100000001";
 const KEY = [..."0123456789"].map((digit) => BASE + digit).find(hasValidCheckDigit);
@@ -58,6 +58,8 @@ test("knows the key of any state, model and lettered CNPJ, and asks for the file
   const lettered = withDigit("35261212ABC34501DE3555001000001234100005678".slice(0, 43));
   assert.deepEqual([KEY, online, lettered, lettered.replace("A", "B"), online.slice(1)].map(isKey), [true, true, true, false, false]);
   assert.deepEqual([KEY, online, lettered].map(isOnlineKey), [false, true, true]);
+  assert.deepEqual([KEY, online, lettered].map(isFetchableKey), [true, false, false]);
+  assert.deepEqual([online, `https://sefaz.example/qrcode?p=${lettered}|3|1`, "a Pix code"].map(findKey), [online, lettered, null]);
   for (const key of [online, lettered, lettered.toLowerCase(), withDigit(`31${BASE.slice(2)}`)]) assert.throws(() => readKey(key), { code: "needs-file" });
 });
 
