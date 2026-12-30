@@ -185,10 +185,10 @@ export function expensePage(store, today, key, payment) {
   const value = money(cents ?? 0);
   return html`${head(title)}
     <form id="expense" class="stack" data-key="${key}">
-      <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="${value}" style="width:${value.length}ch" aria-label="Valor em reais"></label>
+      <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="${value}" style="width:${value.length}ch" aria-label="Valor em reais">${icon("pen")}</label>
       ${key && fileRow("Tem o PDF ou o XML?", "Com ele, valor e itens entram sozinhos")}
       <div class="card">
-        <label class="row">${icon("pin")}<span>Onde</span><input name="store" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" value="${place}"></label>
+        <label class="row">${icon("pin")}<span>Onde</span><textarea name="store" class="well" rows="1" data-suggest="places" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" enterkeyhint="done">${place}</textarea></label>
         <label class="row">${icon("bag")}<span>Categoria</span>${choiceField("category", category)}</label>
         <label class="row">${icon("date")}<span>Data</span>${dateField("date", date, today)}</label>
       </div>

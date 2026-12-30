@@ -2,7 +2,7 @@
 html { background: var(--bg); color-scheme: dark; -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: var(--surface-4) var(--surface-2); }
 body, h1, h2, p { margin: 0; }
 body { max-width: 480px; min-height: 100dvh; margin: 0 auto; color: var(--on-surface); font: 500 13px/1.4 var(--font-sans); }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; }
 a { color: inherit; text-decoration: none; }
 [hidden] { display: none !important; }
@@ -112,10 +112,11 @@ html:has(.tabs) { touch-action: pan-y pinch-zoom; }
 .value { display: flex; align-items: baseline; justify-content: center; gap: var(--space-2); padding: var(--space-2) 0; border-radius: var(--radius-sm); font-size: 20px; color: var(--on-surface-muted); }
 .value:has(input:focus-visible) { outline: 3px solid var(--primary); }
 .value input { width: 4ch; max-width: 80%; padding: 0; border: 0; outline: 0; background: none; color: var(--on-surface); caret-color: var(--primary-70); font-size: 48px; font-weight: 600; letter-spacing: -.03em; font-feature-settings: "tnum" 1; }
-.row > input { flex: 0 1 160px; width: 160px; min-width: 0; height: 40px; padding: 0; border: 0; background: none; font-size: 16px; text-align: right; }
+.value svg { flex: none; width: 18px; height: 18px; }
+.row > input { height: 40px; font-size: 16px; text-align: right; }
 .row > .well { flex: none; width: 112px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); box-shadow: inset 0 2px 4px #0008; }
 [type="search"]::-webkit-search-cancel-button { appearance: none; width: 20px; height: 20px; background: var(--on-surface-muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); cursor: pointer; }
-[aria-invalid="true"].field { border-color: var(--error); }
+[aria-invalid="true"]:is(.field, .well) { border-color: var(--error); }
 .missing, .remove, .notice svg { color: #fe8d9e; }
 small > .badge { display: inline-block; }
 .btn.pay { width: 68px; padding: 0; }
@@ -133,7 +134,9 @@ span.pay { display: grid; flex: none; place-items: center; width: 68px; }
 .twin { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
 .twin .big { font-size: 32px; }
 .answers { display: grid; gap: var(--space-2); padding-top: var(--space-3); }
-#bill .choice { width: 152px; }
+:is(.money, #expense, #take) :is(.row > .well, .choice) { width: 152px; }
+:is(.money, #expense, #take) .row > input { text-align: left; }
+.row > textarea.well { min-height: 40px; padding: var(--space-2) var(--space-3); font-size: 16px; line-height: 22px; field-sizing: content; resize: none; }
 #bill:not(:has([name="repeat"][value="Todo ano"])) .yearly, #bill:not(:has([name="repeat"][value="Em vezes"])) .counted { display: none; }
 .row > span.well { display: flex; flex: none; align-items: center; width: 152px; height: 40px; padding: 0 1px; }
 .row > span.month { width: 128px; }

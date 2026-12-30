@@ -118,7 +118,7 @@ function keepFocus(draw) {
   const subject = held && held.id !== "page" && subjectOf(held);
   draw();
   if (!held) return;
-  const controls = [...document.querySelectorAll("#page :is(a, button, input):not(:disabled)")];
+  const controls = [...document.querySelectorAll("#page :is(a, button, input, textarea):not(:disabled)")];
   ((subject && controls.find((control) => subjectOf(control) === subject)) || $("#page")).focus({ preventScroll: true });
 }
 
@@ -639,7 +639,7 @@ let slide = null;
 document.addEventListener("touchstart", ({ touches, target }) => {
   const [{ clientX: x, clientY: y }] = touches;
   // The phone keeps its screen edges for going back, and while someone types a finger moves the text.
-  const isTyping = document.activeElement.matches("input:not([type=checkbox])");
+  const isTyping = document.activeElement.matches("input:not([type=checkbox]), textarea");
   const isFree = touches.length === 1 && x > SCREEN_EDGE && x < innerWidth - SCREEN_EDGE && !isTyping && !target.closest("dialog, #bar, #popup");
   slide = isFree ? { x, y } : null;
 }, { passive: true });
@@ -656,7 +656,7 @@ document.addEventListener("touchend", ({ changedTouches }) => {
 document.addEventListener("touchcancel", () => { slide = null; });
 
 document.addEventListener("keydown", (event) => {
-  const typing = event.target.matches("input") || document.querySelector("dialog[open]");
+  const typing = event.target.matches("input, textarea") || document.querySelector("dialog[open]");
   if (event.key.toLowerCase() !== "z" || event.shiftKey || !(event.ctrlKey || event.metaKey) || typing || !undo) return;
   event.preventDefault();
   undoLast();
@@ -680,7 +680,7 @@ document.addEventListener("input", ({ target }) => {
   } else if (target.id === "product-name") {
     const known = store.findProduct(target.value);
     if (known) setValue($("#product [name=category]"), known.category);
-  } else if (target.classList.contains("well")) {
+  } else if (target.form?.id === "caps") {
     const value = digitsOf(target.value);
     target.value = value ? value.toLocaleString("pt-BR") : "";
   }

@@ -657,6 +657,9 @@ def case_market(page, url):
     for width, height in SIZES:
         page.set_viewport_size({"width": width, "height": height})
         assert page.evaluate(FIT) == [], (width, page.evaluate(FIT))
+        fields = page.evaluate("[...document.querySelectorAll('#take .row > .well')].map(e => [e.offsetLeft, e.offsetWidth])")
+        assert len(fields) == 2 and fields[0] == fields[1] and fields[0][1] == 152, (width, fields)
+    expect(sheet.get_by_label("Preço")).to_have_css("text-align", "left")
     page.set_viewport_size({"width": 390, "height": 844})
     sheet.get_by_label("Preço").fill("26,90")
     sheet.get_by_role("button", name="Aumentar").click()
@@ -1920,6 +1923,43 @@ def case_press(page, url):
     page.goto(f"{url}#gasto")
     page.locator("#category-choice").click()
     pressed(page.get_by_role("option", name="Lanches"), over_menu)
+
+
+def case_fields_alike(page, url):
+    """In a form's card every field has one width and what is typed has the well's fill, and the big value shows a pencil."""
+    read = """() => [...document.querySelectorAll("#page form .card .row > :is(input:not(.switch), .well, textarea), #page form .card .choice")].filter(e => e.getBoundingClientRect().width)
+      .map(e => [e.getBoundingClientRect().width, e.matches(".choice") ? "menu" : getComputedStyle(e).backgroundColor])"""
+    for name, count in (("gasto", 3), ("conta/rent", 3), ("entrada", 2), ("meta/trip", 3)):
+        page.goto(f"{url}#{name}")
+        expect(page.locator("#page .value svg")).to_be_visible()
+        for width, height in SIZES:
+            page.set_viewport_size({"width": width, "height": height})
+            fields = page.evaluate(read)
+            assert len(fields) == count and all(size == 152 and fill in ("menu", "rgb(13, 14, 23)") for size, fill in fields), (name, width, fields)
+            assert page.evaluate(FIT) == [], (name, width)
+        sides = page.evaluate("""() => [...document.querySelectorAll("#page form .card .row > input:not(.switch), #page form .card .well:not(.number) > input")].map(e => getComputedStyle(e).textAlign)""")
+        assert sides and set(sides) <= {"left", "start"}, (name, sides)
+
+
+def case_long_place(page, url):
+    """A long shop name grows its field instead of hiding its end, and Enter saves it as one line."""
+    page.goto(f"{url}#gasto")
+    place = page.get_by_label("Onde")
+    size = "e => [e.offsetHeight, e.scrollHeight <= e.clientHeight, e.offsetWidth]"
+    place.fill("Padaria")
+    assert place.evaluate(size) == [40, True, 152], place.evaluate(size)
+    for width, height in SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        place.fill("MERCADINHO PRIMAVERA LTDA")
+        assert place.evaluate(size) == [84, True, 152], (width, place.evaluate(size))
+        assert page.evaluate(FIT) == [] and page.evaluate(LOOSE) == [], width
+    page.set_viewport_size({"width": 390, "height": 844})
+    place.fill("Mercadinho\nPrimavera")
+    expect(place).to_have_value("Mercadinho Primavera")
+    page.get_by_label("Valor em reais").fill("12,00")
+    place.press("Enter")
+    expect(page.locator("#toast")).to_contain_text("Gasto salvo: R$ 12,00")
+    expect(section(page, "Últimas compras").locator(".row").first).to_contain_text("Mercadinho Primavera")
 
 
 def case_typed_wrong(page, url):

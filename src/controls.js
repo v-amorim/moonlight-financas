@@ -160,6 +160,11 @@ export function clearMissing(input) {
 }
 
 function onKey(event) {
+  // A name wraps in its field, but it is still one line of text.
+  if (event.key === "Enter" && event.target.matches("textarea")) {
+    event.preventDefault();
+    return event.target.form.requestSubmit();
+  }
   const step = STEPS[event.key];
   if (step || event.key === "Tab") popup.setAttribute("data-keys", "");
   if (!opener) {
@@ -207,6 +212,7 @@ function onClick({ target, detail }) {
 
 function onInput({ target, isTrusted }) {
   if (target.hasAttribute("aria-invalid")) clearMissing(target);
+  if (target.matches("textarea") && /[\r\n]/.test(target.value)) target.value = target.value.replace(/\s*[\r\n]+\s*/g, " ");
   // A chosen name sends the same event as a typed one, and a longer name could still match it.
   if (target.dataset.suggest && isTrusted) suggest(target);
   if (target.dataset.typed) closePopup();

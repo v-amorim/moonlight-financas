@@ -136,12 +136,12 @@ export function reportsPage(store, today) {
 
 const field = (picture, name, input, target, kind = "") => html`<label class="row ${kind}" ${target && html`for="${target}"`}>${icon(picture)}<span>${name}</span>${input}</label>`;
 const toggle = (name, text, on) => field("repeat", text, html`<input type="checkbox" role="switch" class="switch" name="${name}" ${on && "checked"}>`);
-const nameField = (value) => field("pen", "Nome", html`<input name="name" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${value}">`);
+const nameField = (value) => field("pen", "Nome", html`<input name="name" class="well" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${value}">`);
 
 function moneyForm({ kind, id, title, cents, fields, remove, extra }) {
   return html`${head(title)}
     <form id="${kind}" class="stack money" data-id="${id}">
-      <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="${money(cents ?? 0)}" style="width:${money(cents ?? 0).length}ch" aria-label="Valor em reais"></label>
+      <label class="value"><span>R$</span><input name="value" inputmode="numeric" autocomplete="off" value="${money(cents ?? 0)}" style="width:${money(cents ?? 0).length}ch" aria-label="Valor em reais">${icon("pen")}</label>
       <div class="card">${fields}</div>
       <div class="foot"><button class="btn go" ${!cents && "disabled"}>Salvar</button></div>
       ${extra}${id && html`<button type="button" class="btn remove" data-remove-money="${kind} ${id}">${icon("trash")}${remove}</button>`}
@@ -175,6 +175,6 @@ export const incomeForm = (income, today) => moneyForm({
 
 export const goalForm = (goal, today) => moneyForm({
   kind: "goal", id: goal?.id, title: goal ? goal.name : "Nova meta", cents: goal?.targetCents, remove: "Apagar meta",
-  fields: [nameField(goal?.name), field("wallet", "Já guardado", html`<input name="saved" class="cents" inputmode="numeric" autocomplete="off" value="${money(goal?.savedCents ?? 0)}">`),
+  fields: [nameField(goal?.name), field("wallet", "Já guardado", html`<input name="saved" class="well cents" inputmode="numeric" autocomplete="off" value="${money(goal?.savedCents ?? 0)}">`),
     field("date", "Até", monthField("until", goal?.until ?? addMonths(monthOf(today), 12)))]
 });
