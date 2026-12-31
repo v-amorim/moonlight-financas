@@ -2681,7 +2681,7 @@ def case_looks(page, url):
 
 
 def case_toast_waits(page, url):
-    page.clock.install()
+    page.clock.install(time="2026-12-17T12:00:00")
     page.goto(f"{url}#contas")
     page.reload()
     page.get_by_role("button", name="Paguei: Energia").click()
@@ -2902,6 +2902,8 @@ SIZES = ((360, 640), (390, 844), (600, 960), (820, 1180), (1024, 768), (1280, 80
 CASES = {f"fit-{width}": functools.partial(check_fit, width, height) for width, height in SIZES}
 CASES |= {f"gate-{width}": functools.partial(check_gate_fit, width, height) for width, height in SIZES}
 CASES |= {name[5:]: check for name, check in list(globals().items()) if name.startswith("case_")}
+# The sample house has a bill for tomorrow, which on the last day of a month is no longer this month's.
+MID_MONTH = {"changing_bill", "keyboard", "motion", "pix_for_bill"}
 
 
 class Server(http.server.ThreadingHTTPServer):
@@ -2929,6 +2931,8 @@ def run_case(name, url):
         page.on("requestfailed", lambda request: "ERR_ABORTED" not in request.failure and errors.append(f"{request.failure} {request.url}"))
         page.on("response", lambda response: response.status >= 400 and "favicon" not in response.url and errors.append(f"{response.status} {response.url}"))
         try:
+            if name in MID_MONTH:
+                page.clock.set_fixed_time("2026-12-17T12:00:00")
             page.goto(url)
             CASES[name](page, url)
             assert not errors, errors
