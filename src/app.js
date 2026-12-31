@@ -1,7 +1,7 @@
 import { findKey, isFetchableKey } from "../worker/src/nfce.js";
 import { bankMoveChoice, boxForm, boxPage, moveButton, moveDate, movedText } from "./box-pages.js";
 import { SIGNS } from "./boxes.js";
-import { cardForm, cardNamed, CASH, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NO_CARD, NOT_CREDIT, paymentNamed, paymentNames, savedPayment, typedPayment, voucherName, voucherNamed, voucherPayment } from "./cards.js";
+import { cardForm, cardNamed, cardsPage, CASH, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NO_CARD, NOT_CREDIT, paymentNamed, paymentNames, savedPayment, typedPayment, voucherName, voucherNamed, voucherPayment } from "./cards.js";
 import { anchorOf, createRates, estimateYield } from "./cdi.js";
 import { clearMissing, closePopup, setValue, startControls, typeAgain, typedIn } from "./controls.js";
 import { fromDocuments } from "./documents.js";
@@ -13,7 +13,7 @@ import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
 import { itemCost, priceRises } from "./insights.js";
 import { creditCents } from "./installments.js";
-import { balancePage, billForm, billsPage, boletoPage, categoryOf, categoryPage, goalForm, incomeForm, reportsPage, YEARLY } from "./money-pages.js";
+import { balancePage, billForm, billsPage, boletoPage, categoryOf, categoryPage, goalForm, incomeForm, reportsPage, savedPage, YEARLY } from "./money-pages.js";
 import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentName, parentOf, side, tabs } from "./nav.js";
 import { endOpening, startOpening } from "./opening.js";
@@ -105,6 +105,8 @@ const PAGES = {
   lista: () => listPage(store, today, trip.cart().lines.length > 0),
   contas: () => billsPage(store, today),
   saldo: () => balancePage(store, today),
+  cartoes: () => cardsPage(store),
+  caixinhas: () => savedPage(store, today),
   relatorios: () => reportsPage(store, today),
   conta: (id) => billForm(store.bill(id), today, store, id === READ && payment.boleto),
   entrada: (id) => incomeForm(store.income(id), today, store),

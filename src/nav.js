@@ -3,15 +3,15 @@ import { html, icon } from "./html.js";
 // The phone shows one button per group and tabs for the pages inside it. The computer lists every page.
 const GROUPS = [
   { name: "Início", picture: "home", pages: [{ id: "inicio", picture: "home", name: "Início" }] },
-  { name: "Compras", picture: "bag", pages: [{ id: "compras", picture: "bag", name: "Compras" }] },
-  { name: "Casa", picture: "box", pages: [{ id: "estoque", picture: "box", name: "Estoque" }, { id: "lista", picture: "list", name: "Lista de compras", tab: "Lista" }] },
+  { name: "Gastos", picture: "bag", pages: [{ id: "compras", picture: "bag", name: "Compras" }, { id: "tetos", picture: "cap", name: "Tetos" }, { id: "relatorios", picture: "chart", name: "Relatórios" }] },
   { name: "Dinheiro", picture: "wallet", pages: [
-    { id: "contas", picture: "bill", name: "Contas" }, { id: "saldo", picture: "goal", name: "Saldo e metas", tab: "Saldo" },
-    { id: "tetos", picture: "cap", name: "Tetos" }, { id: "relatorios", picture: "chart", name: "Relatórios" }
-  ] }
+    { id: "saldo", picture: "goal", name: "Saldo" }, { id: "contas", picture: "bill", name: "Contas" },
+    { id: "cartoes", picture: "card", name: "Cartões" }, { id: "caixinhas", picture: "safe", name: "Guardado" }
+  ] },
+  { name: "Casa", picture: "box", pages: [{ id: "estoque", picture: "box", name: "Estoque" }, { id: "lista", picture: "list", name: "Lista de compras", tab: "Lista" }] }
 ];
 const SETTINGS = { id: "ajustes", picture: "sliders", name: "Ajustes" };
-const PARENT = { compra: "compras", item: "compras", conta: "contas", cartao: "contas", fatura: "saldo", entrada: "saldo", meta: "saldo", guardado: "saldo", caixinha: "saldo", pessoa: "ajustes", mercado: "lista", codigo: "mercado" };
+const PARENT = { compra: "compras", item: "compras", conta: "contas", cartao: "cartoes", fatura: "cartoes", entrada: "saldo", meta: "caixinhas", guardado: "caixinhas", caixinha: "caixinhas", pessoa: "ajustes", mercado: "lista", codigo: "mercado" };
 
 export const parentOf = (page) => PARENT[page] ?? "inicio";
 // Only the pages of the menu have a fixed name; the others are named by what they show.

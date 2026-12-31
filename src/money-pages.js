@@ -1,5 +1,5 @@
 import { boxesSection, goalBoxes, movedRow } from "./box-pages.js";
-import { cardsSection, invoiceRows } from "./cards.js";
+import { invoiceRows } from "./cards.js";
 import { CATEGORIES } from "./categories.js";
 import { monthBars } from "./charts.js";
 import { choiceField, dateField, monthField, numberField, REPEATS } from "./fields.js";
@@ -84,7 +84,7 @@ export function billsPage(store, today) {
   const month = monthOf(today);
   const entries = listBills(store.bills(), today);
   const title = html`<div class="heading"><h1>Contas</h1><span class="mute">${monthName(month, today)}</span></div>`;
-  if (!entries.length) return html`${title}${empty("Nenhuma conta ainda", "conta", "Nova conta")}${cardsSection(store)}`;
+  if (!entries.length) return html`${title}${empty("Nenhuma conta ainda", "conta", "Nova conta")}`;
   const current = entries.filter((entry) => entry.month <= month);
   const open = current.filter((entry) => !entry.paidOn);
   const paid = entries.filter((entry) => entry.paidOn).sort((a, b) => a.date.localeCompare(b.date));
@@ -94,7 +94,7 @@ export function billsPage(store, today) {
       ${current.length > 0 && html`<div><div class="progress"><b>${paidCount} de ${plural(current.length, "paga", "pagas")}</b>${open.length > 0 && html`<span>Faltam ${amount(total(open))}</span>`}</div>
         <div class="steps">${current.map((_, i) => html`<i class="${i < paidCount && "on"}"></i>`)}</div></div>`}
       ${open.length > 0 && html`<div>${open.map((entry) => openRow(entry, today))}</div>`}${shortRows("Próximas", later, today)}
-    </div><div class="stack">${shortRows("Pagas", paid, today)}${cardsSection(store)}</div></div>`;
+    </div><div>${shortRows("Pagas", paid, today)}</div></div>`;
 }
 
 function boletoRow({ bill, date }, today) {
@@ -144,7 +144,7 @@ export function balancePage(store, today) {
   const earned = incomes.length > 1 || hasOwners
     ? incomes.map((income) => linkRow(`entrada/${income.id}`, income.name, amount(income.cents), hasOwners ? ownerLine(store, income, day(income)) : `Entrada, ${day(income)}`, "wallet"))
     : incomes.map((income) => linkRow(`entrada/${income.id}`, "Entradas", amount(income.cents), `${income.name}, ${day(income)}`, "wallet"));
-  return html`<h1>Saldo e metas</h1><div class="split"><div class="stack">
+  return html`<h1>Saldo</h1><div class="split"><div class="stack">
       ${big(`${leftCents < 0 ? "Falta" : "Sobra"} em ${lower(month, today)}`, reais(Math.abs(leftCents)))}
       ${card([earned.length ? earned : linkRow("entrada", "Entradas", amount(0), "Nenhuma ainda", "wallet"),
         later.map((income) => linkRow(`entrada/${income.id}`, income.name, html`<span class="mute">${amount(income.cents)}</span>`, ownerLine(store, income, `Entra em ${longDate(income.date, today)}`), "wallet")),
@@ -154,8 +154,11 @@ export function balancePage(store, today) {
         unknownCents > 0 && row("Fatura paga", minus(unknownCents), "Compras que o app não conhece", "card"),
         split.length + splitNext.length > 0 && linkRow("compras", "Parcelas", minus(total(split)), nextSplit(total(split), total(splitNext), lower(addMonths(month, 1), today)), "list"),
         movedRow(moved)])}
-    </div><div class="stack">${vouchers.length > 0 && section("Vales", card(vouchers))}${boxesSection(store)}${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div></div>`;
+    </div>${vouchers.length > 0 && html`<div class="stack">${section("Vales", card(vouchers))}</div>`}</div>`;
 }
+
+export const savedPage = (store, today) => html`<h1>Guardado</h1><div class="split"><div class="stack">${boxesSection(store)}</div>
+  <div class="stack">${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div></div>`;
 
 const change = (now, before) => (now === before ? html`<span class="mute">Igual</span>`
   : now > before ? html`<span class="badge">Subiu ${reais(now - before)}</span>` : html`<span class="badge ok">Caiu ${reais(before - now)}</span>`);

@@ -2,7 +2,7 @@ import { choiceField, numberField } from "./fields.js";
 import { addMonths, dateIn, longDate, monthName, monthOf, MONTHS, reais } from "./format.js";
 import { html, icon } from "./html.js";
 import { creditCents, installmentsOf, invoiceMonth, invoicesIn } from "./installments.js";
-import { amount, big, card as box, head, linkRow, minus, section } from "./parts.js";
+import { amount, big, card as box, empty, head, linkRow, minus, section } from "./parts.js";
 import { ownerField, ownerLine, withOwner } from "./people.js";
 
 export const NOT_CREDIT = "Pix ou débito";
@@ -53,9 +53,12 @@ export const voucherPayment = (store, able, chosen) => able.length > 1 && sectio
 // The card of the last purchase that has one, since a house tends to repeat it.
 export const lastCard = (store) => store.card(store.purchases().find(({ card }) => store.card(card))?.card) ?? store.cards()[0];
 
-export const cardsSection = (store) => html`${store.cards().length > 0 && section("Cartões", box(store.cards().map((card) =>
-  linkRow(`cartao/${card.id}`, card.name, icon("next"), ownerLine(store, card, `Fecha dia ${card.closes}, vence dia ${card.due}`), "card"))))}
-  <button type="button" class="btn" data-go="cartao">Novo cartão</button>`;
+export function cardsPage(store) {
+  if (!store.cards().length) return html`<h1>Cartões</h1>${empty("Nenhum cartão ainda", "cartao", "Novo cartão")}`;
+  return html`<h1>Cartões</h1>${section("Cartões", box(store.cards().map((card) =>
+    linkRow(`cartao/${card.id}`, card.name, icon("next"), ownerLine(store, card, `Fecha dia ${card.closes}, vence dia ${card.due}`), "card"))))}
+    <button type="button" class="btn" data-go="cartao">Novo cartão</button>`;
+}
 
 export function invoiceOfToday({ closes, due }, today) {
   const date = dateIn(invoiceMonth({ closes, due }, today), due);

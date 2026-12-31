@@ -114,7 +114,7 @@ def case_home(page, url):
     expect(shown(page.get_by_role("img", name="Gasto acumulado"))).to_have_count(1)
     expect(page.get_by_role("heading", name="Para comprar")).to_be_hidden()
     expect(page.locator("#side")).to_be_hidden()
-    assert page.locator("#bar > *").all_inner_texts() == ["Início", "Compras", "Adicionar", "Casa", "Dinheiro"]
+    assert page.locator("#bar > *").all_inner_texts() == ["Início", "Gastos", "Adicionar", "Dinheiro", "Casa"]
     expect(page.locator("#bar .go")).to_have_css("color", "rgb(13, 14, 23)")
     page.locator("a.limits").click()
     expect(page.locator("h1")).to_have_text("Tetos")
@@ -177,12 +177,17 @@ def case_slide(page, url):
         page.wait_for_timeout(100)
         expect(now).to_have_text("Estoque")
     tab(page, "Dinheiro")
-    for name in ("Saldo", "Tetos", "Relatórios"):
+    expect(now).to_have_text("Saldo")
+    for name in ("Contas", "Cartões", "Guardado"):
         slide(300, -200)
         expect(now).to_have_text(name)
-    tab(page, "Compras")
+    tab(page, "Gastos")
+    for name in ("Tetos", "Relatórios"):
+        slide(300, -200)
+        expect(now).to_have_text(name)
+    tab(page, "Início")
     slide(300, -200)
-    expect(page.locator("h1")).to_have_text("Compras")
+    expect(page.locator("#bar [aria-current=page]")).to_have_text("Início")
 
 
 def case_desktop(page, url):
@@ -196,7 +201,7 @@ def case_desktop(page, url):
     shopping.get_by_role("button", name="Comprei: Sabão em pó").click()
     expect(shopping).not_to_contain_text("Sabão em pó")
     menu = page.locator("#side")
-    for name in ("Compras", "Estoque", "Lista de compras", "Contas", "Saldo e metas", "Tetos", "Relatórios", "Ajustes"):
+    for name in ("Compras", "Tetos", "Relatórios", "Saldo", "Contas", "Cartões", "Guardado", "Estoque", "Lista de compras", "Ajustes"):
         menu.get_by_role("link", name=name, exact=True).click()
         expect(page.locator("h1")).to_have_text(name)
         expect(menu.locator("[aria-current=page]")).to_have_text(name)
@@ -235,7 +240,7 @@ def case_more(page, url):
         page.keyboard.press("Tab")
         page.get_by_role("button", name="Salvar gasto").click()
         expect(page.locator("h1")).to_have_text("Início")
-    tab(page, "Compras")
+    tab(page, "Gastos")
     months, more = page.locator(".timeline"), page.get_by_role("button", name="Mostrar mais")
     expect(months).to_have_count(3)
     expect(page.locator("#toast")).to_be_empty(timeout=7000)
@@ -1389,7 +1394,7 @@ def case_expense(page, url):
 
 
 def case_purchases(page, url):
-    tab(page, "Compras")
+    tab(page, "Gastos")
     stops = page.locator("#purchases a.stop")
     everything = stops.count()
     check_sizes(page)
@@ -1432,7 +1437,7 @@ def case_opened(page, url):
     assert abs(before - month_total(page) - 180) <= 1
     page.get_by_role("button", name="Desfazer").click()
     assert month_total(page) == before
-    tab(page, "Compras")
+    tab(page, "Gastos")
     page.get_by_role("link", name="Feira").first.click()
     page.locator("#page button.row").click()
     expect(page.locator("#product").get_by_label("Produto", exact=True)).to_be_hidden()
@@ -1570,7 +1575,8 @@ def reais(locator):
 
 def case_bills(page, url):
     tab(page, "Dinheiro")
-    assert page.locator(".tabs a").all_inner_texts() == ["Contas", "Saldo", "Tetos", "Relatórios"]
+    assert page.locator(".tabs a").all_inner_texts() == ["Saldo", "Contas", "Cartões", "Guardado"]
+    page.locator(".tabs").get_by_role("link", name="Contas").click()
     expect(page.get_by_role("heading", name="Contas", exact=True)).to_have_css("clip-path", "none")
     due = page.locator(".progress .num")
     cents = lambda: int(re.sub(r"\D", "", due.inner_text())) if due.count() else 0
@@ -1750,6 +1756,7 @@ def case_boxes(page, url):
     page.goto(f"{url}#saldo")
     left = page.locator(".big")
     before = reais(left)
+    page.goto(f"{url}#caixinhas")
     for name, cents in (("Viagem", "240000"), ("Presentes", "0")):
         page.get_by_role("button", name="Nova caixinha").click()
         expect(page.get_by_label("Nome")).to_be_focused()
@@ -1757,10 +1764,13 @@ def case_boxes(page, url):
         page.get_by_label("Já guardado").fill(cents)
         check_sizes(page)
         page.get_by_role("button", name="Salvar").click()
-        expect(page.locator("h1")).to_have_text("Saldo e metas")
+        expect(page.locator("h1")).to_have_text("Guardado")
     expect(page.locator("#page .between", has_text="Caixinhas")).to_contain_text("2.400,00")
-    assert reais(left) == before
     check_sizes(page)
+    page.goto(f"{url}#saldo")
+    assert reais(left) == before
+    expect(page.locator("#page")).not_to_contain_text("Caixinhas")
+    page.goto(f"{url}#caixinhas")
 
     trip = page.locator("a.row", has_text="Viagem")
     trip.click()
@@ -1848,8 +1858,11 @@ def case_boxes(page, url):
     page.get_by_role("button", name="Salvar").click()
     expect(page.locator("h1")).to_have_text("Férias")
     page.get_by_role("button", name="Voltar").click()
+    expect(page.locator("h1")).to_have_text("Guardado")
+    page.goto(f"{url}#saldo")
     assert reais(left) == before - 150
     expect(page.locator("#page .row", has_text="Guardou 300,00 e resgatou 150,00")).to_contain_text("− 150,00")
+    page.goto(f"{url}#caixinhas")
 
     goal = page.locator("a.cap", has_text="Viagem")
     goal.click()
@@ -1863,13 +1876,15 @@ def case_boxes(page, url):
     expect(goal).to_contain_text("R$ 2.568 de R$ 6.000")
     page.locator("a.cap", has_text="Reserva").click()
     expect(page.locator(".keep", has_text="Férias")).to_contain_text("Na meta Viagem")
-    page.goto(f"{url}#saldo")
+    page.goto(f"{url}#caixinhas")
     page.locator("a.row", has_text="Férias").click()
     page.get_by_role("button", name="Mudar nome ou apagar").click()
     page.get_by_role("button", name="Apagar caixinha").click()
     expect(page.locator("#toast")).to_contain_text("Caixinha apagada: Férias")
-    expect(page.locator("h1")).to_have_text("Saldo e metas")
+    expect(page.locator("h1")).to_have_text("Guardado")
+    page.goto(f"{url}#saldo")
     assert reais(left) == before - 150, "what was put away stays in the month"
+    page.go_back()
     page.get_by_role("button", name="Desfazer").click()
     expect(page.locator("h1")).to_have_text("Férias")
 
@@ -2136,7 +2151,7 @@ def case_credit_card(page, url):
     page.locator("#payment-choice").click()
     expect(page.locator("#popup .option")).to_have_text(["Pix ou débito", "Dinheiro"])
     page.keyboard.press("Escape")
-    page.goto(f"{url}#contas")
+    page.goto(f"{url}#cartoes")
     page.get_by_role("button", name="Novo cartão").click()
     expect(page.get_by_label("Nome")).to_be_focused()
     page.keyboard.type("Dinheiro")
@@ -2209,7 +2224,7 @@ def case_credit_card(page, url):
     expect(page.locator(".big")).to_have_text("R$ 90")
     expect(page.get_by_role("button", name="Próxima fatura")).to_be_disabled()
     page.get_by_role("button", name="Voltar").click()
-    expect(page.locator("h1")).to_have_text("Saldo e metas")
+    expect(page.locator("h1")).to_have_text("Saldo")
 
     page.goto(f"{url}#compra/expense-10")
     saved, falls, chosen = section(page, "Pagamento"), page.locator("#falls"), page.locator("#payment-choice")
@@ -2510,7 +2525,7 @@ def check_gate_fit(width, height, page, url):
 
 
 def case_navigation(page, url):
-    tab(page, "Compras")
+    tab(page, "Gastos")
     add(page, "Lançar gasto")
     page.get_by_role("button", name="Voltar").click()
     expect(page.get_by_role("heading", name="Compras")).to_be_visible()
@@ -2525,14 +2540,14 @@ def case_back(page, url):
     expect(back).to_have_count(0)
     page.locator("#page").get_by_role("link", name=re.compile(r"^Contas \d+ contas")).click()
     expect(title).to_have_text("Contas")
-    expect(back).to_have_accessible_name("Voltar para Saldo e metas")
+    expect(back).to_have_accessible_name("Voltar para Saldo")
     page.get_by_role("link", name="Energia").click()
     expect(back).to_have_text("Contas")
     page.get_by_role("button", name="Salvar").click()
     expect(title).to_have_text("Contas")
-    expect(back).to_have_text("Saldo e metas")
+    expect(back).to_have_text("Saldo")
     back.click()
-    expect(title).to_have_text("Saldo e metas")
+    expect(title).to_have_text("Saldo")
     page.locator(".tabs").get_by_role("link", name="Contas").click()
     expect(title).to_have_text("Contas")
     expect(back).to_have_count(0)
@@ -2562,16 +2577,16 @@ def case_back_on_computer(page, url):
     page.goto(f"{url}#saldo")
     title, back = page.locator("h1"), shown(page.get_by_role("button", name="Voltar"))
     page.get_by_role("link", name="Entradas").click()
-    expect(back).to_have_text("Saldo e metas")
+    expect(back).to_have_text("Saldo")
     trail, name = back.bounding_box(), title.bounding_box()
     assert trail["x"] + trail["width"] < name["x"] and abs(trail["y"] + trail["height"] / 2 - name["y"] - name["height"] / 2) <= 1, "the way back and the title share a line"
     back.click()
     page.locator("#page").get_by_role("link", name=re.compile(r"^Contas \d+ contas")).click()
     assert back.bounding_box()["y"] < title.bounding_box()["y"]
     back.click()
-    expect(title).to_have_text("Saldo e metas")
+    expect(title).to_have_text("Saldo")
     menu = page.locator("#side")
-    assert menu.get_by_role("heading").all_inner_texts() == ["Casa", "Dinheiro"]
+    assert menu.get_by_role("heading").all_inner_texts() == ["Gastos", "Dinheiro", "Casa"]
     menu.get_by_role("link", name="Moonlight Finanças").click()
     expect(page.locator(".limits")).to_be_visible()
     page.goto(f"{url}#item/coffee")
@@ -2730,7 +2745,7 @@ def case_press(page, url):
     two_up, over_menu = "rgb(37, 42, 66)", "rgb(47, 54, 84)"
     pressed(page.locator("a.panel").first, two_up)
     pressed(page.locator(".latest a.row").first, two_up)
-    pressed(page.locator("#bar").get_by_role("link", name="Compras"), over_menu)
+    pressed(page.locator("#bar").get_by_role("link", name="Gastos"), over_menu)
     page.goto(f"{url}#contas")
     pressed(page.locator(".tabs a").nth(1), two_up)
     bill = page.locator(".row:has(> a)").first
@@ -2810,7 +2825,7 @@ def case_narrow(page, url):
     page.get_by_label("Valor em reais").fill("100,00")
     page.get_by_label("Nome").fill("Pneumoultramicroscopicossilicovulcanocon")
     page.get_by_role("button", name="Salvar").click()
-    expect(page.locator("h1")).to_have_text("Saldo e metas")
+    expect(page.locator("h1")).to_have_text("Guardado")
     assert page.evaluate(fits), "a long goal scrolls the page sideways"
     page.set_viewport_size({"width": 640, "height": 360})
     page.goto(f"{url}#ler")
