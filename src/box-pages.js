@@ -1,7 +1,7 @@
 import { dateField } from "./fields.js";
 import { longDate, money } from "./format.js";
 import { html, icon, tile } from "./html.js";
-import { amount, big, card, head, linkRow, minus, pictureOf, plus, row, section, sum } from "./parts.js";
+import { amount, big, card, flow, head, linkRow, minus, pictureOf, plus, row, section, sum } from "./parts.js";
 import { ownerField, ownerLine } from "./people.js";
 import { isFromBank, nameOfEntry } from "./statements.js";
 
@@ -22,7 +22,7 @@ export function movedRow({ putCents, takeCents }) {
   const parts = [putCents && `guardou ${money(putCents)}`, takeCents && `resgatou ${money(takeCents)}`].filter(Boolean);
   if (!parts.length) return null;
   const text = parts.join(" e ");
-  return row("Caixinhas", putCents < takeCents ? plus(takeCents - putCents) : minus(putCents - takeCents), text[0].toUpperCase() + text.slice(1), "box");
+  return row("Caixinhas", putCents < takeCents ? flow("take", takeCents - putCents) : flow("put", putCents - takeCents), text[0].toUpperCase() + text.slice(1), "box");
 }
 
 function moveRow({ id, kind, cents, date }, today) {

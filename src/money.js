@@ -1,5 +1,7 @@
 import { movedIn } from "./boxes.js";
-import { addDays, addMonths, dateIn, daysBetween, monthOf, monthsBetween } from "./format.js";
+import { addDays, addMonths, dateIn, daysBetween, daysInMonth, monthOf, monthsBetween } from "./format.js";
+import { invoicesIn, splitIn } from "./installments.js";
+import { plain } from "./names.js";
 import { isVoucher } from "./vouchers.js";
 
 const isPaid = (bill, month) => bill.paid.some((payment) => payment.month === month);
@@ -130,9 +132,38 @@ export function monthBalance({ bills, incomes, moves = [], spentCents, unknownCe
   const savedCents = own.filter(({ bill, paidOn }) => repeatOf(bill) === "year" && !(paidOn && monthOf(paidOn) < month))
     .reduce((all, { bill }) => all + yearShare(bill, month).savedCents, 0);
   return {
-    incomes: earned, incomeCents, billCount: own.length, billCents, savings, savingCents, savedCents, spentCents, putCents, takeCents,
+    incomes: earned, incomeCents, billCount: own.length, paidCount: own.filter(({ paidOn }) => paidOn).length, billCents, savings, savingCents, savedCents, spentCents, putCents, takeCents,
     leftCents: incomeCents - billCents + savedCents - savingCents - spentCents - unknownCents - putCents + takeCents
   };
+}
+
+// What is left of the month over the days still to come, today included, in whole reais.
+export function dailyPlan(leftCents, today) {
+  const lastDay = daysInMonth(monthOf(today));
+  const days = lastDay - Number(today.slice(8)) + 1;
+  return { days, lastDay, perDayCents: Math.max(0, Math.floor(leftCents / days / 100) * 100) };
+}
+
+// What a month to come already has to pay, counted the way its own balance will count it.
+export function committed({ bills, purchases, cards, unknownCents = 0, month }) {
+  const sum = (entries) => entries.reduce((all, { cents }) => all + cents, 0);
+  const balance = monthBalance({ bills, incomes: [], spentCents: 0, month });
+  const billCents = balance.billCents - balance.savedCents;
+  const invoiceCents = sum(invoicesIn(purchases, month, cards)) + unknownCents;
+  const splitCents = sum(splitIn(purchases, month, cards));
+  return { billCents, invoiceCents, splitCents, totalCents: billCents + invoiceCents + splitCents };
+}
+
+export const isReserve = ({ name }) => plain(name).split(/[^a-z]+/).some((word) => word === "reserva" || word === "emergencia");
+
+// How many months of expenses the money covers, rounded down to a tenth. Null until the last three months all have purchases.
+export function monthsCovered(cents, { bills, purchases }, today) {
+  const month = monthOf(today);
+  const spent = [-1, -2, -3].map((back) => purchases.filter(({ date }) => monthOf(date) === addMonths(month, back)).reduce((all, { totalCents }) => all + totalCents, 0));
+  if (spent.includes(0)) return null;
+  const { billCents } = monthBalance({ bills, incomes: [], spentCents: 0, month });
+  const monthlyCents = spent.reduce((all, each) => all + each) / 3 + billCents;
+  return Math.floor(cents * 10 / monthlyCents) / 10;
 }
 
 // How much to save per month, in whole reais, counting from next month to the last one.

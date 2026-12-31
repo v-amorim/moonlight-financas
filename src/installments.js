@@ -73,6 +73,13 @@ export function balanceSpent(purchases, month, cards = []) {
   return { spentCents: directCents + sum(installmentsIn(purchases, month, cards)), mealCents };
 }
 
+// The month's purchases that no invoice and no installment line shows.
+export function loosePurchases(purchases, month, cards) {
+  const charged = installmentsIn(purchases, month, cards).filter(({ count, purchase }) => count === 1 && !cards.some(({ id }) => id === purchase.card));
+  return purchases.filter((purchase) => charged.some((entry) => entry.purchase === purchase)
+    || (monthOf(purchase.date) === month && purchase.totalCents > creditCents(purchase) + mealCentsOf(purchase)));
+}
+
 export function upcoming(purchases, month, count) {
   return Array.from({ length: count }, (_, i) => {
     const ahead = addMonths(month, i + 1);

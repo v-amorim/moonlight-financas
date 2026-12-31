@@ -335,7 +335,7 @@ def case_receipt(page, url):
 def case_installments(page, url):
     """A note paid by credit card in three times takes one part from this month's balance and one from the next."""
     page.goto(f"{url}#saldo")
-    before = reais(page.locator(".big"))
+    before = reais(page.locator(".closing b"))
     expect(page.get_by_role("link", name="Parcelas")).to_have_count(0)
     add(page, "Ler nota")
     risen = page.locator("#page .row", has=page.locator(".up"))
@@ -363,7 +363,7 @@ def case_installments(page, url):
     parts = page.get_by_role("link", name="Parcelas")
     expect(parts).to_contain_text("− 60,00")
     expect(parts).to_contain_text("R$ 60 também em")
-    assert abs(before - 60 - reais(page.locator(".big"))) <= 1
+    assert abs(before - 60 - reais(page.locator(".closing b"))) <= 1
 
 
 def enter(page, url):
@@ -1081,10 +1081,11 @@ def case_statement(page, url):
     expect(page.get_by_role("button", name="Conferir o extrato")).to_have_count(0)
     assert month_total(page) - before == 230, "the same purchase was counted twice"
     section(page, "Últimas compras").get_by_role("link", name="Posto Avenida").click()
-    page.locator("#page .card .row").click()
+    expect(page.locator("#owner-choice")).to_have_text("Da casa")
+    page.locator("#page button.row").click()
     choose_category(page, "Lazer")
     page.get_by_role("button", name="Trocar categoria").click()
-    expect(page.locator("#page .card .row")).to_contain_text("Lazer")
+    expect(page.locator("#page button.row")).to_contain_text("Lazer")
     page.get_by_role("button", name="Apagar gasto").click()
     page.goto(f"{url}#inicio")
     assert month_total(page) - before == 80
@@ -1140,7 +1141,7 @@ def case_statement_boxes(page, url):
     # The app is a sample house that a reload would start again.
     page.clock.set_fixed_time("2026-12-20T12:00:00")
     page.goto(f"{url}#saldo")
-    before = reais(page.locator(".big"))
+    before = reais(page.locator(".closing b"))
     send_statement(page, draw_ofx(page, [(3, "-300.00", "Aplicacao RDB"), (2, "150.00", "Resgate RDB")]))
     expect(page.locator(".big")).to_have_text("2")
     section(page, "Para decidir").get_by_role("link").first.click()
@@ -1152,8 +1153,8 @@ def case_statement_boxes(page, url):
     page.get_by_role("button", name="Nenhuma").click()
     page.get_by_role("button", name="Salvar extrato").click()
     page.goto(f"{url}#saldo")
-    expect(page.locator("#page .row", has_text="Guardou 300,00 e resgatou 150,00")).to_contain_text("− 150,00")
-    assert reais(page.locator(".big")) == before - 150, "money taken back counts even out of the boxes"
+    expect(page.locator("#page .row", has_text="Guardou 300,00 e resgatou 150,00").locator(".put")).to_have_text("150,00guardado")
+    assert reais(page.locator(".closing b")) == before - 150, "money taken back counts even out of the boxes"
 
     page.goto(f"{url}#caixinhas")
     expect(page.locator("a.row", has_text="Viagem")).to_contain_text("300,00")
@@ -1179,7 +1180,7 @@ def case_statement_boxes(page, url):
     expect(page.locator("#toast")).to_contain_text("Fora das caixinhas")
     expect(page.locator(".big")).to_have_text("R$ 0,00")
     page.goto(f"{url}#saldo")
-    assert reais(page.locator(".big")) == before - 150, "in no box, but still set aside"
+    assert reais(page.locator(".closing b")) == before - 150, "in no box, but still set aside"
 
 
 def case_cdi(page, url):
@@ -1578,7 +1579,7 @@ def case_caps(page, url):
 
 
 def reais(locator):
-    return int(re.sub(r"\D", "", locator.inner_text()))
+    return int(re.sub(r"\D", "", locator.inner_text().split(",")[0]))
 
 
 def case_bills(page, url):
@@ -1625,7 +1626,7 @@ def case_yearly_bill(page, url):
     """A yearly bill for next month: half is set aside now and half is paid when it is due."""
     ahead = page.evaluate("(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1).toLocaleDateString('pt-BR', { month: 'long' }) })()").capitalize()
     page.goto(f"{url}#saldo")
-    before = reais(page.locator(".big"))
+    before = reais(page.locator(".closing b"))
     add(page, "Nova conta")
     page.keyboard.type("180000")
     page.get_by_label("Nome").fill("IPVA")
@@ -1640,7 +1641,7 @@ def case_yearly_bill(page, url):
     saving = page.get_by_role("link", name="Para guardar")
     expect(saving).to_contain_text(f"IPVA, em {ahead.lower()}")
     expect(saving).to_contain_text("900,00")
-    assert abs(before - 900 - reais(page.locator(".big"))) <= 1
+    assert abs(before - 900 - reais(page.locator(".closing b"))) <= 1
     saving.click()
     expect(page.locator("#yearMonth-choice")).to_have_text(ahead)
     choose(page, "Repete", "Em vezes")
@@ -1734,8 +1735,17 @@ def case_due(page, url):
 
 def case_balance(page, url):
     page.goto(f"{url}#saldo")
-    left = page.locator(".big")
+    left = page.locator(".closing b")
     before = reais(left)
+    for size in ((320, 640), (390, 844), (1280, 800)):
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        assert page.evaluate(FIT) == [], (size, page.evaluate(FIT))
+        assert page.locator(".equation").evaluate("e => e.scrollWidth <= e.clientWidth"), size
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.locator(".daily")).to_contain_text("Dá para gastar")
+    expect(page.locator("#page .row", has_text="Comprometido em")).to_contain_text("Contas")
+    spent = page.get_by_role("link", name="Contas").filter(has_text="saiu")
+    expect(spent.locator(".out svg")).to_have_css("color", "rgb(254, 141, 158)")
     page.get_by_role("link", name="Entradas").click()
     page.get_by_label("Valor em reais").fill("7.000,00")
     page.get_by_role("button", name="Salvar").click()
@@ -1748,6 +1758,7 @@ def case_balance(page, url):
     page.get_by_role("button", name="Salvar").click()
     assert reais(left) == before + 600
     expect(page.get_by_role("link", name="Salário")).to_be_visible()
+    page.goto(f"{url}#caixinhas")
     trip = page.locator("a.cap", has_text="Viagem")
     expect(trip).to_contain_text("Guardar R$ 515 por mês até")
     trip.click()
@@ -1762,7 +1773,7 @@ def case_balance(page, url):
 def case_boxes(page, url):
     """A box starts with what it holds; putting and taking change the balance, earning does not; and a goal adds up its boxes."""
     page.goto(f"{url}#saldo")
-    left = page.locator(".big")
+    left, total = page.locator(".closing b"), page.locator(".big")
     before = reais(left)
     page.goto(f"{url}#caixinhas")
     for name, cents in (("Viagem", "240000"), ("Presentes", "0")):
@@ -1782,7 +1793,7 @@ def case_boxes(page, url):
 
     trip = page.locator("a.row", has_text="Viagem")
     trip.click()
-    expect(left).to_have_text("R$ 2.400,00")
+    expect(total).to_have_text("R$ 2.400,00")
     check_sizes(page)
     dialog, save = page.locator("#move"), page.locator("#move .go")
     value = dialog.get_by_label("Valor do movimento em reais")
@@ -1818,7 +1829,7 @@ def case_boxes(page, url):
     value.fill("15000")
     expect(page.locator("#move-limit")).to_be_hidden()
     page.keyboard.press("Enter")
-    expect(left).to_have_text("R$ 2.568,20")
+    expect(total).to_have_text("R$ 2.568,20")
     moves = section(page, "Movimentos").locator(".row")
     expect(moves).to_have_count(4)
     check_sizes(page)
@@ -1840,15 +1851,15 @@ def case_boxes(page, url):
     value.fill("10000")
     save.click()
     expect(page.locator("#toast")).to_contain_text("Movimento salvo")
-    expect(left).to_have_text("R$ 2.618,20")
+    expect(total).to_have_text("R$ 2.618,20")
     expect(moves).to_have_count(4)
     page.get_by_role("button", name="Desfazer").click()
-    expect(left).to_have_text("R$ 2.568,20")
+    expect(total).to_have_text("R$ 2.568,20")
     moves.filter(has_text="Já estava guardado").click()
     expect(dialog.locator(".kinds")).to_be_hidden()
     value.fill("250000")
     page.keyboard.press("Enter")
-    expect(left).to_have_text("R$ 2.668,20")
+    expect(total).to_have_text("R$ 2.668,20")
     expect(moves.filter(has_text="Já estava guardado")).to_contain_text("2.500,00")
     page.get_by_role("button", name="Desfazer").click()
     moves.filter(has_text="Guardou").click()
@@ -1856,7 +1867,7 @@ def case_boxes(page, url):
     expect(page.locator("#toast")).to_contain_text("Movimento apagado")
     expect(moves).to_have_count(3)
     page.get_by_role("button", name="Desfazer").click()
-    expect(left).to_have_text("R$ 2.568,20")
+    expect(total).to_have_text("R$ 2.568,20")
     page.locator("#page").get_by_role("button", name="Guardar", exact=True).click()
     expect(remove).to_be_hidden()
     dialog.get_by_role("button", name="Fechar").click()
@@ -1869,7 +1880,7 @@ def case_boxes(page, url):
     expect(page.locator("h1")).to_have_text("Guardado")
     page.goto(f"{url}#saldo")
     assert reais(left) == before - 150
-    expect(page.locator("#page .row", has_text="Guardou 300,00 e resgatou 150,00")).to_contain_text("− 150,00")
+    expect(page.locator("#page .row", has_text="Guardou 300,00 e resgatou 150,00").locator(".put")).to_have_text("150,00guardado")
     page.goto(f"{url}#caixinhas")
 
     goal = page.locator("a.cap", has_text="Viagem")
@@ -1928,7 +1939,7 @@ def case_owners_and_vouchers(page, url):
     expect(page.locator("#toast")).to_contain_text("Já existe Ana")
 
     page.goto(f"{url}#saldo")
-    left = page.locator(".big")
+    left = page.locator(".closing b")
     before = reais(left)
     salary = page.locator("a.row", has_text="Salário")
     expect(salary).to_contain_text("Da casa, dia")
@@ -2195,7 +2206,7 @@ def case_credit_card(page, url):
         assert control.bounding_box()["height"] >= 40, control.inner_text()
 
     page.goto(f"{url}#saldo")
-    before = reais(page.locator(".big"))
+    before = reais(page.locator(".closing b"))
     page.goto(f"{url}#inicio")
     spent = month_total(page)
     add(page, "Lançar gasto")
@@ -2215,7 +2226,7 @@ def case_credit_card(page, url):
     page.get_by_role("button", name="Salvar gasto").click()
     assert month_total(page) == spent + 90, "the month's spending counts the day of the purchase"
     page.goto(f"{url}#saldo")
-    assert reais(page.locator(".big")) == before, "the balance waits for the invoice"
+    assert reais(page.locator(".closing b")) == before, "the balance waits for the invoice"
     check_sizes(page)
     add(page, "Lançar gasto")
     expect(pay).to_have_text("Azul")
@@ -2229,7 +2240,7 @@ def case_credit_card(page, url):
     check_sizes(page)
     page.get_by_role("button", name="Salvar R$ 180,00").click()
     page.goto(f"{url}#saldo")
-    assert reais(page.locator(".big")) == before
+    assert reais(page.locator(".closing b")) == before
     invoice = page.get_by_role("link", name="Fatura do Azul")
     expect(invoice).to_contain_text("Venceu dia 2")
     invoice.click()
@@ -2639,7 +2650,7 @@ def case_back(page, url):
     title, back = page.locator("h1"), shown(page.get_by_role("button", name="Voltar"))
     page.goto(f"{url}#saldo")
     expect(back).to_have_count(0)
-    page.locator("#page").get_by_role("link", name=re.compile(r"^Contas \d+ contas")).click()
+    page.locator("#page").get_by_role("link", name=re.compile(r"^Contas \d+ de \d+ paga")).click()
     expect(title).to_have_text("Contas")
     expect(back).to_have_accessible_name("Voltar para Saldo")
     page.get_by_role("link", name="Energia").click()
@@ -2682,7 +2693,7 @@ def case_back_on_computer(page, url):
     trail, name = back.bounding_box(), title.bounding_box()
     assert trail["x"] + trail["width"] < name["x"] and abs(trail["y"] + trail["height"] / 2 - name["y"] - name["height"] / 2) <= 1, "the way back and the title share a line"
     back.click()
-    page.locator("#page").get_by_role("link", name=re.compile(r"^Contas \d+ contas")).click()
+    page.locator("#page").get_by_role("link", name=re.compile(r"^Contas \d+ de \d+ paga")).click()
     assert back.bounding_box()["y"] < title.bounding_box()["y"]
     back.click()
     expect(title).to_have_text("Saldo")

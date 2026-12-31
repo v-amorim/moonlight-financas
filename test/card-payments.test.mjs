@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { balancePage } from "../src/money-pages.js";
+import { balancePage, savedPage } from "../src/money-pages.js";
+import { committed, dailyPlan, isReserve, monthBalance } from "../src/money.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { createStore } from "../src/store.js";
 
@@ -23,12 +24,93 @@ function house(...cards) {
   };
 }
 
+const centsOf = (text) => Number(text.replace(/\D/g, ""));
+const GOES = { in: 1, take: 1, out: -1, put: -1 };
+
+// The same balance, told three times on the page: the line that closes it, the sum above it and the list below.
+function drawnBalance(store, today = TODAY) {
+  const drawn = String(balancePage(store, today));
+  const [, label, value] = drawn.match(/class="closing"><span>([^<]*)<\/span><b class="num">R\$ ([\d.,]+)/);
+  const add = (found) => [...found].reduce((all, [, kind, cents]) => all + GOES[kind] * centsOf(cents), 0);
+  return {
+    drawn, label, left: centsOf(value) * (label.startsWith("Falta") ? -1 : 1),
+    summed: add(drawn.matchAll(/class="flow (\w+)"><svg.*?<\/svg>[^<]*<\/span><b class="num">([\d.,]+)/g)),
+    listed: add(drawn.matchAll(/class="flow (\w+) num">[^\d]*([\d.,]+)/g)),
+    perDay: centsOf(drawn.match(/<small>R\$<\/small>([\d.]+)/)[1])
+  };
+}
+
+test("the balance, the sum and the list always say the same, whatever moved the money", () => {
+  const { store, ids, spend, send } = house(["Azul", 1, 10], ["Verde", 25, 2]);
+  const agrees = (step) => {
+    const { left, summed, listed } = drawnBalance(store);
+    assert.deepEqual([summed, listed], [left, left], step);
+    return left;
+  };
+  agrees("the sample house");
+  spend("2026-11-20", 30001, { card: ids[0], installments: { count: 3 } });
+  spend("2026-12-05", 20000, { installments: { count: 3 } });
+  spend("2026-12-06", 5000, {});
+  agrees("invoices, installments and a plain purchase");
+  send(account(paid("2026-12-03", 150000)));
+  agrees("an invoice nobody knows");
+  store.saveIncome(undefined, { name: "Vale alimentação", cents: 60000, date: "2026-12-05", monthly: true }, TODAY, 41230);
+  spend("2026-12-07", 4000, { voucher: store.vouchers()[0].id });
+  assert.match(drawnBalance(store).drawn, /fora R\$ 40,00 pagos com vale/);
+  agrees("a voucher");
+  store.saveBill(undefined, { name: "IPVA", day: 15, cents: 180000, repeat: "year", from: "2027-02" }, TODAY);
+  store.saveIncome(undefined, { name: "Freela", cents: 90000, date: "2027-01-05", monthly: false }, TODAY);
+  assert.match(drawnBalance(store).drawn, /Para guardar[\s\S]*Entra em 5 de janeiro/);
+  const before = agrees("a yearly bill and an income still to come");
+  store.saveBox("", { name: "Viagem" }, { cents: 500000, date: "2026-11-30" });
+  store.saveMove({ box: store.boxes()[0].id,kind: "take", cents: 400000, date: "2026-12-10" });
+  assert.equal(agrees("more out of a box than into it") - before, 400000);
+  assert.match(drawnBalance(store).drawn, /Resgatou/);
+  spend("2026-12-08", 9000000, {});
+  assert.ok(agrees("spent past what came in") < 0);
+  const { label, perDay } = drawnBalance(store);
+  assert.deepEqual([label, perDay], ["Falta em dezembro", 0]);
+});
+
+test("what is left is split over the days to come, today included, in whole reais", () => {
+  const plan = (cents, today) => { const { days, perDayCents } = dailyPlan(cents, today); return [days, perDayCents]; };
+  assert.deepEqual(plan(343755, "2026-12-17"), [15, 22900]);
+  assert.deepEqual(plan(343755, "2026-12-31"), [1, 343700], "the last day has the whole of it");
+  assert.deepEqual(plan(99, "2026-12-31"), [1, 0]);
+  assert.deepEqual([plan(0, TODAY), plan(-5000, TODAY)], [[3, 0], [3, 0]]);
+  assert.match(drawnBalance(house().store, "2026-12-31").drawn, /por dia, só hoje/);
+});
+
+test("the next month's line counts each bill, invoice and installment once", () => {
+  const { store, ids, spend } = house(["Azul", 1, 10]);
+  const january = () => committed({ bills: store.bills(), purchases: store.purchases(), cards: store.cards(), unknownCents: store.unknownCardCents(JANUARY), month: JANUARY });
+  const { billCents } = january();
+  assert.equal(billCents, monthBalance({ bills: store.bills(), incomes: [], spentCents: 0, month: JANUARY }).billCents);
+  spend("2026-12-05", 30000, { card: ids[0], installments: { count: 3 } });
+  spend("2026-12-06", 20000, { installments: { count: 2 } });
+  spend("2026-12-07", 7000, {});
+  assert.deepEqual(january(), { billCents, invoiceCents: 10000, splitCents: 10000, totalCents: billCents + 20000 });
+  assert.match(drawnBalance(store).drawn, /Comprometido em janeiro<small>Contas [\d.,]+, faturas 100,00 e parcelas 100,00</);
+});
+
+test("the reserve says how many months it covers, once three months have purchases", () => {
+  const { store, spend } = house();
+  const cover = () => String(savedPage(store, TODAY)).match(/Cobre [^<]*/g);
+  spend("2026-11-05", 100000);
+  spend("2026-10-05", 200000);
+  assert.equal(cover(), null);
+  spend("2026-09-05", 300000);
+  const { billCents } = monthBalance({ bills: store.bills(), incomes: [], spentCents: 0, month: MONTH });
+  const months = Math.floor(5000000 / (200000 + billCents)) / 10;
+  assert.deepEqual(cover(), [`Cobre ${months.toLocaleString("pt-BR")} ${months < 2 ? "mês" : "meses"} de despesas`], "only the reserve, not the trip");
+  assert.deepEqual(["Fundo de Emergência", "Reserva", "Reservado", "Viagem"].map((name) => isReserve({ name })), [true, true, false, false]);
+});
+
 test("an invoice the app knows nothing of leaves the balance, in the month it was due", () => {
   const { store, send, unknown } = house();
-  const left = () => Number(String(balancePage(store, TODAY)).match(/class="big">R\$ ([\d.,]+)/)[1].replace(/\D/g, ""));
-  const before = left();
+  const before = drawnBalance(store).left;
   send(account(paid("2026-12-03", 150000), paid("2026-12-15", 65300)));
-  assert.deepEqual([unknown(MONTH, JANUARY), before - left()], [[215300, 0], 2153]);
+  assert.deepEqual([unknown(MONTH, JANUARY), before - drawnBalance(store).left], [[215300, 0], 215300]);
   assert.match(String(balancePage(store, TODAY)), /Fatura paga/);
   const early = house(["Azul", 25, 2]);
   early.send(account(paid("2026-12-30", 50000)));

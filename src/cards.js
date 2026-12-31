@@ -2,7 +2,7 @@ import { choiceField, numberField } from "./fields.js";
 import { addMonths, dateIn, daysBetween, dueName, longDate, money, monthName, monthOf, MONTHS, reais, shortDate } from "./format.js";
 import { html, icon } from "./html.js";
 import { creditCents, installmentsOf, invoiceMonth, invoicesIn } from "./installments.js";
-import { amount, big, card as box, empty, head, linkRow, minus, section, sum } from "./parts.js";
+import { amount, big, card as box, empty, flow, head, linkRow, section, sum } from "./parts.js";
 import { ownerField, ownerLine, withOwner } from "./people.js";
 
 export const NOT_CREDIT = "Pix ou débito";
@@ -117,7 +117,7 @@ export function cardForm(card, today, store) {
 const dueText = (date, today) => `${date < today ? "Venceu" : "Vence"} ${date === today ? "hoje" : `dia ${dayOf(date)}`}`;
 
 export const invoiceRows = (store, invoices, today) => invoices.map(({ card, date, cents }) =>
-  linkRow(`fatura/${card.id}`, `Fatura do ${card.name}`, minus(cents), ownerLine(store, card, dueText(date, today)), "card"));
+  linkRow(`fatura/${card.id}`, `Fatura do ${card.name}`, flow("out", cents), ownerLine(store, card, dueText(date, today)), "card"));
 
 // An invoice's address is its card, and its month when it is not this one.
 export function findInvoice(store, address = "") {

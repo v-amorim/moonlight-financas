@@ -16,6 +16,14 @@ export const section = (title, content) => html`<section><h2 class="sec">${title
 export const amount = (cents) => html`<span class="num">${money(cents)}</span>`;
 export const minus = (cents) => html`<span class="num">− ${money(cents)}</span>`;
 export const plus = (cents) => html`<span class="num">+ ${money(cents)}</span>`;
+const FLOWS = {
+  in: { mark: "+ ", picture: "flowIn", said: "entrou" },
+  out: { mark: "− ", picture: "flowOut", said: "saiu" },
+  put: { mark: "", picture: "flowPut", said: "guardado" },
+  take: { mark: "+ ", picture: "flowTake", said: "resgatado" }
+};
+export const flow = (kind, cents) => html`<span class="flow ${kind} num">${FLOWS[kind].mark}${money(cents)}${icon(FLOWS[kind].picture)}<span class="hidden">${FLOWS[kind].said}</span></span>`;
+export const flowWord = (kind, word) => html`<span class="flow ${kind}">${icon(FLOWS[kind].picture)}${word}</span>`;
 // The empty span takes the name of the page it leads to, which only the browser's history knows.
 export const backButton = (kind = "") => html`<button type="button" class="back ${kind}" data-back>${icon("back")}<span></span></button>`;
 export const head = (title) => html`<div class="head">${backButton()}<i aria-hidden="true">›</i><h1>${title}</h1></div>`;
