@@ -54,7 +54,7 @@ test("a Pix from one person of the house to the other is neither expense nor inc
   const named = open();
   for (const name of ["Ana", "Davi"]) named.savePerson("", { name });
   named.saveStatement(structuredClone(sent));
-  assert.deepEqual(counted(named), [1, 0, ["new"]]);
+  assert.deepEqual(counted(named), [0, 0, ["ask"]], "one statement alone asks, and counts nothing meanwhile");
   named.saveStatement(structuredClone(received));
   assert.deepEqual(counted(named), [0, 0, ["transfer", "transfer"]]);
 
@@ -71,9 +71,10 @@ test("a Pix from one person of the house to the other is neither expense nor inc
   assert.deepEqual(counted(told), [0, 0, ["transfer", "transfer"]], "said before the other statement came");
 
   const sorted = open();
-  for (const name of ["Ana", "Davi"]) sorted.savePerson("", { name });
   sorted.saveStatement(structuredClone(sent));
   sorted.changeLine(fromBank(sorted)[0].id, 0, { category: "Lazer" });
+  for (const name of ["Ana", "Davi"]) sorted.savePerson("", { name });
+  assert.deepEqual(counted(sorted), [1, 0, ["new"]], "a category given earlier is an answer");
   sorted.saveStatement(structuredClone(received));
   assert.deepEqual(counted(sorted), [0, 0, ["transfer", "transfer"]], "a category given earlier does not keep it an expense");
 });

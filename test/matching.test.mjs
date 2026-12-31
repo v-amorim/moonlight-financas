@@ -169,6 +169,19 @@ test("a transfer between the house's accounts is seen from both sides", () => {
   assert.deepEqual(pair("TRANSF ENTRE CONTAS", "TRANSF ENTRE CONTAS"), ["transfer", "transfer"]);
 });
 
+test("with one file only, a transfer that starts with the name of someone of the house asks", () => {
+  const alone = (cents, text, more = {}) => outcome(checking(line(DAY, cents, text)), { people: ["Ana", "Davi"], ...more });
+  assert.deepEqual(alone(-15000, "Pix enviado - DAVI LIMA"), ["ask maybe-transfer"]);
+  assert.deepEqual(alone(300000, "Pix recebido - ANA SOUZA"), ["ask maybe-transfer"]);
+  assert.deepEqual(alone(-15000, "Pix enviado - LEO DAVI LIMA"), ["new"]);
+  assert.deepEqual(alone(-15000, "Pix enviado - DAVI LIMA", { people: [] }), ["new"]);
+  assert.deepEqual(alone(-15000, "COMPRA DEB ANA MODAS"), ["new"]);
+  const accounts = checking(line(DAY, -15000, "Pix enviado - DAVI LIMA"));
+  const [row] = run(accounts, { people: ["Davi"] }).rows;
+  assert.deepEqual(alone(-15000, "Pix enviado - DAVI LIMA", { decisions: [decide(row, { status: "new" })] }), ["new"]);
+  assert.deepEqual(alone(-15000, "Pix enviado - DAVI LIMA", { decisions: [decide(row, row.candidates[0])] }), ["transfer"]);
+});
+
 test("paying a friend while another person is paid the same value asks instead of vanishing", () => {
   const accounts = [checking(line(DAY, -20000, "PIX ENVIADO LEO SOUZA")), other(line(DAY, 20000, "PIX RECEBIDO ANA SOUZA"))];
   const { rows } = run(accounts);

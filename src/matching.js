@@ -380,6 +380,11 @@ function isOwnTransfer(debit, credit, people) {
   return sides.every((line) => people.some((person) => samePerson(person, line.text)));
 }
 
+function startsWithName(text, person) {
+  const [name, words] = [ownerWords(person), ownerWords(text)];
+  return name.length > 0 && name.every((word, i) => words[i] === word);
+}
+
 function pairDays(debit, credit) {
   const days = daysBetween(debit.date, credit.date);
   return debit.cents === credit.cents && days >= -EARLY_DAYS && days <= ACCOUNT_LATE_DAYS ? Math.abs(days) : null;
@@ -477,7 +482,11 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
       ask(debit, "maybe-transfer", [entryCandidate("transfer", edge.col, edge)]);
       ask(edge.col, "maybe-transfer", [entryCandidate("transfer", debit, edge)]);
     }
-    for (const line of [...debits, ...credits]) if (isOpen(line) && !pending.has(line) && isInvestment(line)) result.set(line, { status: "transfer", counterpart: null });
+    for (const line of [...debits, ...credits].filter((each) => isOpen(each) && !pending.has(each))) {
+      if (isInvestment(line)) result.set(line, { status: "transfer", counterpart: null });
+      // The other account's file may never come, and a first name is shared by strangers, so it only asks.
+      else if (!line.decision && !known.has(line) && people.some((person) => startsWithName(line.text, person))) ask(line, "maybe-transfer", [{ status: "transfer" }]);
+    }
   }
 
   function markRefunds() {
