@@ -83,7 +83,7 @@ export function categoryPage(store, category, today) {
 export function billsPage(store, today) {
   const month = monthOf(today);
   const entries = listBills(store.bills(), today);
-  const title = html`<div class="heading"><h1>Contas</h1><span class="mute">${monthName(month, today)}</span></div>`;
+  const title = html`<div class="title"><h1>Contas</h1><span>${monthName(month, today)}</span></div>`;
   if (!entries.length) return html`${title}${empty("Nenhuma conta ainda", "conta", "Nova conta")}`;
   const current = entries.filter((entry) => entry.month <= month);
   const open = current.filter((entry) => !entry.paidOn);

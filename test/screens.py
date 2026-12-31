@@ -91,7 +91,7 @@ def check_fit(width, height, page, url):
     expect(page.get_by_role("button", name="Salvar R$")).to_be_visible()
     page.evaluate("""key => { const notes = JSON.parse(localStorage.getItem("moonlight-financas:notes"));
       localStorage.setItem("moonlight-financas:notes", JSON.stringify([...notes, { key, readAt: "2026-01-15T21:42:00Z", status: "refused", error: "rejected", detail: "QR Code inválido ou nota inexistente na base de dados" }])); }""", OTHER_KEY)
-    for name in ("inicio", "compras", "estoque", "ler", f"ler/{OTHER_KEY}", "chave", f"nota/{KEY}", "gasto", "tetos", "ajustes", "lista", "contas", "saldo", "relatorios", "conta", "conta/rent", "entrada", "meta/trip", "compra/visit-9", "item/coffee", "item/rice"):
+    for name in ("inicio", "compras", "estoque", "ler", f"ler/{OTHER_KEY}", "chave", f"nota/{KEY}", "gasto", "tetos", "ajustes", "lista", "contas", "saldo", "cartoes", "caixinhas", "relatorios", "conta", "conta/rent", "entrada", "meta/trip", "compra/visit-9", "item/coffee", "item/rice"):
         page.goto(f"{url}#{name}")
         page.reload()
         assert page.evaluate(FIT) == [], (width, name, page.evaluate(FIT))
@@ -128,6 +128,13 @@ def case_tabs(page, url):
     expect(page.locator("#list-total")).to_be_visible()
     expect(tabs.locator("[aria-current=page]")).to_have_text("Lista")
     expect(page.locator("#bar [aria-current=page]")).to_have_text("Casa")
+    for width in (320, 360, 389, 390):
+        page.set_viewport_size({"width": width, "height": 640})
+        for name in ("Gastos", "Dinheiro", "Casa"):
+            tab(page, name)
+            expect(tabs.locator("a > svg")).to_have_count(tabs.locator("a").count())
+            assert tabs.evaluate("e => e.scrollWidth <= e.clientWidth"), (width, name, "a tab is cut")
+            assert tabs.locator("[aria-current]").evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(37, 42, 66)"
     page.set_viewport_size({"width": 1280, "height": 800})
     expect(tabs).to_be_hidden()
 
@@ -1145,10 +1152,11 @@ def case_statement_boxes(page, url):
     page.get_by_role("button", name="Nenhuma").click()
     page.get_by_role("button", name="Salvar extrato").click()
     page.goto(f"{url}#saldo")
-    expect(page.locator("a.row", has_text="Viagem")).to_contain_text("300,00")
     expect(page.locator("#page .row", has_text="Guardou 300,00 e resgatou 150,00")).to_contain_text("− 150,00")
     assert reais(page.locator(".big")) == before - 150, "money taken back counts even out of the boxes"
 
+    page.goto(f"{url}#caixinhas")
+    expect(page.locator("a.row", has_text="Viagem")).to_contain_text("300,00")
     page.locator("a.row", has_text="Viagem").click()
     told, dialog = page.locator("#page .card .row"), page.locator("#which")
     expect(told).to_contain_text("do extrato")
@@ -1732,7 +1740,7 @@ def case_balance(page, url):
     page.get_by_label("Valor em reais").fill("7.000,00")
     page.get_by_role("button", name="Salvar").click()
     assert reais(left) == before + 500
-    add(page, "Nova entrada")
+    add(page, "Entrada ou vale")
     page.keyboard.type("10000")
     expect(page.get_by_label("Nome")).to_be_hidden()
     choose(page, "Tipo", "Outra")
@@ -1933,7 +1941,7 @@ def case_owners_and_vouchers(page, url):
 
     held = page.get_by_label("Saldo hoje")
     for owner, cents in (("Ana", "41230"), ("Davi", "10000")):
-        add(page, "Nova entrada")
+        add(page, "Entrada ou vale")
         page.keyboard.type("60000")
         expect(held).to_be_hidden()
         choose(page, "Tipo", "Vale alimentação")
@@ -1947,7 +1955,7 @@ def case_owners_and_vouchers(page, url):
     expect(vales.locator(".row", has_text="Ana")).to_contain_text("412,30")
     assert reais(left) == before
     check_sizes(page)
-    add(page, "Nova entrada")
+    add(page, "Entrada ou vale")
     page.keyboard.type("100")
     choose(page, "Tipo", "Vale alimentação")
     choose(page, "De quem", "Ana")
@@ -1955,7 +1963,7 @@ def case_owners_and_vouchers(page, url):
     expect(page.locator("#toast")).to_contain_text("Já existe Vale alimentação, Ana")
 
     page.goto(f"{url}#saldo")
-    add(page, "Nova entrada")
+    add(page, "Entrada ou vale")
     page.keyboard.type("5000")
     choose(page, "Tipo", "Hora extra")
     page.locator(".kinds").first.get_by_text("Só uma vez").click()
@@ -2132,7 +2140,7 @@ def case_new_person_from_form(page, url):
     expect(owner).to_have_text("Caio")
 
     page.goto(f"{url}#saldo")
-    add(page, "Nova entrada")
+    add(page, "Entrada ou vale")
     page.keyboard.type("60000")
     page.locator(".kinds").first.get_by_text("Só uma vez").click()
     choose(page, "Tipo", "Vale alimentação")
@@ -2301,7 +2309,7 @@ def case_reports(page, url):
     add(page, "Lançar gasto")
     page.keyboard.type("50000")
     page.get_by_role("button", name="Salvar gasto").click()
-    tab(page, "Dinheiro")
+    tab(page, "Gastos")
     page.locator(".tabs").get_by_role("link", name="Relatórios").click()
     assert page.locator(".bars").get_attribute("aria-label") != before
     expect(page.locator("main")).to_contain_text("Os dois meses até o dia")
@@ -2501,7 +2509,7 @@ def case_two_devices(page, url):
     sign_in(page, "ana")
     page.get_by_label("Senha da casa").fill(HOUSE)
     page.get_by_role("button", name="Criar senha").click()
-    add(page, "Nova entrada")
+    add(page, "Entrada ou vale")
     page.keyboard.type("500000")
     page.get_by_role("button", name="Salvar").click()
     other = page.context.new_page()
@@ -2561,6 +2569,31 @@ def case_navigation(page, url):
     page.get_by_role("button", name="Adicionar").click()
     page.mouse.click(195, 100)
     expect(page.locator("#add")).to_be_hidden()
+
+    page.get_by_role("button", name="Adicionar").click()
+    actions = page.locator("#add .btn")
+    assert actions.all_inner_texts() == ["Ler nota", "Lançar gasto", "Enviar extrato", "Nova conta", "Novo cartão", "Entrada ou vale", "Nova caixinha", "Nova meta", "Nova pessoa"]
+    expect(actions.first).to_be_focused()
+    for width, height in ((320, 568), *SIZES):
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate("[...document.querySelectorAll('#add .btn')].every(e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight)"), width
+        assert all(inside(page, action) for action in actions.all()), width
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.keyboard.press("Escape")
+    for name, title in (("Nova conta", "Nova conta"), ("Novo cartão", "Novo cartão"), ("Entrada ou vale", "Nova entrada"), ("Nova caixinha", "Nova caixinha"), ("Nova meta", "Nova meta")):
+        add(page, name)
+        expect(page.locator("h1")).to_have_text(title)
+        page.get_by_role("button", name="Voltar").click()
+
+    add(page, "Nova pessoa")
+    page.keyboard.type("Ana")
+    page.get_by_role("button", name="Salvar").click()
+    expect(page.locator("h1")).to_have_text("Compras")
+    page.goto(f"{url}#gasto")
+    page.locator("#owner-choice").click()
+    page.get_by_role("option", name="Nova pessoa").click()
+    page.get_by_role("button", name="Voltar").click()
+    expect(page.locator("#owner-choice")).to_have_text("Da casa")
 
 
 def case_back(page, url):

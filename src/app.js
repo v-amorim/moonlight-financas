@@ -17,7 +17,7 @@ import { balancePage, billForm, billsPage, boletoPage, categoryOf, categoryPage,
 import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentName, parentOf, side, tabs } from "./nav.js";
 import { endOpening, startOpening } from "./opening.js";
-import { backButton, card } from "./parts.js";
+import { backButton, card, section } from "./parts.js";
 import { HOUSE, ownerCard, ownerNamed, ownerNames, ownerSign, personForm } from "./people.js";
 import { lacksItems, pricePage, purchasePage, samePage } from "./purchase.js";
 import { startReader } from "./reader.js";
@@ -190,6 +190,7 @@ function showPage() {
 
 // The page's place in the history keeps what was typed until the way back from the new person.
 function addPerson() {
+  newPerson = null;
   const form = $("#page form");
   history.replaceState({ ...history.state, typed: form ? typedIn(form) : [] }, "");
   go("pessoa");
@@ -1020,9 +1021,11 @@ document.addEventListener("change", ({ target }) => {
 });
 
 $("#return .go").innerHTML = html`${icon("date")}Pôr no calendário do celular`;
-const adding = [["ler", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["", "file", "Enviar extrato"], ["conta", "bill", "Nova conta"], ["entrada", "wallet", "Nova entrada"], ["meta", "goal", "Nova meta"]];
-$("#add .stack").innerHTML = html`${adding.map(([page, picture, name], i) =>
-  html`<button type="button" class="btn" ${page ? html`data-go="${page}"` : "data-statement"} ${i === 0 && "autofocus"}>${icon(picture)}${name}</button>`)}`;
+const entering = [["ler", "scan", "Ler nota"], ["gasto", "pen", "Lançar gasto"], ["", "file", "Enviar extrato"]];
+const settingUp = [["conta", "bill", "Nova conta"], ["cartao", "card", "Novo cartão"], ["entrada", "wallet", "Entrada ou vale"], ["caixinha", "safe", "Nova caixinha"], ["meta", "goal", "Nova meta"], ["pessoa", "person", "Nova pessoa"]];
+const addButtons = (entries) => entries.map(([page, picture, name]) =>
+  html`<button type="button" class="btn" ${page ? html`data-go="${page}"` : "data-statement"} ${page === "ler" && "autofocus"}>${icon(picture)}${name}</button>`);
+$("#add .stack").innerHTML = html`<div class="enter">${addButtons(entering)}</div>${section("Cadastrar", html`<div class="set-up">${addButtons(settingUp)}</div>`)}`;
 for (const cross of document.querySelectorAll(".cross")) cross.innerHTML = icon("close");
 // Never on the development address, where a kept copy would hide the newest edit.
 if (location.protocol === "https:") navigator.serviceWorker.register("sw.js");

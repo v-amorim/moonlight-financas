@@ -39,7 +39,6 @@ export function startSlide(draw) {
     const inside = slide.side > 0 ? Math.min(0, across) : Math.max(0, across);
     slide.across = Math.max(-innerWidth, Math.min(innerWidth, inside));
     root.style.setProperty("--slide", `${slide.across}px`);
-    root.style.setProperty("--slid", -slide.across / innerWidth);
     slide.link.classList.toggle("near", Math.abs(slide.across) > innerWidth / 2);
   }
 
@@ -50,7 +49,6 @@ export function startSlide(draw) {
     link.classList.remove("near");
     root.classList.remove("sliding", "landing");
     root.style.removeProperty("--slide");
-    root.style.removeProperty("--slid");
     $("#page .foot")?.removeAttribute("style");
   }
 
