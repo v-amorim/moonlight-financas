@@ -8,7 +8,7 @@ import { fromDocuments } from "./documents.js";
 import { returnDeadline, returnEvent } from "./deadlines.js";
 import { choiceField, numberField, REPEATS } from "./fields.js";
 import { connect } from "./firebase.js";
-import { dateIn, localToday, longDate, money, monthOf, MONTHS, weekdayDate } from "./format.js";
+import { dateIn, localToday, longDate, money, monthOf, MONTHS, weekdayDate, wholeReais } from "./format.js";
 import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
 import { itemCost, priceRises } from "./insights.js";
@@ -546,6 +546,31 @@ function askPaid(name, cents, pay) {
   input.setSelectionRange(input.value.length, input.value.length);
 }
 
+function fitCap(input) {
+  input.style.width = `${(input.value || input.placeholder).length}ch`;
+}
+
+function askCap(name) {
+  const dialog = $("#cap");
+  const input = $("#cap [name=cap]");
+  const cap = store.caps()[name];
+  $("#cap-title").textContent = `Teto de ${name}`;
+  input.value = cap ? wholeReais(cap) : "";
+  fitCap(input);
+  dialog.returnValue = "";
+  dialog.onclose = () => {
+    if (dialog.returnValue !== "save") return;
+    const typed = digitsOf(input.value) * 100;
+    // Read again, since the other device may have changed a cap while this one was typed.
+    const { [name]: _, ...others } = store.caps();
+    store.saveCaps(typed ? { ...others, [name]: typed } : others);
+    render();
+    toast(typed ? `Teto salvo: ${name}` : `Sem teto: ${name}`);
+  };
+  dialog.showModal();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
 const readMove = () => {
   const fields = new FormData($("#move .stack"));
   return { kind: fields.get("kind") ?? "start", cents: digitsOf(fields.get("value")), date: fields.get("date") };
@@ -806,6 +831,7 @@ const ACTIONS = {
   askAgain,
   leaveNote,
   pay: payBill,
+  cap: askCap,
   move: openMove,
   correct: correctMove,
   unpay: unpayBill,
@@ -863,9 +889,10 @@ document.addEventListener("input", ({ target }) => {
   } else if (target.id === "product-name") {
     const known = store.findProduct(target.value);
     if (known) setValue($("#product [name=category]"), known.category);
-  } else if (target.form?.id === "caps") {
-    const value = digitsOf(target.value);
+  } else if (target.name === "cap") {
+    const value = Math.min(digitsOf(target.value), 999999);
     target.value = value ? value.toLocaleString("pt-BR") : "";
+    fitCap(target);
   }
 });
 
@@ -921,10 +948,6 @@ document.addEventListener("submit", (event) => {
     render();
     $("#list [name=item]").focus();
     toast(undoAdd ? `${name}: na lista` : `${name} já está na lista`, undoAdd);
-  } else {
-    store.saveCaps(Object.fromEntries([...fields].filter(([, value]) => value).map(([name, value]) => [name, digitsOf(value) * 100])));
-    go("inicio", { replace: true });
-    toast("Tetos salvos");
   }
 });
 

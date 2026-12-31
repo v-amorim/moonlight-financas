@@ -166,16 +166,6 @@ def case_slide(page, url):
     release()
     expect(now).to_have_text("Estoque")
     assert left(content) == before, "a short drag goes back"
-    page.goto(f"{url}#tetos")
-    foot = page.locator("#page .foot")
-    rest = foot.bounding_box()
-    drag(300, 120)
-    held = foot.bounding_box()
-    assert abs(held["x"] - rest["x"] - 120) < 2 and abs(held["y"] - rest["y"]) < 2 and held["width"] == rest["width"], (rest, held)
-    page.wait_for_timeout(150)
-    release()
-    assert foot.bounding_box() == rest
-    tab(page, "Casa")
     slide(300, -200)
     expect(now).to_have_text("Lista")
     slide(300, -200)
@@ -226,7 +216,7 @@ def case_tablet(page, url):
     expect(shown(page.get_by_role("img", name="Gasto acumulado"))).to_have_count(1)
     expect(page.locator("#side")).to_be_hidden()
     assert box(page.locator("#bar"))["width"] == 432
-    page.goto(f"{url}#tetos")
+    page.goto(f"{url}#gasto")
     expect(page.locator(".foot")).to_have_css("position", "static")
     page.goto(f"{url}#ajustes")
     page.get_by_role("switch").check()
@@ -260,6 +250,14 @@ def case_more(page, url):
     expect(page.locator("#purchases")).to_contain_text("Loja 02")
 
 
+def set_cap(page, name, value):
+    page.locator(f'[data-cap="{name}"]').click()
+    expect(page.locator("#cap h2")).to_have_text(f"Teto de {name}")
+    page.get_by_label("Teto do mês em reais").fill(value)
+    page.get_by_role("button", name="Salvar teto").click()
+    expect(page.locator("#cap")).to_be_hidden()
+
+
 def case_moon(page, url):
     expect(page.locator(".sky")).to_have_count(0)
     page.get_by_role("link", name="Ajustes").click()
@@ -273,14 +271,16 @@ def case_moon(page, url):
     expect(page.locator(".chart")).to_have_count(0)
     expect(shown(page.locator(".limits .cap"))).to_have_count(4)
     page.goto(f"{url}#tetos")
-    for name in ("Mercado", "Comidas e lanches", "Limpeza", "Higiene"):
-        page.get_by_label(f"Teto de {name}").fill("1")
-    page.get_by_role("button", name="Salvar tetos").click()
+    names = ("Mercado", "Comidas e lanches", "Limpeza", "Higiene")
+    for name in names:
+        set_cap(page, name, "1")
+    page.goto(f"{url}#inicio")
     expect(page.locator(".sky")).to_contain_text("acima do teto")
     page.goto(f"{url}#tetos")
-    for cap in page.locator("#caps input").all():
-        cap.fill("")
-    page.get_by_role("button", name="Salvar tetos").click()
+    for name in names:
+        set_cap(page, name, "")
+    expect(page.locator(".usage")).to_have_count(0)
+    page.goto(f"{url}#inicio")
     expect(page.locator(".limits")).to_contain_text("Definir tetos")
     expect(page.locator(".sky .moon")).to_be_visible()
     expect(page.locator(".sky")).to_contain_text("Gasto em")
@@ -1512,11 +1512,44 @@ def case_stock(page, url):
 
 def case_caps(page, url):
     page.goto(f"{url}#tetos")
-    page.get_by_label("Teto de Higiene").fill("1000")
-    expect(page.get_by_label("Teto de Higiene")).to_have_value("1.000")
-    page.get_by_label("Teto de Comidas e lanches").fill("")
-    page.get_by_label("Teto de Casa").fill("80")
-    page.get_by_role("button", name="Salvar tetos").click()
+    expect(page.locator("h1")).to_be_visible()
+    expect(page.locator(".title")).to_contain_text(re.compile(r"\d+ dias? com hoje"))
+    bars = page.locator(".usage")
+    expect(bars).to_have_count(4)
+    shares = []
+    for bar in bars.all():
+        spent, cap = (int(value.replace(".", "")) for value in bar.locator("small").inner_text().split(" de "))
+        rest = bar.locator(".facts > :last-child")
+        left = -reais(rest) if "Passou" in rest.inner_text() else reais(rest)
+        assert spent + left == cap, "the numbers of a cap must add up"
+        expect(bar.locator(".past")).to_have_count(1 if left < 0 else 0)
+        shares.append(spent / cap)
+    assert shares == sorted(shares, reverse=True), "the cap closest to its end comes first"
+    for width in (320, 390, 820, 1280):
+        page.set_viewport_size({"width": width, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.usage .facts')].every((e) => e.scrollWidth <= e.clientWidth)"), (width, "a cap is cut")
+    first, second = (page.locator(f".split > :nth-child({place})").bounding_box() for place in (1, 2))
+    assert first["x"] + first["width"] <= second["x"], "two columns on a computer"
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator('[data-cap="Higiene"]').click()
+    typed = page.get_by_label("Teto do mês em reais")
+    expect(typed).to_be_focused()
+    typed.fill("1000")
+    expect(typed).to_have_value("1.000")
+    page.get_by_role("button", name="Salvar teto").click()
+    expect(page.locator('.usage[data-cap="Higiene"]')).to_contain_text("de 1.000")
+    expect(page.locator('[data-cap="Higiene"]')).to_be_focused()
+    page.locator('[data-cap="Higiene"]').click()
+    typed.fill("5")
+    page.locator("#cap").get_by_role("button", name="Fechar").click()
+    expect(page.locator('.usage[data-cap="Higiene"]')).to_contain_text("de 1.000")
+    set_cap(page, "Comidas e lanches", "")
+    expect(page.locator('.row[data-cap="Comidas e lanches"]')).to_contain_text("sem teto")
+    home = page.locator('[data-cap="Casa"]')
+    if not home.is_visible():
+        page.get_by_text("Mais categorias").click()
+    set_cap(page, "Casa", "80")
+    page.goto(f"{url}#inicio")
     caps = page.locator(".limits")
     expect(caps).to_contain_text("Casa")
     expect(caps).not_to_contain_text("Comidas e lanches")
@@ -2771,10 +2804,10 @@ def case_narrow(page, url):
     for name in ("Foto ou arquivo", "Digitar chave"):
         assert inside(page, shown(page.get_by_role("button", name=name))), (name, "is cut on a short screen")
     page.set_viewport_size({"width": 390, "height": 844})
-    page.goto(f"{url}#tetos")
+    page.goto(f"{url}#gasto")
     page.evaluate("document.querySelector('#toast').innerHTML = '<span>x</span>'; document.querySelector('#toast').classList.add('on')")
-    toast, save = page.locator("#toast").bounding_box(), page.get_by_role("button", name="Salvar tetos").bounding_box()
-    assert toast["y"] + toast["height"] <= save["y"], "the notice covers Salvar tetos"
+    toast, save = page.locator("#toast").bounding_box(), page.get_by_role("button", name="Salvar gasto").bounding_box()
+    assert toast["y"] + toast["height"] <= save["y"], "the notice covers Salvar gasto"
 
 
 def case_cannot_start(page, url):

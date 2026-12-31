@@ -65,6 +65,14 @@
   </form>
 </dialog>
 
+<dialog id="cap" aria-labelledby="cap-title">
+  <form method="dialog" class="titled"><h2 id="cap-title"></h2><button class="cross" aria-label="Fechar"></button></form>
+  <form method="dialog" class="stack">
+    <label class="value"><span>R$</span><input name="cap" inputmode="numeric" autocomplete="off" autofocus placeholder="Sem teto" aria-label="Teto do mês em reais"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg></label>
+    <button class="btn go" value="save">Salvar teto</button>
+  </form>
+</dialog>
+
 <dialog id="move" aria-labelledby="move-title">
   <form method="dialog" class="titled"><h2 id="move-title"></h2><button class="cross" aria-label="Fechar"></button></form>
   <form method="dialog" class="stack">

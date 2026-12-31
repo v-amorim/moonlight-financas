@@ -20,7 +20,8 @@ export function localToday(now = new Date()) {
 }
 
 export const money = (cents) => (cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const reais = (cents) => `R$ ${Math.round(cents / 100).toLocaleString("pt-BR")}`;
+export const wholeReais = (cents) => Math.round(cents / 100).toLocaleString("pt-BR");
+export const reais = (cents) => `R$ ${wholeReais(cents)}`;
 
 export const shortDate = (date) => `${date.slice(8)}/${date.slice(5, 7)}`;
 

@@ -3,7 +3,7 @@ import { CATEGORIES } from "./categories.js";
 import { monthChart, moon, runningTotals, stars } from "./charts.js";
 import { awaiting } from "./deadlines.js";
 import { choiceField, dateField } from "./fields.js";
-import { dateIn, dayName, daysLeft, endsIn, longDate, money, monthName, monthOf, onDay, reais, shortDate, sizeText } from "./format.js";
+import { dateIn, dayName, daysInMonth, daysLeft, endsIn, longDate, money, monthName, monthOf, onDay, reais, shortDate, sizeText, wholeReais } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { creditCents } from "./installments.js";
 import { describeKey } from "./key.js";
@@ -204,15 +204,37 @@ export function expensePage(store, today, key, payment) {
     </form>`;
 }
 
+const roundReais = (cents) => Math.round(cents / 100) * 100;
+
+function capBar({ name, spent, cap }) {
+  // What is left comes from the rounded values, so the three numbers on screen add up.
+  const left = roundReais(cap) - roundReais(spent);
+  return html`<button type="button" class="usage" data-cap="${name}"><span class="facts"><span>${name}</span> <small class="num">${wholeReais(spent)} de ${wholeReais(cap)}</small> ${left < 0
+    ? html`<span class="badge num">Passou ${reais(-left)}</span>`
+    : html`<b class="num">Restam ${reais(left)}</b>`}</span>
+    <span class="fill">${left < 0
+      ? html`<i style="width:${cap / spent * 100}%"></i><i class="past"></i>`
+      : html`<i style="width:${Math.min(100, spent / cap * 100)}%"></i>`}</span></button>`;
+}
+
+const uncappedRow = ({ name, spent }) => html`<button type="button" class="row" data-cap="${name}"><span>${name}${spent > 0 && html`, sem teto <small>Gastou ${reais(spent)}</small>`}</span> <span class="btn small">Pôr teto</span></button>`;
+
 export function capsPage(store, today) {
-  const spent = store.spent(monthOf(today));
+  const month = monthOf(today);
+  const spending = store.spent(month);
   const caps = store.caps();
-  return html`<h1>Tetos</h1>
-    <form id="caps" class="stack">
-      <div class="card">${CATEGORIES.map((name) => html`<label class="row">${tile(name)}<span>${name}<small>Gastou ${reais(spent[name] ?? 0)}</small></span>
-        <input name="${name}" class="well" inputmode="numeric" autocomplete="off" placeholder="Sem teto" aria-label="Teto de ${name} em reais" value="${caps[name] && Math.round(caps[name] / 100).toLocaleString("pt-BR")}"></label>`)}</div>
-      <div class="foot"><button class="btn go">Salvar tetos</button></div>
-    </form>`;
+  const categories = CATEGORIES.map((name) => ({ name, spent: spending[name] ?? 0, cap: caps[name] }));
+  const capped = categories.filter(({ cap }) => cap).sort((a, b) => b.spent / b.cap - a.spent / a.cap);
+  const uncapped = categories.filter(({ cap }) => !cap);
+  const loose = uncapped.filter(({ spent }) => spent > 0);
+  const unused = uncapped.filter(({ spent }) => spent <= 0);
+  const daysToGo = daysInMonth(month) - Number(today.slice(8)) + 1;
+  return html`<div class="title"><h1>Tetos</h1><span>${plural(daysToGo, "dia", "dias")} com hoje</span></div>
+    <div class="split">
+      ${capped.length > 0 && html`<div>${capped.map(capBar)}</div>`}
+      ${uncapped.length > 0 && html`<div>${loose.map(uncappedRow)}
+        ${unused.length > 0 && html`<details ${capped.length + loose.length === 0 && "open"}><summary>Mais categorias</summary>${unused.map(uncappedRow)}</details>`}</div>`}
+    </div>`;
 }
 
 export const settingsPage = (store, withMoon, signedIn) => html`${head("Ajustes")}

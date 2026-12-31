@@ -107,6 +107,17 @@ html:has(.tabs) { touch-action: pan-y pinch-zoom; }
 .cap .tile { width: 28px; height: 28px; }
 .track { height: 4px; margin-top: var(--space-2); border-radius: 2px; background: var(--surface-3); }
 .track i { display: block; height: 100%; border-radius: 2px; background: var(--primary); }
+.title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); color: var(--on-surface-muted); }
+.title h1 { font-size: 24px; letter-spacing: -.01em; color: var(--on-surface); }
+.usage { display: block; width: 100%; padding: 14px 0 var(--space-4); text-align: left; }
+.usage .facts { display: flex; align-items: baseline; gap: var(--space-2); font-size: 15px; line-height: 24px; }
+.facts > :first-child { min-width: 0; }
+.facts small { flex: 1 0 auto; }
+.facts b { font-weight: 600; }
+.fill { display: flex; gap: 2px; height: 24px; margin-top: var(--space-1); overflow: hidden; border-radius: 4px; background: var(--surface-3); }
+.fill i { border-radius: 0 4px 4px 0; background: var(--primary); }
+.fill .past { flex: 1; background: var(--error); }
+summary { min-height: 48px; line-height: 48px; color: var(--on-surface-muted); cursor: pointer; }
 .badge { padding: 0 var(--space-2); font-size: 12px; line-height: 20px; border-radius: var(--radius-xs); color: #fe8d9e; background: color-mix(in srgb, var(--error) 16%, var(--surface-1)); }
 
 .btn { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 48px; padding: 0 var(--space-4); border-radius: var(--radius-sm); background: var(--surface-3); font-size: 15px; font-weight: 600; white-space: nowrap; }
@@ -125,6 +136,7 @@ html:has(.tabs) { touch-action: pan-y pinch-zoom; }
 .value:has(input:focus-visible) { outline: 3px solid var(--primary); }
 .value input { width: 4ch; max-width: 80%; padding: 0; border: 0; outline: 0; background: none; color: var(--on-surface); caret-color: var(--primary-70); font-size: 48px; font-weight: 600; letter-spacing: -.03em; font-feature-settings: "tnum" 1; }
 .value svg { flex: none; width: 18px; height: 18px; }
+#cap .value:has(:placeholder-shown) > span { display: none; }
 .row > input { height: 40px; font-size: 16px; text-align: right; }
 .row > .well { flex: none; width: 112px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); box-shadow: inset 0 2px 4px #0008; }
 [type="search"]::-webkit-search-cancel-button { appearance: none; width: 20px; height: 20px; background: var(--on-surface-muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); cursor: pointer; }
@@ -376,7 +388,7 @@ dialog .stack { gap: var(--space-2); }
   .joined .field { flex: 1; min-width: 0; }
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--space-6); }
   .foot.phone { display: none; }
-  #expense, #caps, #key, .money, #search, #list, #list-total, .trip, .tips, .head ~ .hero, #cart-item, .head ~ .card, .head ~ .panel, .head ~ section, .head ~ .btn, .head ~ .twin { max-width: 640px; }
+  #expense, #key, .money, #search, #list, #list-total, .trip, .tips, .head ~ .hero, #cart-item, .head ~ .card, .head ~ .panel, .head ~ section, .head ~ .btn, .head ~ .twin { max-width: 640px; }
   .foot { max-width: 640px; }
   dialog { width: 480px; margin: auto; padding: var(--space-6); border-radius: var(--radius-lg); }
 }
@@ -392,11 +404,11 @@ dialog .stack { gap: var(--space-2); }
   .well > button:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 12%, transparent); }
   .well > button:hover:not(:disabled) svg { color: var(--primary-70); }
   .go:hover:not(:disabled), #bar .go:hover, #side .go:hover { background: var(--primary-60); }
-  a.panel:hover, a.row:hover, button.row:hover, a.cap:hover { background: var(--surface-2); }
+  a.panel:hover, a.row:hover, button.row:hover, a.cap:hover, .usage:hover { background: var(--surface-2); }
   #bar a:not([aria-current]):hover, #side a:not([aria-current]):hover { background: var(--surface-3); }
 }
 /* A finger has no hover, so a press answers on its own. */
-a.panel:active, a.row:active, button.row:active, a.cap:active, .row:has(> a:active), .tabs a:active { background: var(--surface-3); }
+a.panel:active, a.row:active, button.row:active, a.cap:active, .usage:active, .row:has(> a:active), .tabs a:active { background: var(--surface-3); }
 .btn:active:not(:disabled), .choice:active, #popup button:active:not(:disabled), #bar a:not([aria-current]):active, #side a:not([aria-current]):active { background: var(--surface-4); }
 .go:active:not(:disabled), #bar .go:active, #side .go:active { background: var(--primary-60); }
 .cross:active, .secret button:active, .well > button:active:not(:disabled) { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary-70); }
