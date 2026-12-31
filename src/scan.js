@@ -81,22 +81,23 @@ async function openCamera(signal) {
   }
 }
 
-async function watchVideo(video, stream, signal, read, watch, loading) {
+async function watchVideo(video, stream, signal, read, watch, loading, settle) {
   video.srcObject = stream;
   await video.play();
   await loading;
   while (!signal.aborted) {
     const { code, seen } = await readCodes(video, read);
     if (signal.aborted) return null;
-    if (code) return { code, still: lastFrame(video) };
-    watch(seen, performance.now());
+    const found = settle(code);
+    if (found) return { code: found, still: lastFrame(video) };
+    watch(seen && !code, performance.now());
     await wait(PAUSE);
   }
   return null;
 }
 
-// Resolves with the first code the camera sees and the picture it was in, or null once the signal aborts.
-export async function readCamera(video, signal, read, onWrong = () => {}) {
+// Resolves with the first code the camera sees and the picture it was in, or null once the signal aborts. `settle` may hold a code until more is known.
+export async function readCamera(video, signal, read, { onWrong = () => {}, settle = (code) => code } = {}) {
   const loading = getReader();
   loading.catch(() => {});
   const stream = await openCamera(signal);
@@ -106,7 +107,7 @@ export async function readCamera(video, signal, read, onWrong = () => {}) {
     signal.addEventListener("abort", () => done(null), { once: true });
   });
   try {
-    return await Promise.race([closed, watchVideo(video, stream, signal, read, watchWrong(onWrong), loading)]);
+    return await Promise.race([closed, watchVideo(video, stream, signal, read, watchWrong(onWrong), loading, settle)]);
   } finally {
     for (const track of stream.getTracks()) track.stop();
   }

@@ -24,6 +24,14 @@ export function cartPage(cart, store, today) {
     <div class="foot phone"><button type="button" class="btn go" data-go="codigo">${icon("scan")}Ler código</button></div>`;
 }
 
+const LIST = new Intl.ListFormat("pt-BR");
+
+// What the label says beyond the price already filled in.
+export function labelText({ cents, others, byWeight }) {
+  if (byWeight) return `Na etiqueta: ${price(cents)} por quilo. Ponha o valor do seu pacote`;
+  return others.length ? `A etiqueta também mostra ${LIST.format(others.map(price))}` : "";
+}
+
 export const lastPriceText = ({ cents, byWeight, place, date }, today) =>
   `Último preço: ${price(cents)}${byWeight ? " por quilo" : ""}${place ? ` em ${place}` : ""}, ${longDate(date, today).toLowerCase()}`;
 

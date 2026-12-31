@@ -177,7 +177,8 @@ function showPage() {
   else if ((page === "conta" && hasValue) || (NAMED_FORMS.has(page) && !id)) $("#page [name=name]").focus();
   else if (page === "chave") $("#key .field").focus();
   else $("#page").focus({ preventScroll: true });
-  if (page === "mercado" && scanned) trip.ask({ ean: scanned });
+  if (page === "mercado") reader.prepare();
+  if (page === "mercado" && scanned) trip.ask(scanned);
   scanned = null;
 }
 
@@ -268,10 +269,10 @@ async function signOut(_, button) {
   location.replace(location.pathname);
 }
 
-function takeCode({ key, ean, ...found }) {
+function takeCode({ key, ean, label, ...found }) {
   if (key) return takeNote(key);
-  if (!ean) return takePayment(found);
-  scanned = ean;
+  if (!ean && !label) return takePayment(found);
+  scanned = { ean, label };
   goBack();
 }
 

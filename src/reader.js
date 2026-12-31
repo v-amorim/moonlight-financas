@@ -8,6 +8,7 @@ import { readProduct } from "./market.js";
 import { parseOfx } from "./ofx.js";
 import { readCamera, readCode } from "./scan.js";
 import { productSays } from "./scan-pages.js";
+import { openLabelReader, watchLabels } from "./shelf.js";
 
 const KEY_LENGTH = 44;
 const COMPUTER = matchMedia("(min-width: 1024px)");
@@ -44,10 +45,26 @@ export function startReader({ take, takeInvoice, takeHistory, takeStatement, red
     const stop = new AbortController();
     watching = stop;
     const isProduct = "product" in scan.dataset;
-    const say = (isWrong) => { if (isProduct) scan.querySelector(".said").innerHTML = productSays(isWrong); };
-    // A camera opened again starts without the warning of the last one.
-    say(false);
-    readCamera(video, stop.signal, isProduct ? readProduct : readCode, say).then((found) => {
+    let labels = null;
+    let isWrong = false;
+    let said = "";
+    function say() {
+      const text = String(productSays(isWrong, labels.state));
+      if (text !== said) scan.querySelector(".said").innerHTML = said = text;
+    }
+    let settle;
+    if (isProduct) {
+      labels = openLabelReader();
+      const see = watchLabels(video, scan.querySelector(".finder"));
+      settle = (code) => {
+        say();
+        return see(code);
+      };
+      // A camera opened again starts without the warning of the last one.
+      say();
+    }
+    const onWrong = (is) => { isWrong = is; };
+    readCamera(video, stop.signal, isProduct ? readProduct : readCode, { onWrong, settle }).then((found) => {
       if (!found) return;
       still = found.still;
       take(found.code);
@@ -189,6 +206,8 @@ export function startReader({ take, takeInvoice, takeHistory, takeStatement, red
 
   return {
     watch,
+    // Opened before the camera is, so the first label does not wait for the download.
+    prepare: () => { if (!COMPUTER.matches) openLabelReader(); },
     problem: () => problem,
     retry() {
       problem = null;

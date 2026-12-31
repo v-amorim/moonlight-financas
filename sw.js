@@ -1,7 +1,7 @@
 // Keeps the app's files on the device, so it opens in a store with no signal.
 const CACHE = "moonlight-financas";
 // Their addresses carry a version, so a kept copy never goes stale.
-const LIBRARIES = /(^|\.)jsdelivr\.net$|^www\.gstatic\.com$/;
+const LIBRARIES = /^https:\/\/([\w-]+\.)*(jsdelivr\.net|gstatic\.com)\/|\/models\/v\d+\//;
 const PATIENCE = 3000;
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -9,8 +9,8 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  const { origin, hostname } = new URL(request.url);
-  const isLibrary = LIBRARIES.test(hostname);
+  const { origin } = new URL(request.url);
+  const isLibrary = LIBRARIES.test(request.url);
   if (request.method === "GET" && (isLibrary || origin === location.origin)) event.respondWith(answer(event, isLibrary));
 });
 

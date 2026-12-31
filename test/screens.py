@@ -745,12 +745,53 @@ def case_wrong_code(page, url):
     page.get_by_role("button", name="Começar compra").click()
     page.get_by_role("button", name="Ler código").click()
     said = page.locator(".said")
-    expect(said).to_have_text("Aponte para o código de barras do produto")
+    expect(said).to_contain_text("Aponte para o código de barras do produto")
+    expect(said).to_contain_text("O leitor de etiquetas não carregou")
     expect(said.locator(".warned")).to_contain_text("Este código não é de produto")
     expect(said).to_contain_text("Use o código da embalagem, de 8 ou 13 números")
     check_sizes(page)
     page.evaluate("globalThis.isGone = true")
-    expect(said).to_have_text("Aponte para o código de barras do produto")
+    expect(said).to_contain_text("Aponte para o código de barras do produto")
+
+
+def case_shelf_label(page, url):
+    """The label on the shelf fills in the product and its price, which can be corrected before it goes to the cart."""
+    page.add_init_script(show_code(COFFEE_EAN))
+    worker = """postMessage({ ready: true });
+      onmessage = ({ data: { id, image } }) => { const at = (text, y, height) => ({ text, x: image.width / 2, y: image.height * y, height, width: image.width / 2 });
+        postMessage({ id, items: [at("CORTADOR UNHA MODELO", .3, 20), at("9,98", .5, 60), at("R$ 8,50 cada", .7, 16)] }); };"""
+    page.context.route("**/src/label-worker.js", lambda route: route.fulfill(body=worker, content_type="text/javascript"))
+    page.goto(f"{url}#lista")
+    page.reload()
+    page.get_by_role("button", name="Começar compra").click()
+    page.get_by_role("button", name="Ler código").click()
+    sheet = page.locator("#take")
+    expect(sheet.locator("h2")).to_have_text("Produto novo")
+    expect(sheet.get_by_label("Produto")).to_have_value("Cortador unha modelo")
+    expect(sheet.get_by_label("Preço")).to_have_value("9,98")
+    expect(sheet).to_contain_text("A etiqueta também mostra R$ 8,50")
+    put = sheet.get_by_role("button", name="Pôr no carrinho, R$ 9,98")
+    expect(put).to_be_focused()
+    check_sizes(page)
+    sheet.get_by_label("Produto").fill("Cortador de unha")
+    put.click()
+    expect(page.locator("#page .hero .big")).to_have_text("R$ 9,98")
+    page.get_by_role("button", name="Ler código").click()
+    expect(sheet.locator("h2")).to_have_text("Cortador de unha")
+    expect(sheet.get_by_label("Produto")).to_be_hidden()
+    expect(sheet).to_contain_text("Último preço: R$ 9,98")
+
+
+def case_shelf_label_read(page, url):
+    """The real reader, on a drawn label: it downloads, opens and finds the price and the name."""
+    label = page.evaluate("""async (url) => {
+      const [{ openLabelReader }, { readLabel }] = await Promise.all([import(`${url}src/shelf.js`), import(`${url}src/label.js`)]);
+      const reader = openLabelReader();
+      for (let i = 0; i < 300 && reader.state === "opening"; i++) await new Promise((done) => setTimeout(done, 100));
+      const image = await createImageBitmap(await (await fetch(`${url}test/label.jpg`)).blob());
+      const size = { width: image.width, height: image.height };
+      return [reader.state, readLabel(await reader.read(image, 640), size)]; }""", url)
+    assert label == ["ready", {"cents": 469, "others": [], "text": "ACUCAR REFINADO DOCE LAR 1KG", "byWeight": False}], label
 
 
 def case_market_check(page, url):
@@ -2671,6 +2712,9 @@ def run_case(name, url):
         # Every other case starts past the opening, the way a person does: with a tap.
         if name != "opening":
             page.add_init_script("""new MutationObserver(() => document.querySelector("#opening.ready:not(.leaving)")?.click()).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] })""")
+        # The label reader is a download of its own, so only the case about it opens the real one.
+        if name != "shelf_label_read":
+            page.context.route("**/src/label-worker.js", lambda route: route.fulfill(body="postMessage({ failed: 'left out of this test' })", content_type="text/javascript"))
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("requestfailed", lambda request: "ERR_ABORTED" not in request.failure and errors.append(f"{request.failure} {request.url}"))
         page.on("response", lambda response: response.status >= 400 and "favicon" not in response.url and errors.append(f"{response.status} {response.url}"))

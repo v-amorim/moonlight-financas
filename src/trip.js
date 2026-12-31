@@ -2,8 +2,9 @@ import { isOnlineKey } from "../worker/src/nfce.js";
 import { numberField } from "./fields.js";
 import { daysBetween, money, sizeText } from "./format.js";
 import { html } from "./html.js";
-import { lastPriceText } from "./market-pages.js";
+import { labelText, lastPriceText } from "./market-pages.js";
 import { addItem, changeLine, checkReceipt, emptyCart, isScaleCode, removeLine } from "./market.js";
+import { cleanName } from "./names.js";
 
 const CART = "moonlight-financas:cart";
 const MOST = 99;
@@ -55,24 +56,28 @@ export function createTrip({ store, today, redraw, toast }) {
   }
 
   // The code of a shop's own scale changes with the weight, so it names nothing.
-  function ask({ ean = null, name = "", line = null }) {
-    const known = store.shelfItem({ ean, name });
-    asked = { ean: ean && isScaleCode(ean) ? null : ean, name: known.name, productId: known.productId, line };
+  function ask({ ean = null, name = "", line = null, label = null }) {
+    const read = label ? cleanName(label.text).name : "";
+    const known = store.shelfItem({ ean, name: name || read });
+    // What the camera read may have a wrong letter, so a name the house never saw can still be corrected.
+    const isNew = !name && !known.productId && !known.last;
+    const knownName = isNew ? "" : known.name;
+    asked = { ean: ean && isScaleCode(ean) ? null : ean, name: knownName, productId: known.productId, line };
     const { last, size } = known;
-    const cents = line?.unitCents ?? (last && !last.byWeight ? last.cents : 0);
-    $("#take-title").textContent = [known.name || "Produto novo", sizeText(size)].filter(Boolean).join(", ");
-    $("#take-name").value = "";
-    $("#take-named").hidden = Boolean(known.name);
+    const cents = line?.unitCents ?? (label && !label.byWeight ? label.cents : last && !last.byWeight ? last.cents : 0);
+    $("#take-title").textContent = [knownName || "Produto novo", sizeText(size)].filter(Boolean).join(", ");
+    $("#take-name").value = isNew ? read : "";
+    $("#take-named").hidden = Boolean(knownName);
     $("#take-price").value = money(cents);
     $("#take-count").innerHTML = html`<span>Quantidade</span>${numberField({ id: "take-quantity", name: "quantity", value: line?.quantity ?? 1, min: 1, max: MOST })}`;
-    $("#take-last").textContent = last ? lastPriceText(last, today()) : "";
+    $("#take-last").innerHTML = html`${[label && labelText(label), last && lastPriceText(last, today())].filter(Boolean).map((text) => html`<span>${text}</span>`)}`;
     $("#take .remove").hidden = !line;
     showTotal();
     const dialog = $("#take");
     dialog.returnValue = "";
     dialog.onclose = finish;
     dialog.showModal();
-    (known.name ? (cents ? $("#take .go") : $("#take-price")) : $("#take-name")).focus();
+    (!knownName && !read ? $("#take-name") : cents ? $("#take .go") : $("#take-price")).focus();
   }
 
   function finish() {

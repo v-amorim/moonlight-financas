@@ -4,9 +4,11 @@ import {
   addItem, assign, cartTotal, changeLine, changeQuantity, checkReceipt, compareNames, emptyCart, forgotten, lineCents, missing, readProduct, readWeighedCode, removeLine, undoLast
 } from "../src/market.js";
 import { fromDocuments } from "../src/documents.js";
+import { readLabel } from "../src/label.js";
 import { checkPage } from "../src/market-pages.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { watchWrong } from "../src/scan.js";
+import { watchShelf } from "../src/shelf.js";
 import { createStore } from "../src/store.js";
 
 const TODAY = "2026-12-29";
@@ -73,6 +75,52 @@ test("a corrected line keeps its place and what was not corrected", () => {
 test("tells a product's code from any other number", () => {
   const isCode = (text) => readProduct(text)?.ean === text;
   assert.deepEqual([MILK_EAN, OTHER_EAN, "96385074", "7891000100104", "96385075", "123", "https://example.com"].map(isCode), [true, true, true, false, false, false, false]);
+});
+
+const at = (text, x, y, height, width = text.length * height * .5) => ({ text, x, y, height, width });
+const SIZE = { width: 600, height: 300 };
+
+test("a shelf label gives the product and the price printed biggest, and stays silent when in doubt", () => {
+  const name = at("CORTADOR UNHA MODELO XY1234", 250, 60, 24);
+  const rest = [at("000000000012", 120, 150, 14), at("CODIGO: 123456", 110, 190, 12), at("UN 0001", 220, 200, 16), at("LOJA EXEMPLO", 480, 180, 14)];
+  const read = (...items) => readLabel([name, ...rest, ...items], SIZE);
+  assert.deepEqual(read(at("9,98", 330, 130, 60)), { cents: 998, others: [], text: "CORTADOR UNHA MODELO XY1234", byWeight: false });
+  assert.equal(read(at("R$ 1.298,00", 330, 130, 60))?.cents, 129800, "thousands");
+  assert.equal(read(at("7", 300, 130, 60, 30), at(",49", 335, 115, 30, 34)).cents, 749, "small cents beside the number");
+  assert.equal(read(at(",49", 335, 115, 30, 34)), null, "the number before the cents was not read");
+  assert.equal(read(at("17,99", 330, 130, 60), at("DE R$ 24,90 POR", 330, 85, 20), at("kg R$ 11,24", 330, 180, 16)).cents, 1799);
+  assert.deepEqual(read(at("9,49", 330, 130, 60), at("R$ 8,79 cada", 330, 180, 18)).others, [879]);
+  assert.equal(read(at("R$ 8,79 cada", 330, 180, 18)), null, "an offer is never taken for the price");
+  assert.equal(read(at("5,98", 330, 130, 60), at("kg", 420, 150, 20)).byWeight, true);
+  assert.equal(readLabel([], SIZE), null);
+  const other = [at("ACESSORIOS DONNA", 250, -200, 24), at("3,99", 330, -130, 60)];
+  assert.deepEqual(read(at("9,98", 330, 130, 60), ...other), { cents: 998, others: [399], text: "CORTADOR UNHA MODELO XY1234", byWeight: false }, "the label in the middle wins");
+});
+
+test("a price counts once two pictures agree, joined with the code, and a code alone waits for the label", async () => {
+  const picture = async () => SIZE;
+  const label = (price) => [at("CAFE LUAR 500G", 250, 60, 24), at(price, 330, 130, 60)];
+  const watching = (...answers) => {
+    const labels = { state: "ready", read: async () => answers.shift() ?? [] };
+    return { labels, see: watchShelf(labels, picture) };
+  };
+  const settle = async (see, code) => {
+    for (let i = 0; i < 8; i++) {
+      const found = see(code);
+      if (found) return found;
+      await new Promise(setImmediate);
+    }
+    return null;
+  };
+  const agreed = watching(label("1,89"), label("18,98"), [], label("18,98"));
+  assert.deepEqual(await settle(agreed.see, { ean: MILK_EAN }), { ean: MILK_EAN, label: { cents: 1898, others: [], text: "CAFE LUAR 500G", byWeight: false } });
+  assert.deepEqual(await settle(watching().see, { ean: MILK_EAN }), { ean: MILK_EAN }, "no label beside the code");
+  assert.equal(await settle(watching(label("1,89"), label("18,98")).see, null), null, "two pictures that disagree");
+  const wavering = Array.from({ length: 8 }, (_, i) => label(i % 2 ? "1,89" : "18,98"));
+  assert.deepEqual(await settle(watching(...wavering).see, { ean: MILK_EAN }), { ean: MILK_EAN }, "a price that never settles does not hold the code");
+  const closed = watching(label("18,98"));
+  closed.labels.state = "failed";
+  assert.deepEqual(closed.see({ ean: MILK_EAN }), { ean: MILK_EAN }, "without the reader the code still works at once");
 });
 
 test("the camera warns only after another kind of code stays in sight, and stops once it is gone", () => {
