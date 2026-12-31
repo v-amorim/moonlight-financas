@@ -1425,7 +1425,7 @@ def case_opened(page, url):
     before = month_total(page)
     section(page, "Últimas compras").get_by_role("link", name="Mercado").first.click()
     expect(page.locator("main")).to_contain_text("Desconto de R$ 7,75 já dividido entre os itens")
-    expect(page.locator("#page .row")).to_have_count(7)
+    expect(page.locator("#page button.row")).to_have_count(7)
     snack = page.locator("#page .row", has_text="1 × 9,50")
     snack.click()
     page.locator("#product").get_by_label("Produto", exact=True).fill("Pão")
@@ -1461,7 +1461,7 @@ def case_price(page, url):
     stores = section(page, "Onde você pagou menos").locator(".row")
     expect(stores).to_have_count(2)
     expect(stores.first).to_contain_text("Atacado")
-    expect(page.locator("#bar [aria-current=page]")).to_have_text("Compras")
+    expect(page.locator("#bar [aria-current=page]")).to_have_text("Gastos")
     page.goto(f"{url}#item/rice")
     expect(page.locator(".prices")).to_have_count(0)
 
