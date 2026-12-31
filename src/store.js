@@ -5,7 +5,7 @@ import { changes, fromDocuments, toDocuments } from "./documents.js";
 import { dateIn, monthOf } from "./format.js";
 import { creditCents } from "./installments.js";
 import { billSchedule } from "./money.js";
-import { advertName, cleanName, plain, stockAmount, withoutSize } from "./names.js";
+import { advertName, cleanName, plain, soldUnit, stockAmount, withoutSize } from "./names.js";
 import { decide, decideDuplicate } from "./matching.js";
 import { isFromBank, pixIdOf, readStatements, rowOf } from "./statements.js";
 import { readStock } from "./stock.js";
@@ -267,7 +267,8 @@ export function createStore(house) {
       return spent;
     },
 
-    draftReceipt(receipt) {
+    draftReceipt(note) {
+      const receipt = { ...note, items: note.items.map((item) => ({ ...item, unit: soldUnit(item.unit) })) };
       return {
         receipt,
         lines: receipt.items.map((item) => {

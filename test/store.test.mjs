@@ -334,6 +334,24 @@ test("a receipt asks only about names this store never used", () => {
   assert.deepEqual(lines.filter((line) => line.isNew).map(({ name, category }) => [name, category]), [["Lâmpada led 9w", "Casa"], ["Salgadinho assado", "Comidas e lanches"]]);
 });
 
+test("a count glued to the unit is left out, in a new note and in one already saved", () => {
+  const store = open();
+  const note = { ...sampleReceipt(TODAY), payments: [], discountCents: 0, totalCents: 4824, items: [
+    { name: "CASTANHA GRANEL", code: "9001", quantity: 0.164, unit: "KG0001", unitPrice: 129.88, totalCents: 2130 },
+    { name: "SUCO LUAR LATA", code: "9002", quantity: 6, unit: "UN0006", unitPrice: 4.49, totalCents: 2694 }
+  ] };
+  const linesOf = (from) => from.purchase("sample-receipt").lines.map(({ soldBy, amount, unit }) => [soldBy, amount, unit]);
+  const right = [["KG", 164, "g"], ["UN", 6, "un"]];
+  store.saveReceipt(store.draftReceipt(note));
+  assert.deepEqual(linesOf(store), right);
+
+  const documents = store.documents();
+  const [path, saved] = [...documents].find(([, value]) => value.id === "sample-receipt");
+  const wrong = [["KG0001", 0.164], ["UN0006", 6]];
+  documents.set(path, { ...saved, lines: saved.lines.map((line, i) => ({ ...line, soldBy: wrong[i][0], amount: wrong[i][1], unit: "un" })) });
+  assert.deepEqual(linesOf(createStore(fromDocuments(documents))), right);
+});
+
 test("saving a receipt spends what was paid, discount included, and remembers the names", () => {
   const store = open();
   const sum = () => Object.values(store.spent(MONTH)).reduce((total, cents) => total + cents, 0);

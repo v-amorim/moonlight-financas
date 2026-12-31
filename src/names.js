@@ -83,6 +83,9 @@ export function advertName(raw) {
 
 export const withoutSize = (name) => name.replace(new RegExp(SIZE, "gi"), " ").replace(/\s+/g, " ").trim();
 
+// Some shops print a count glued to the unit: "UN0006", "KG0001".
+export const soldUnit = (unit) => unit.replace(/(?<=[a-z])0\d{3}$/i, "");
+
 export function stockAmount({ quantity, unit }, size) {
   const [base, factor] = BASE[plain(unit)] ?? BASE.un;
   if (base !== "un") return { amount: Math.round(quantity * factor), unit: base };

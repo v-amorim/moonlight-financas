@@ -1,3 +1,5 @@
+import { plain, soldUnit, stockAmount } from "./names.js";
+
 // How the house becomes documents, one per record, so two devices changing different records never overwrite each other.
 const byId = { id: (entry) => entry.id };
 const byDay = { id: ({ productId, date }) => `${productId} ${date}` };
@@ -17,8 +19,19 @@ function withNames(entry, names) {
 }
 const byCategory = { ...byId, write: (entry) => withNames(entry, STORED), read: (entry) => withNames(entry, SHOWN) };
 
+// A purchase saved before the unit was read right took what was sold by weight for a count.
+function withUnits(line) {
+  const soldBy = line.soldBy && soldUnit(line.soldBy);
+  if (soldBy === line.soldBy) return line;
+  return { ...line, soldBy, ...(plain(soldBy) === "kg" && stockAmount({ quantity: line.quantity, unit: soldBy }, null)) };
+}
+const purchases = { ...byCategory, read(entry) {
+  const purchase = byCategory.read(entry);
+  return { ...purchase, lines: purchase.lines.map(withUnits) };
+} };
+
 const LISTS = {
-  products: byCategory, purchases: byCategory, bills: byId, incomes: byId, goals: byId, cards: byId, restocks: byId,
+  products: byCategory, purchases, bills: byId, incomes: byId, goals: byId, cards: byId, restocks: byId,
   endings: byDay, statements: byId, decisions: byCategory, payments: byCategory, people: byId, boxes: byId, moves: byId,
   added: { id: (name) => name, write: (name) => ({ name }), read: ({ name }) => name },
   cart: { id: ({ name }) => name }
