@@ -1831,8 +1831,12 @@ def case_boxes(page, url):
 
 def case_owners_and_vouchers(page, url):
     """Names written in the settings tell whose each item is, and a voucher keeps its own balance, out of the month's."""
-    page.goto(f"{url}#cartao")
-    expect(page.get_by_text("De quem")).to_have_count(0)
+    for name in ("cartao", "caixinha", "entrada", "conta", "gasto", "compra/visit-9"):
+        page.goto(f"{url}#{name}")
+        last = page.locator("#page .card .row").last
+        expect(last).to_contain_text("De quem")
+        expect(last).to_contain_text("Da casa")
+        expect(last.locator(".sign .shadow")).to_be_visible()
     page.goto(f"{url}#ajustes")
     for name in ("Ana", "Davi"):
         page.get_by_role("button", name="Nova pessoa").click()
@@ -1954,6 +1958,123 @@ def case_owners_and_vouchers(page, url):
     page.get_by_role("button", name="Apagar pessoa").click()
     page.goto(f"{url}#saldo")
     expect(page.locator("a.row", has_text="Viagem")).to_contain_text("Da casa")
+
+
+def case_new_person_from_form(page, url):
+    """"De quem" writes a new person and comes back to the form as it was, with that person chosen, or as it was when nothing is saved."""
+    owner = page.locator("#owner-choice")
+    sign = page.locator("#page .row", has=owner).locator(".sign")
+
+    def ask():
+        owner.click()
+        page.locator("#popup").get_by_role("option", name="Nova pessoa").click()
+        expect(page.locator("h1")).to_have_text("Nova pessoa")
+        expect(page.get_by_label("Nome")).to_be_focused()
+
+    def write(name):
+        ask()
+        page.keyboard.type(name)
+        page.get_by_role("button", name="Salvar").click()
+        expect(owner).to_have_text(name)
+        expect(owner).to_be_focused()
+
+    add(page, "Lançar gasto")
+    page.keyboard.type("4200")
+    page.get_by_label("Onde").fill("Feira Exemplo")
+    choose(page, "Categoria", "Casa")
+    page.locator("[data-typed=date]").fill("03/11/2025")
+    choose(page, "Pagamento", "Dinheiro")
+
+    def check_typed():
+        expect(page.get_by_label("Valor em reais")).to_have_value("42,00")
+        expect(page.get_by_label("Onde")).to_have_value("Feira Exemplo")
+        expect(page.locator("#category-choice")).to_have_text("Casa")
+        expect(page.locator("[data-typed=date]")).to_have_value("03/11/2025")
+        expect(page.locator("#payment-choice")).to_have_text("Dinheiro")
+        expect(page.get_by_role("button", name="Salvar gasto")).to_be_enabled()
+
+    owner.click()
+    expect(page.locator("#popup .option")).to_have_text(["Da casa", "Nova pessoa"])
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(page.locator("h1")).to_have_text("Nova pessoa")
+    page.keyboard.type("Ana")
+    page.get_by_role("button", name="Voltar para Novo gasto").click()
+    check_typed()
+    expect(owner).to_have_text("Da casa")
+    expect(owner).to_be_focused()
+    write("Ana")
+    check_typed()
+    expect(sign.locator(".sunlit")).to_be_visible()
+    expect(sign.locator(".shadow")).to_have_count(0)
+    choose(page, "De quem", "Da casa")
+    expect(sign.locator(".shadow")).to_be_visible()
+    choose(page, "De quem", "Ana")
+    for width in (320, 390, 1280):
+        expect(page.locator("#popup")).to_be_hidden()
+        page.set_viewport_size({"width": width, "height": 844})
+        assert page.evaluate(FIT) == [], (width, page.evaluate(FIT))
+        assert page.evaluate(LOOSE) == [], (width, "ends before the right edge", page.evaluate(LOOSE))
+        assert page.evaluate(COVERED), (width, "content ends under the bottom bar")
+        owner.click()
+        assert inside(page, page.locator("#popup")), (width, "the menu leaves the screen", page.locator("#popup").bounding_box())
+        page.keyboard.press("Escape")
+    expect(page.locator("#popup")).to_be_hidden()
+    page.set_viewport_size({"width": 390, "height": 844})
+    check_sizes(page)
+    page.get_by_role("button", name="Salvar gasto").click()
+    expect(page.locator("#toast")).to_contain_text("Gasto salvo: R$ 42,00")
+    page.goto(f"{url}#gasto")
+    expect(page.get_by_label("Valor em reais")).to_have_value("0,00")
+
+    page.goto(f"{url}#compras")
+    page.get_by_label("Pesquisar loja ou item").fill("Feira Exemplo")
+    page.locator("#purchases a").first.click()
+    expect(owner).to_have_text("Ana")
+    ask()
+    page.get_by_role("button", name="Voltar para Feira Exemplo").click()
+    expect(owner).to_have_text("Ana")
+    write("Davi")
+    expect(page.locator("#toast")).to_contain_text("Davi: Feira Exemplo")
+    expect(page.locator("#payment-choice")).to_have_text("Dinheiro")
+    expect(sign.locator(".moonlit")).to_be_visible()
+    page.get_by_role("button", name="Desfazer").click()
+    expect(owner).to_have_text("Ana")
+
+    page.goto(f"{url}#inicio")
+    add(page, "Ler nota")
+    expect(page.get_by_role("button", name="Salvar R$")).to_be_visible()
+    write("Bia")
+    page.locator("[data-save-receipt]").click()
+    expect(page.locator("#toast")).to_contain_text("Compra salva")
+
+    page.goto(f"{url}#contas")
+    add(page, "Nova conta")
+    page.keyboard.type("30000")
+    page.get_by_text("IPVA", exact=True).click()
+    page.get_by_label("Nome").fill("IPVA da moto")
+    choose(page, "Repete", "Em vezes")
+    page.locator("#times").fill("5")
+    page.get_by_label("O valor muda todo mês").check()
+    write("Caio")
+    expect(page.get_by_label("Nome")).to_have_value("IPVA da moto")
+    expect(page.locator("#repeat-choice")).to_have_text("Em vezes")
+    expect(page.locator("#times")).to_have_value("5")
+    expect(page.get_by_label("O valor muda todo mês")).to_be_checked()
+    page.get_by_role("button", name="Salvar").click()
+    page.locator("#page .row", has_text="IPVA da moto").get_by_role("link").click()
+    expect(owner).to_have_text("Caio")
+
+    page.goto(f"{url}#saldo")
+    add(page, "Nova entrada")
+    page.keyboard.type("60000")
+    page.locator(".kinds").first.get_by_text("Só uma vez").click()
+    choose(page, "Tipo", "Vale alimentação")
+    page.get_by_label("Saldo hoje").fill("41230")
+    write("Eva")
+    expect(page.get_by_role("radio", name="Só uma vez")).to_be_checked()
+    expect(page.get_by_label("Saldo hoje")).to_have_value("412,30")
+    expect(page.locator("#type-choice")).to_have_text("Vale alimentação")
 
 
 def case_credit_card(page, url):
@@ -2571,7 +2692,7 @@ def case_fields_alike(page, url):
     """In a form's card every field has one width and what is typed has the well's fill, and the big value shows a pencil."""
     read = """() => [...document.querySelectorAll("#page form .card .row > :is(input:not(.switch), .well, textarea), #page form .card .choice")].filter(e => e.getBoundingClientRect().width)
       .map(e => [e.getBoundingClientRect().width, e.matches(".choice") ? "menu" : getComputedStyle(e).backgroundColor])"""
-    for name, count in (("gasto", 4),("conta/rent", 3), ("entrada", 2), ("meta/trip", 3)):
+    for name, count in (("gasto", 5), ("conta/rent", 4), ("entrada", 3), ("meta/trip", 3)):
         page.goto(f"{url}#{name}")
         expect(page.locator("#page .value svg")).to_be_visible()
         for width, height in SIZES:

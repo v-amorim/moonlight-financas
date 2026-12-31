@@ -16,7 +16,7 @@ export const MENUS = {
   yearMonth: { label: "Meses", names: MONTHS },
   type: { label: "Tipos de entrada", names: INCOME_TYPES },
   // The house's own names fill these when they open.
-  owner: { label: "Donos", names: [] },
+  owner: { label: "Donos", names: [], adds: "Nova pessoa" },
   voucher: { label: "Vales", names: [] },
   payment: { label: "Formas de pagamento", names: [] },
   card: { label: "Cartões", names: [] }
@@ -38,7 +38,8 @@ export const numberField = ({ id, name, value, min, max, unit: [one, many] = [] 
 
 const option = (name, chosen, picture) => html`<button type="button" class="option" role="option" aria-selected="${String(chosen)}" data-choose="${name}" tabindex="-1">
   ${picture && icon(picture)}<span>${name}</span>${chosen && icon("check")}</button>`;
-export const choiceMenu = ({ names, pictured }, chosen) => html`${names.map((name) => option(name, name === chosen, pictured && name))}`;
+const newPerson = (name) => html`<button type="button" class="option" role="option" aria-selected="false" data-new-person tabindex="-1">${icon("plus")}<span>${name}</span></button>`;
+export const choiceMenu = ({ names, pictured, adds }, chosen) => html`${names.map((name) => option(name, name === chosen, pictured && name))}${adds && newPerson(adds)}`;
 export const suggestionMenu = (names) => html`${names.map((name) => option(name, false))}`;
 
 const turner = (title, before, after, last) => html`<div class="turn"><button type="button" data-turn="-1" aria-label="${before}">${icon("back")}</button><b aria-live="polite">${title}</b>

@@ -69,9 +69,9 @@ export function cardForm(card, today, store) {
     <form id="credit-card" class="stack money" data-id="${id}">
       <div class="card">
         <label class="row">${icon("pen")}<span>Nome</span><input name="name" class="well" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${name}"></label>
-        ${ownerField(store, card)}
         <label class="row" for="closes-day">${icon("date")}<span>Fecha no dia<small>1 a 31</small></span>${day("closes", closes)}</label>
         <label class="row" for="due-day">${icon("bill")}<span>Vence no dia<small>1 a 31</small></span>${day("due", due)}</label>
+        ${ownerField(store, card)}
       </div>
       <p class="mute" id="card-today">${invoiceOfToday({ closes, due }, today)}</p>
       <div class="foot"><button class="btn go">Salvar</button></div>

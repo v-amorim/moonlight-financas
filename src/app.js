@@ -3,7 +3,7 @@ import { bankMoveChoice, boxForm, boxPage, moveButton, moveDate, movedText } fro
 import { SIGNS } from "./boxes.js";
 import { cardForm, cardNamed, CASH, fallsText, findInvoice, invoiceOfToday, invoicePage, lastCard, NO_CARD, NOT_CREDIT, paymentNamed, paymentNames, savedPayment, typedPayment, voucherName, voucherNamed, voucherPayment } from "./cards.js";
 import { anchorOf, createRates, estimateYield } from "./cdi.js";
-import { clearMissing, closePopup, setValue, startControls } from "./controls.js";
+import { clearMissing, closePopup, setValue, startControls, typeAgain, typedIn } from "./controls.js";
 import { fromDocuments } from "./documents.js";
 import { returnDeadline, returnEvent } from "./deadlines.js";
 import { choiceField, numberField, REPEATS } from "./fields.js";
@@ -18,7 +18,7 @@ import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentName, parentOf, side, tabs } from "./nav.js";
 import { endOpening, startOpening } from "./opening.js";
 import { backButton, card } from "./parts.js";
-import { HOUSE, ownerCard, ownerNamed, ownerNames, personForm } from "./people.js";
+import { HOUSE, ownerCard, ownerNamed, ownerNames, ownerSign, personForm } from "./people.js";
 import { lacksItems, pricePage, purchasePage, samePage } from "./purchase.js";
 import { startReader } from "./reader.js";
 import { askWorker, createReceipts } from "./receipts.js";
@@ -65,6 +65,8 @@ let monthsShown = MONTHS_AT_A_TIME;
 let undo = null;
 let toastTimer = 0;
 let shownHash = "";
+// The name just saved, for the "De quem" that asked for it.
+let newPerson = null;
 
 const notes = createReceipts({
   request: account ? askWorker(account.worker, account.token) : async (key) => ({ status: "ready", receipt: { ...sampleReceipt(today), key } }),
@@ -104,7 +106,7 @@ const PAGES = {
   contas: () => billsPage(store, today),
   saldo: () => balancePage(store, today),
   relatorios: () => reportsPage(store, today),
-  conta: (id) => billForm(store.bill(id), today, id === READ && payment.boleto),
+  conta: (id) => billForm(store.bill(id), today, store, id === READ && payment.boleto),
   entrada: (id) => incomeForm(store.income(id), today, store),
   meta: (id) => goalForm(store.goal(id), today, store),
   guardado: (id) => boxPage(store.box(id), today, earnedBy(store.box(id))),
@@ -169,17 +171,39 @@ function showPage() {
   if (stage === "starting") startOpening();
   else endOpening(() => $("#page .top .moon"));
   if (stage !== "open") return;
-  scrollTo(0, history.state?.scroll ?? 0);
+  const { scroll, typed } = history.state ?? {};
+  scrollTo(0, scroll ?? 0);
   const { page, id } = route();
   if (page === "guardado") rates.refresh(store.boxes(), today);
   const hasValue = id === READ && Boolean((payment?.boleto ?? payment?.pix)?.cents);
-  if ((page === "gasto" || (FORMS.has(page) && (!id || id === READ))) && !hasValue) focusValue();
+  if (typed) resume(typed);
+  else if ((page === "gasto" || (FORMS.has(page) && (!id || id === READ))) && !hasValue) focusValue();
   else if ((page === "conta" && hasValue) || (NAMED_FORMS.has(page) && !id)) $("#page [name=name]").focus();
   else if (page === "chave") $("#key .field").focus();
   else $("#page").focus({ preventScroll: true });
   if (page === "mercado") reader.prepare();
   if (page === "mercado" && scanned) trip.ask(scanned);
   scanned = null;
+}
+
+// The page's place in the history keeps what was typed until the way back from the new person.
+function addPerson() {
+  const form = $("#page form");
+  history.replaceState({ ...history.state, typed: form ? typedIn(form) : [] }, "");
+  go("pessoa");
+}
+
+function resume(typed) {
+  history.replaceState({ ...history.state, typed: undefined }, "");
+  const form = $("#page form");
+  if (form) typeAgain(form, typed);
+  const owner = $("#page [name=owner]");
+  if (owner && newPerson) {
+    setValue(owner, newPerson);
+    owner.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  newPerson = null;
+  ($("#owner-choice") ?? $("#page")).focus({ preventScroll: true });
 }
 
 // Drawn inside the tap itself: a phone opens the keyboard only for a focus that happens there.
@@ -649,7 +673,7 @@ function repeatOf(bill, fields, due) {
   return isSame ? { repeat } : { repeat, from: nextInYear(number, Number(fields.get("day")), today) };
 }
 
-const ownerIn = (fields) => (fields.has("owner") ? { owner: ownerNamed(store, fields.get("owner")) } : {});
+const ownerIn = (fields) => ({ owner: ownerNamed(store, fields.get("owner")) });
 
 function saveIncome({ dataset: { id } }, fields) {
   const [cents, type] = [digitsOf(fields.get("value")), fields.get("type")];
@@ -658,7 +682,7 @@ function saveIncome({ dataset: { id } }, fields) {
   // The menus find a voucher by its name and owner, so two never share both.
   const label = isVoucher(income) && voucherName(store, income);
   const other = label && voucherNamed(store, label);
-  if (other && other.id !== id) return toast(`Já existe ${label}${store.people().length ? ". Mude De quem" : ". Escreva os nomes nos Ajustes para ter um de cada pessoa"}`);
+  if (other && other.id !== id) return toast(`Já existe ${label}. Mude De quem`);
   finishMoney("Entrada salva", store.saveIncome(id, income, today, digitsOf(fields.get("balance") ?? "")));
 }
 
@@ -671,7 +695,13 @@ function savePerson({ dataset: { id } }, fields) {
   const name = fields.get("name").trim();
   const other = ownerNamed(store, name);
   if (name === HOUSE || (other && other !== id)) return toast(`Já existe ${name}. Use outro nome`);
-  finishMoney("Pessoa salva", store.savePerson(id, { name, sign: fields.get("sign") }));
+  const restore = store.savePerson(id, { name, sign: fields.get("sign") });
+  const { from } = history.state ?? {};
+  if (!from || from.page === parentOf("pessoa")) return finishMoney("Pessoa salva", restore);
+  newPerson = name;
+  history.back();
+  // With no undo: it draws the page again, which would empty the form.
+  toast("Pessoa salva");
 }
 
 function saveMoney(form, fields) {
@@ -681,7 +711,7 @@ function saveMoney(form, fields) {
   const id = form.dataset.id;
   if (form.id === "bill") {
     const due = route().id === READ && payment.boleto.due;
-    const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents, varies: fields.has("varies"), ...repeatOf(store.bill(id), fields, due) }, today);
+    const { from, day } = store.saveBill(id, { name, day: Number(fields.get("day")), cents, varies: fields.has("varies"), ...ownerIn(fields), ...repeatOf(store.bill(id), fields, due) }, today);
     finishMoney(from > monthOf(today) ? `Conta salva: vence em ${longDate(dateIn(from, day), today)}` : "Conta salva");
     payment = null;
   } else {
@@ -764,6 +794,7 @@ const ACTIONS = {
   camera: reader.retry,
   file: reader.pickFile,
   bill: takeBill,
+  newPerson: addPerson,
   note: (key) => go(pageOfNote(key)),
   take: (name) => trip.ask({ name }),
   line: trip.correct,
@@ -940,6 +971,7 @@ function changePayment({ name, value }) {
 
 // After the controls, which first settle what was typed.
 document.addEventListener("change", ({ target }) => {
+  if (target.name === "owner") target.closest(".row").querySelector("svg").outerHTML = ownerSign(store, { owner: ownerNamed(store, target.value) });
   if (["payment", "owner", "card", "installments", "voucher"].includes(target.name) && route().page === "compra") {
     changePayment(target);
   } else if (target.name === "owner" && route().page === "nota") {

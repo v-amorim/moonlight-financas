@@ -780,6 +780,11 @@ test("an item belongs to a person or to the house, sealed, and goes back to the 
   undo();
   store.saveIncome("salary", { ...store.income("salary"), owner: undefined }, TODAY);
   assert.equal("owner" in store.income("salary"), false);
+  const bill = { name: "Gás", day: 3, cents: 9000 };
+  const { id: gas } = store.saveBill("", { ...bill, owner: id }, TODAY);
+  assert.equal(store.bill(gas).owner, id);
+  store.saveBill(gas, { ...bill, owner: undefined }, TODAY);
+  assert.equal("owner" in store.bill(gas), false);
 });
 
 test("the report compares both months up to the same day and shows only months with data", () => {
@@ -802,7 +807,7 @@ test("a late bill paid this month stays with the paid ones, where it can be unma
   store.payBill("power", "2026-11", TODAY);
   assert.ok(billsOn(store, TODAY).includes("Energia 2026-11 paid"));
   assert.equal(billsOn(store, "2027-01-02").includes("Energia 2026-11 paid"), false);
-  assert.match(String(billForm(store.bill("power"), TODAY)), /data-unpay="power 2026-11"/);
+  assert.match(String(billForm(store.bill("power"), TODAY, store)), /data-unpay="power 2026-11"/);
 });
 
 test("bills due in a week include next month's and leave when paid", () => {

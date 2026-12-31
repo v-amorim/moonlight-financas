@@ -5,6 +5,10 @@ import { sign, SIGNS } from "./signs.js";
 
 export const HOUSE = "Da casa";
 const personOf = (store, { owner } = {}) => store.people().find(({ id }) => id === owner);
+const signOf = (store, item) => {
+  const owner = personOf(store, item);
+  return owner ? owner.sign : "eclipse";
+};
 
 // Whose an item is. A house that wrote no names has nothing to tell apart.
 export const ownerText = (store, item) => (store.people().length ? personOf(store, item)?.name ?? HOUSE : "");
@@ -17,15 +21,18 @@ export function withOwner(store, item, text) {
 export function ownerLine(store, item, text = "") {
   const words = withOwner(store, item, text);
   if (!store.people().length) return words;
-  const owner = personOf(store, item);
-  const name = owner ? owner.sign : "eclipse";
+  const name = signOf(store, item);
   return html`${name && sign(name)}${words}`;
 }
 
 export const ownerNames = (store) => [...store.people().map(({ name }) => name), HOUSE];
 export const ownerNamed = (store, name) => store.people().find((person) => person.name === name)?.id;
-export const ownerField = (store, item) => store.people().length > 0 && html`<label class="row">${icon("home")}<span>De quem</span>${choiceField("owner", ownerText(store, item))}</label>`;
-export const ownerCard = (store, item) => store.people().length > 0 && card(ownerField(store, item));
+export function ownerSign(store, item) {
+  const name = signOf(store, item);
+  return name ? sign(name) : icon("home");
+}
+export const ownerField = (store, item) => html`<label class="row">${ownerSign(store, item)}<span>De quem</span>${choiceField("owner", personOf(store, item)?.name ?? HOUSE)}</label>`;
+export const ownerCard = (store, item) => card(ownerField(store, item));
 
 export const peopleSection =(store) => html`${store.people().length > 0 && section("Pessoas da casa", card(store.people().map(({ id, name }) => linkRow(`pessoa/${id}`, name, icon("next"), "", "home"))))}
   <button type="button" class="btn" data-go="pessoa">Nova pessoa</button>`;

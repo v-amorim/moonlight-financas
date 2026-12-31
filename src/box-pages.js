@@ -45,9 +45,9 @@ export const boxForm = (box, store) => html`${head(box ? box.name : "Nova caixin
   <form id="box" class="stack money" data-id="${box?.id}">
     <div class="card">
       <label class="row">${icon("pen")}<span>Nome</span><input name="name" class="well" autocomplete="off" required pattern=".*\\S.*" maxlength="40" value="${box?.name}"></label>
-      ${ownerField(store, box)}
       ${!box && html`<label class="row">${icon("wallet")}<span>Já guardado</span><input name="saved" class="well cents" inputmode="numeric" autocomplete="off" value="${money(0)}"></label>`}
       <label class="row">${icon("chart")}<span>Rende<small>% do CDI</small></span><input name="cdi" class="well" inputmode="numeric" autocomplete="off" maxlength="3" value="${box?.cdi}"></label>
+      ${ownerField(store, box)}
     </div>
     <div class="foot"><button class="btn go">Salvar</button></div>
     ${box && html`<button type="button" class="btn remove" data-remove-money="box ${box.id}">${icon("trash")}Apagar caixinha</button>`}

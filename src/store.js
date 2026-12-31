@@ -455,7 +455,7 @@ export function createStore(house) {
     },
 
     // What the form leaves out (repeat, times, from, varies) stays as it was.
-    saveBill(id, { name, day, cents, varies, ...repeating }, today) {
+    saveBill(id, { name, day, cents, varies, owner, ...repeating }, today) {
       let bill = sealed.bills.find((other) => other.id === id);
       const schedule = billSchedule(bill, { ...repeating, day }, today);
       if (!bill) {
@@ -464,7 +464,8 @@ export function createStore(house) {
       }
       delete bill.times;
       delete bill.done;
-      return Object.assign(bill, { name, day, cents }, schedule, varies !== undefined && { varies });
+      delete bill.owner;
+      return Object.assign(bill, { name, day, cents }, schedule, varies !== undefined && { varies }, owner && { owner });
     },
 
     // What the bank slip charges is what the bill costs from now on.

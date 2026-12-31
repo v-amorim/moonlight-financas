@@ -162,7 +162,7 @@ const yearlyNames = html`<fieldset class="known"><legend class="sec">Contas que 
   html`<label><input type="radio" class="hidden" name="known" value="${name}">${name}</label>`)}</div></fieldset>`;
 
 // A new bill may start from a bank slip, with its value and its date.
-export function billForm(bill, today, boleto) {
+export function billForm(bill, today, store, boleto) {
   const month = monthOf(today);
   const start = boleto?.due ?? today;
   const paid = bill?.paid.filter((payment) => payment.month === month || monthOf(payment.on) === month);
@@ -175,7 +175,8 @@ export function billForm(bill, today, boleto) {
       field("date", "Mês", choiceField("yearMonth", MONTHS[(bill?.repeat === "year" ? bill.from : start).slice(5, 7) - 1]), "yearMonth-choice", "yearly"),
       field("list", "Vezes", numberField({ id: "times", name: "times", value: bill?.times ?? 2, min: 2, max: 99 }), "times", "counted"),
       field("date", html`Vence no dia<small>1 a 31</small>`, numberField({ id: "due-day", name: "day", value: bill?.day ?? Number(start.slice(8)), min: 1, max: 31 }), "due-day"),
-      toggle("varies", "O valor muda todo mês", bill?.varies)
+      toggle("varies", "O valor muda todo mês", bill?.varies),
+      ownerField(store, bill)
     ],
     extra: paid?.map((payment) => html`<button type="button" class="btn" data-unpay="${bill.id} ${payment.month}">Desmarcar pagamento de ${lower(payment.month, today)}</button>`)
   });
@@ -195,8 +196,8 @@ export function incomeForm(income, today, store) {
       field("wallet", "Tipo", choiceField("type", type)),
       nameField(type === OTHER_INCOME ? income?.name : "", type !== OTHER_INCOME),
       field("cart", "Saldo hoje", html`<input name="balance" class="well cents" inputmode="numeric" autocomplete="off" value="${money(Math.max(0, heldCents))}" ${!isVoucher({ name: type }) && "disabled"}>`),
-      ownerField(store, income),
-      field("date", "Data", dateField("date", income?.date ?? today))
+      field("date", "Data", dateField("date", income?.date ?? today)),
+      ownerField(store, income)
     ]
   });
 }

@@ -28,6 +28,22 @@ export function setValue(input, value) {
   else input.parentElement.querySelector(".choice span").textContent = value;
 }
 
+const isTick = ({ type }) => type === "radio" || type === "checkbox";
+export const typedIn = (form) => [...form.elements].filter(({ name }) => name).map(({ name, value, checked }) => ({ name, value, checked }));
+
+// Goes in the form's order: a field that fills others does it before they get their own values.
+export function typeAgain(form, typed) {
+  for (const { name, value, checked } of typed) {
+    const control = [...form.elements].find((each) => each.name === name && (!isTick(each) || each.value === value));
+    if (!control) continue;
+    if (isTick(control)) control.checked = checked;
+    else if (control.type === "hidden") setValue(control, value);
+    else control.value = value;
+    if (isTick(control) && !checked) continue;
+    for (const event of ["input", "change"]) control.dispatchEvent(new Event(event, { bubbles: true }));
+  }
+}
+
 const DRAW = {
   ...Object.fromEntries(Object.entries(MENUS).map(([name, menu]) => [name, () => choiceMenu({ ...menu, names: sources[name]?.() ?? menu.names }, valueOf(opener).value)])),
   date: () => calendar(shown, { chosen: valueOf(opener).value, today: localToday(), max: valueOf(opener).dataset.max }),
