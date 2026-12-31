@@ -232,6 +232,12 @@ small .sign { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px
 .signs .sign { width: 20px; height: 20px; }
 .signs label:has(:checked) { background: var(--surface-3); color: var(--primary-70); outline: 2px solid var(--primary); }
 .signs label:has(:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+.known { min-width: 0; margin: 0; padding: 0; border: 0; }
+.known legend { padding: 0; }
+.known div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.known label { min-height: 40px; padding: 0 12px; line-height: 38px; border: 1px solid var(--on-surface-dim); border-radius: var(--radius-sm); cursor: pointer; }
+.known label:has(:checked) { background: var(--surface-3); border-color: var(--primary-70); color: var(--primary-70); }
+.known label:has(:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
 .gate { display: grid; grid-template-rows: 1fr auto; min-height: 100dvh; }
 .gate .sky { display: grid; place-items: center; align-content: center; gap: var(--space-6); }
 .gate h1 { position: relative; font-size: 24px; }

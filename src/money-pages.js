@@ -155,6 +155,12 @@ function moneyForm({ kind, id, title, cents, top, fields, more, remove, extra })
     </form>`;
 }
 
+// What usually comes once a year and its month, where the month is the same for everyone.
+export const YEARLY = { IPVA: "Janeiro", IPTU: "Fevereiro", "Material escolar": "Janeiro", "Matrícula": "Janeiro", "Seguro do carro": "" };
+
+const yearlyNames = html`<fieldset class="known"><legend class="sec">Contas que vêm uma vez por ano</legend><div>${Object.keys(YEARLY).map((name) =>
+  html`<label><input type="radio" class="hidden" name="known" value="${name}">${name}</label>`)}</div></fieldset>`;
+
 // A new bill may start from a bank slip, with its value and its date.
 export function billForm(bill, today, boleto) {
   const month = monthOf(today);
@@ -162,6 +168,7 @@ export function billForm(bill, today, boleto) {
   const paid = bill?.paid.filter((payment) => payment.month === month || monthOf(payment.on) === month);
   return moneyForm({
     kind: "bill", id: bill?.id, title: bill ? bill.name : "Nova conta", cents: bill?.cents ?? boleto?.cents, remove: "Apagar conta",
+    top: !bill && !boleto && yearlyNames,
     fields: [
       nameField(bill?.name),
       field("repeat", "Repete", choiceField("repeat", REPEATS[bill?.repeat ?? "month"])),

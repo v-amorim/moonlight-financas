@@ -13,7 +13,7 @@ import { gatePage, setBusy, toggleEye } from "./gate.js";
 import { html, icon } from "./html.js";
 import { itemCost, priceRises } from "./insights.js";
 import { creditCents } from "./installments.js";
-import { balancePage, billForm, billsPage, boletoPage, categoryOf, categoryPage, goalForm, incomeForm, reportsPage } from "./money-pages.js";
+import { balancePage, billForm, billsPage, boletoPage, categoryOf, categoryPage, goalForm, incomeForm, reportsPage, YEARLY } from "./money-pages.js";
 import { nextInYear } from "./money.js";
 import { bar, inBar, nameOf, parentName, parentOf, side, tabs } from "./nav.js";
 import { endOpening, startOpening } from "./opening.js";
@@ -631,6 +631,13 @@ function removeMoney(value) {
   toast(`${done}: ${name}`, restore);
 }
 
+function fillYearly({ value, form: { elements } }) {
+  elements.name.value = value;
+  clearMissing(elements.name);
+  setValue(elements.repeat, REPEATS.year);
+  if (YEARLY[value]) setValue(elements.yearMonth, YEARLY[value]);
+}
+
 // A yearly bill whose month stays the same keeps its first year. One read from a bank slip starts in the month it is due.
 function repeatOf(bill, fields, due) {
   const repeat = Object.keys(REPEATS).find((kind) => REPEATS[kind] === fields.get("repeat"));
@@ -834,6 +841,7 @@ document.addEventListener("input", ({ target }) => {
 document.addEventListener("change", ({ target }) => {
   if (target.name === "moon") setMoon(target.checked);
   if (target.name === "kind") chooseMove();
+  if (target.name === "known") fillYearly(target);
   if (target.name === "tick") {
     store.tick(target.value, target.checked, today);
     session?.push();

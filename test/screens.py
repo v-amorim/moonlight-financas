@@ -1592,6 +1592,28 @@ def case_yearly_bill(page, url):
     expect(page.locator("#page .row", has_text="IPVA")).to_contain_text("1 de 5")
 
 
+def case_yearly_suggestions(page, url):
+    """A new bill suggests the ones that come once a year, and one tap fills in its name, its repeat and its month."""
+    page.goto(f"{url}#conta")
+    known = page.get_by_role("group", name="Contas que vêm uma vez por ano")
+    known.get_by_text("IPTU").click()
+    expect(page.get_by_label("Nome")).to_have_value("IPTU")
+    expect(page.locator("#repeat-choice")).to_have_text("Todo ano")
+    expect(page.locator("#yearMonth-choice")).to_have_text("Fevereiro")
+    known.get_by_text("Seguro do carro").click()
+    expect(page.get_by_label("Nome")).to_have_value("Seguro do carro")
+    expect(page.locator("#yearMonth-choice")).to_have_text("Fevereiro")
+    known.get_by_text("IPVA").click()
+    check_sizes(page)
+    page.get_by_label("Valor em reais").fill("1.800,00")
+    page.get_by_role("button", name="Salvar").click()
+    expect(page.locator("#toast")).to_contain_text("Conta salva: vence em")
+    page.goto(f"{url}#contas")
+    page.locator("#page .row", has_text="IPVA").get_by_role("link").click()
+    expect(page.locator("#yearMonth-choice")).to_have_text("Janeiro")
+    expect(known).to_have_count(0)
+
+
 def case_only_later_bill(page, url):
     """A house whose only bill is due next month: no row has a button, so no row keeps room for one."""
     ahead = page.evaluate("(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1).toLocaleDateString('pt-BR', { month: 'long' }) })()").capitalize()
