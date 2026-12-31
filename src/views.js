@@ -3,14 +3,14 @@ import { CATEGORIES } from "./categories.js";
 import { monthChart, moon, runningTotals, stars } from "./charts.js";
 import { awaiting } from "./deadlines.js";
 import { choiceField, dateField } from "./fields.js";
-import { dateIn, dayName, daysInMonth, daysLeft, endsIn, longDate, money, monthName, monthOf, onDay, reais, shortDate, sizeText, wholeReais } from "./format.js";
+import { dateIn, dayName, daysInMonth, daysLeft, endsIn, longDate, money, monthName, monthOf, onDay, reais, shortDate, shortWeekday, sizeText, wholeReais } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { creditCents } from "./installments.js";
 import { describeKey } from "./key.js";
 import { averagePanel, duePanel } from "./money-pages.js";
 import { plain } from "./names.js";
 import { amount, card, empty, head, linkRow, minus, panel, plural, row, section, sum } from "./parts.js";
-import { ownerField, peopleSection } from "./people.js";
+import { ownerField, ownerLine, peopleSection } from "./people.js";
 import { BASES, fileRow } from "./purchase.js";
 import { notesPanel } from "./scan-pages.js";
 import { isDoubt } from "./statement-pages.js";
@@ -85,7 +85,7 @@ export function homePage(store, today, withMoon, notes) {
         ...out.map(({ product }) => row(product.name, boughtButton(product), "Acabou", product.category)),
         ...soon.map(({ product, daysLeft: days }) => row(product.name, outButton(product), endsIn(days), product.category))
       ], "wide")}
-      ${purchases.length > 0 && panel("Últimas compras", purchases.slice(0, 6).map((purchase) => purchaseRow(purchase, dayName(purchase.date, today))), "latest")}
+      ${purchases.length > 0 && panel("Últimas compras", purchases.slice(0, 6).map((purchase) => purchaseRow(purchase, ownerLine(store, purchase, dayName(purchase.date, today)))), "latest")}
     </div></div>`;
 }
 
@@ -95,6 +95,14 @@ const matches = (purchase, text) => [purchase.store, ...purchase.lines.flatMap((
 const pricedItems = (store, text) => store.products().filter((product) => plain(product.name).includes(text))
   .map((product) => store.prices(product.id)).filter(({ entries }) => entries.length)
   .map(({ product, unit, entries }) => linkRow(`item/${product.id}`, product.name, icon("next"), `Último preço ${money(entries.at(-1).cents)} por ${BASES[unit].name}`, product.category));
+
+function purchaseStop(store, purchase) {
+  const paidWith = store.card(purchase.card);
+  const category = mainCategory(purchase);
+  return html`<a class="stop" href="#compra/${purchase.id}">
+    <span class="when">${Number(purchase.date.slice(8))}<br>${shortWeekday(purchase.date)}</span><span class="node">${icon(category)}</span>
+    <span>${purchase.store}<small>${ownerLine(store, purchase, paidWith && `Cartão ${paidWith.name}`) || category}</small></span>${amount(purchase.totalCents)}</a>`;
+}
 
 export function purchaseList(store, today, query, limit) {
   const found = store.purchases().filter((purchase) => matches(purchase, plain(query.trim())));
@@ -106,12 +114,10 @@ export function purchaseList(store, today, query, limit) {
   const months = [...Map.groupBy(found, (purchase) => monthOf(purchase.date))];
   const shown = query.trim() ? months : months.slice(0, limit);
   const items = query.trim() ? pricedItems(store, plain(query.trim())) : [];
-  return html`${items.length > 0 && section(items.length === 1 ? "Item" : "Itens", card(items))}${shown.map(([month, purchases]) => html`<h2 class="month"><span>${monthName(month, today)}</span>
-      <span class="num">${reais(purchases.reduce((all, purchase) => all + purchase.totalCents, 0))}</span></h2>
-    <div class="columns">${[...Map.groupBy(purchases, (purchase) => purchase.date)].map(([date, day]) => section(dayName(date, today), card(day.map((purchase) => {
-      const items = purchase.lines.filter((line) => line.productId).length;
-      return purchaseRow(purchase, items > 0 && plural(items, "item", "itens"));
-    }))))}</div>`)}${shown.length < months.length && html`<button type="button" class="btn" data-more>Mostrar mais</button>`}`;
+  return html`${items.length > 0 && section(items.length === 1 ? "Item" : "Itens", card(items))}
+    <div class="split">${shown.map(([month, purchases]) => html`<section class="timeline">
+      <h2 class="stop"><i class="dot"></i><span>${monthName(month, today)}</span>${amount(purchases.reduce((all, purchase) => all + purchase.totalCents, 0))}</h2>
+      ${purchases.map((purchase) => purchaseStop(store, purchase))}</section>`)}</div>${shown.length < months.length && html`<button type="button" class="btn" data-more>Mostrar mais</button>`}`;
 }
 
 // Said by a screen reader while someone types, since the list changes out of its sight.

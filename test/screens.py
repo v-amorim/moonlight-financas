@@ -236,12 +236,12 @@ def case_more(page, url):
         page.get_by_role("button", name="Salvar gasto").click()
         expect(page.locator("h1")).to_have_text("Início")
     tab(page, "Compras")
-    months, more = page.locator(".month"), page.get_by_role("button", name="Mostrar mais")
+    months, more = page.locator(".timeline"), page.get_by_role("button", name="Mostrar mais")
     expect(months).to_have_count(3)
     expect(page.locator("#toast")).to_be_empty(timeout=7000)
     more.click()
     expect(months).to_have_count(6)
-    assert page.evaluate("document.activeElement.closest('.columns').previousElementSibling === document.querySelectorAll('.month')[3]"), "the focus goes to the first month that came"
+    assert page.evaluate("document.activeElement === document.querySelectorAll('.timeline')[3].querySelector('a')"), "the focus goes to the first month that came"
     page.locator("#purchases a").last.click()
     page.get_by_role("button", name="Voltar").click()
     expect(months).to_have_count(6)
@@ -674,7 +674,7 @@ def case_old_notes(page, url):
         expect(page.locator("#toast")).to_contain_text(said)
     page.goto(f"{url}#compras")
     page.get_by_label("Pesquisar loja ou item").fill("loja exemplo")
-    expect(page.locator("#purchases a.row")).to_have_count(2)
+    expect(page.locator("#purchases a.stop")).to_have_count(2)
 
 
 COFFEE_EAN = "7891000100103"
@@ -1390,9 +1390,17 @@ def case_expense(page, url):
 
 def case_purchases(page, url):
     tab(page, "Compras")
-    everything = page.locator("#purchases .row").count()
+    stops = page.locator("#purchases a.stop")
+    everything = stops.count()
+    check_sizes(page)
+    for width in (320, 390, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.evaluate("""() => [...document.querySelectorAll(".timeline")].every(month => {
+          const middles = [...month.querySelectorAll(".dot, .node")].map(e => { const { x, width } = e.getBoundingClientRect(); return x + width / 2; });
+          return middles.length > 1 && middles.every(x => Math.abs(x - middles[0]) < 1); })"""), f"the icons leave the line at {width}"
+    page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("searchbox").fill("cafe")
-    expect(page.locator("#purchases .row")).to_have_count(3)
+    expect(stops).to_have_count(2)
     expect(page.get_by_role("status").filter(has_text="2 compras encontradas")).to_have_count(1)
     item = section(page, "Item").locator(".row")
     expect(item).to_contain_text("Último preço 33,80 por quilo")
@@ -1403,7 +1411,7 @@ def case_purchases(page, url):
     page.get_by_role("searchbox").fill("xyz")
     expect(page.locator("#purchases")).to_contain_text("Nada encontrado para “xyz”")
     page.get_by_role("button", name="Limpar pesquisa").click()
-    expect(page.locator("#purchases .row")).to_have_count(everything)
+    expect(stops).to_have_count(everything)
 
 
 def case_opened(page, url):
@@ -1958,7 +1966,13 @@ def case_owners_and_vouchers(page, url):
     page.goto(f"{url}#saldo")
     assert reais(left) == before + 50
     expect(vales.locator(".row", has_text="Ana")).to_contain_text("400,00")
+    page.goto(f"{url}#inicio")
+    latest = section(page, "Últimas compras").locator("small")
+    expect(latest.first).to_have_text("Ana, hoje")
     page.goto(f"{url}#compras")
+    expect(page.locator("#purchases small").first).to_have_text("Ana")
+    expect(page.locator("#purchases small", has_text="Da casa").first).to_be_visible()
+    check_sizes(page)
     page.locator("#purchases a").first.click()
     expect(page.locator("#payment-choice")).to_have_text("Vale alimentação, Ana")
     choose(page, "Pago com", "Vale alimentação, Davi")
@@ -2532,7 +2546,7 @@ def case_back(page, url):
     expect(back).to_have_text("Compras")
     back.click()
     expect(title).to_have_text("Compras")
-    last = page.locator("#purchases a.row").last
+    last = page.locator("#purchases a.stop").last
     last.scroll_into_view_if_needed()
     left = page.evaluate("scrollY")
     assert left > 0

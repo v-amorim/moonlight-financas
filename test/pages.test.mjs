@@ -103,9 +103,20 @@ test("the purchases show some months at first, and a search looks through all of
   const store = createStore({ ...EMPTY, purchases });
   const seen = (query, months) => {
     const drawn = String(purchaseList(store, "2026-12-29", query, months));
-    return [drawn.match(/class="month"/g).length, drawn.includes("data-more")];
+    return [drawn.match(/class="timeline"/g).length, drawn.includes("data-more")];
   };
   assert.deepEqual([seen("", 3), seen("", 5), seen("", 6), seen("feira", 3)], [[3, true], [5, false], [5, false], [5, false]]);
+});
+
+test("a purchase in the list says whose it is and its card, or its category when there is neither", () => {
+  const bought = (rest) => ({ id: "one", store: "Feira", date: "2026-12-03", totalCents: 100, lines: [{ category: "Mercado", cents: 100 }], ...rest });
+  const under = (people, rest) => {
+    const data = { ...EMPTY, purchases: [bought(rest)], sealed: { ...EMPTY.sealed, people, cards: [{ id: "blue", name: "Azul", closes: 3, due: 10 }] } };
+    return String(purchaseList(createStore(data), "2026-12-29", "", 3)).match(/<small>(.*?)<\/small>/s)[1].replace(/<svg.*<\/svg>/s, "");
+  };
+  const people = [{ id: "ana", name: "Ana", sign: "moon" }];
+  assert.deepEqual([under([], {}), under([], { card: "blue" }), under(people, {}), under(people, { owner: "ana" }), under(people, { owner: "ana", card: "blue" })],
+    ["Mercado", "Cartão Azul", "Da casa", "Ana", "Ana, cartão Azul"]);
 });
 
 test("every page draws whole on the first day, the last day, in a short month, and with no data", () => {

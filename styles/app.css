@@ -39,6 +39,17 @@ small { display: block; }
 .panel .row { min-height: 44px; }
 .columns, .split { display: grid; gap: var(--space-3); }
 .split { gap: var(--space-4); }
+.stop { --ground: var(--bg); position: relative; display: grid; grid-template-columns: 32px 32px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); min-height: 56px; font-size: 15px; line-height: 20px; overflow-wrap: anywhere; background: var(--ground); }
+.stop::before { content: ""; position: absolute; left: 59.5px; top: 0; bottom: 0; width: 1px; background: var(--on-surface-dim); }
+.stop:first-child::before { top: 50%; }
+.stop:last-child::before { bottom: 50%; }
+h2.stop { font-size: 20px; font-weight: 600; line-height: 28px; }
+a.stop > :nth-child(3) { font-weight: 500; }
+.stop small { font-weight: 400; line-height: 16px; }
+.when { text-align: right; font-size: 12px; line-height: 16px; color: var(--on-surface-muted); }
+.node, .dot { position: relative; border-radius: 50%; box-shadow: 0 0 0 4px var(--ground); }
+.node { display: grid; place-items: center; width: 32px; height: 32px; background: var(--surface-3); color: var(--primary-70); }
+.dot { grid-column: 2; justify-self: center; width: 12px; height: 12px; background: var(--primary-70); }
 .under { padding-top: var(--space-2); }
 .row > .tile + a { display: grid; align-content: center; min-height: 48px; }
 /* Two lines of facts stay two: a name too long for its line is cut. */
@@ -405,10 +416,12 @@ dialog .stack { gap: var(--space-2); }
   .well > button:hover:not(:disabled) svg { color: var(--primary-70); }
   .go:hover:not(:disabled), #bar .go:hover, #side .go:hover { background: var(--primary-60); }
   a.panel:hover, a.row:hover, button.row:hover, a.cap:hover, .usage:hover { background: var(--surface-2); }
+  a.stop:hover { --ground: var(--surface-2); }
   #bar a:not([aria-current]):hover, #side a:not([aria-current]):hover { background: var(--surface-3); }
 }
 /* A finger has no hover, so a press answers on its own. */
 a.panel:active, a.row:active, button.row:active, a.cap:active, .usage:active, .row:has(> a:active), .tabs a:active { background: var(--surface-3); }
+a.stop:active { --ground: var(--surface-3); }
 .btn:active:not(:disabled), .choice:active, #popup button:active:not(:disabled), #bar a:not([aria-current]):active, #side a:not([aria-current]):active { background: var(--surface-4); }
 .go:active:not(:disabled), #bar .go:active, #side .go:active { background: var(--primary-60); }
 .cross:active, .secret button:active, .well > button:active:not(:disabled) { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary-70); }
