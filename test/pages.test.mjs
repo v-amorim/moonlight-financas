@@ -48,6 +48,25 @@ test("no page uses a control the browser draws in its own colours", () => {
   }
 });
 
+test("the bills page tells apart what is late, in instalments, paid, of another month and still to come", () => {
+  const bill = (id, rest) => ({ id, name: id, day: 10, cents: 1000, from: "2026-12", paid: [], ended: false, ...rest });
+  const bills = [
+    bill("Late", { from: "2026-11", paid: [{ month: "2026-12", on: "2026-12-10", cents: 1000 }] }), bill("Phone", { day: 25, repeat: "times", times: 5 }),
+    bill("Near", { day: 18 }), bill("Old", { from: "2026-11", ended: true, paid: [{ month: "2026-11", on: "2026-12-02", cents: 1550 }] }), bill("Tax", { repeat: "year", from: "2027-01" })
+  ];
+  const drawn = String(billsPage({ bills: () => bills, cards: () => [] }, "2026-12-17"));
+  const rows = drawn.split('<div class="row ').slice(1).map((row) => row.replace(/<section.*/s, "").replace(/<[^>]+>/g, " ").replace(/^[^>]*>/, "").replace(/\s+/g, " ").trim());
+  assert.match(drawn, /<b>2 de 5 pagas<\/b><span>Faltam <span class="num">30,00</);
+  assert.equal(drawn.match(/<i class="on">/g).length, 2);
+  assert.match(drawn, /<span class="badge">Venceu em 10 de novembro<\/span>/);
+  assert.doesNotMatch(drawn, /href="#conta\/Old"/);
+  assert.equal(drawn.match(/data-pay=/g).length, 3);
+  assert.deepEqual(rows.map((row) => row.replace(/ (Próximas|Pagas|Novo cartão)$/, "")), [
+    "10 ter Late 10,00 Venceu em 10 de novembro Paguei", "18 sex Near 10,00 Amanhã Paguei", "25 sex Phone 10,00 1 de 5 Paguei",
+    "10 Tax Janeiro de 2027 10,00", "10 Old Conta de novembro 15,50", "10 Late 10,00"
+  ]);
+});
+
 test("every icon the page and the manifest name exists, at the size they say", () => {
   const read = (path, encoding) => readFileSync(new URL(`../${path}`, import.meta.url), encoding);
   const named = [...read("index.html", "utf8").matchAll(/<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"/g)].map(([, path]) => path);

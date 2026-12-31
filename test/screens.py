@@ -1530,8 +1530,10 @@ def reais(locator):
 def case_bills(page, url):
     tab(page, "Dinheiro")
     assert page.locator(".tabs a").all_inner_texts() == ["Contas", "Saldo", "Tetos", "Relatórios"]
-    due = page.locator(".big")
-    before = reais(due)
+    expect(page.get_by_role("heading", name="Contas", exact=True)).to_have_css("clip-path", "none")
+    due = page.locator(".progress .num")
+    cents = lambda: int(re.sub(r"\D", "", due.inner_text())) if due.count() else 0
+    before, marks = cents(), page.locator(".steps .on").count()
     add(page, "Nova conta")
     expect(page.get_by_label("Valor em reais")).to_be_focused()
     page.keyboard.type("10000")
@@ -1539,12 +1541,15 @@ def case_bills(page, url):
     page.get_by_role("button", name="Salvar").click()
     row = page.locator("#page .row", has_text="<i>Gás</i>")
     expect(row).to_contain_text("Hoje")
-    assert reais(due) == before + 100
+    assert cents() == before + 10000
     row.get_by_role("button", name="Paguei").click()
-    expect(row).to_contain_text("Paga dia")
-    assert reais(due) == before
+    paid = section(page, "Pagas").locator(".row", has_text="<i>Gás</i>")
+    expect(paid).to_be_visible()
+    assert cents() == before
+    expect(page.locator(".steps .on")).to_have_count(marks + 1)
     page.get_by_role("button", name="Desfazer").click()
-    assert reais(due) == before + 100
+    expect(paid).to_have_count(0)
+    assert cents() == before + 10000
     row.get_by_role("button", name="Paguei").click()
     row.get_by_role("link").click()
     page.get_by_role("button", name="Desmarcar pagamento").click()
@@ -1654,8 +1659,7 @@ def case_changing_bill(page, url):
     expect(asked.get_by_role("button", name="Paguei")).to_be_disabled()
     value.fill("214,30")
     page.keyboard.press("Enter")
-    expect(row).to_contain_text("Paga dia")
-    expect(row).to_contain_text("214,30")
+    expect(section(page, "Pagas").locator(".row", has_text="Energia")).to_contain_text("214,30")
     page.get_by_role("button", name="Desfazer").click()
     expect(row).to_contain_text("187,40")
 
@@ -2589,9 +2593,10 @@ def case_looks(page, url):
     page.clock.set_fixed_time("2026-12-17T12:00:00")
     page.goto(f"{url}#contas")
     page.reload()
-    ends = page.evaluate("[...document.querySelectorAll('#page .card .num')].map(e => Math.round(e.getBoundingClientRect().right))")
-    assert len(ends) >= 5 and len(set(ends)) == 1, ("the amounts do not line up", ends)
-    expect(page.locator("span.pay svg")).to_have_count(3)
+    for column in (".bill > .btn", ".paid > .num:not(:first-child)"):
+        ends = page.locator(column).evaluate_all("found => found.map(e => Math.round(e.getBoundingClientRect().right))")
+        assert len(ends) >= 2 and len(set(ends)) == 1, (column, "does not line up", ends)
+    expect(page.locator(".paid svg")).to_have_count(3)
     expect(page.locator(".badge")).to_have_count(0)
     page.get_by_role("link", name="Aluguel").click()
     expect(page.get_by_role("button", name="Apagar conta")).to_have_css("color", "rgb(254, 141, 158)")

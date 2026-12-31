@@ -3,7 +3,7 @@ import { cardsSection, invoiceRows } from "./cards.js";
 import { CATEGORIES } from "./categories.js";
 import { monthBars } from "./charts.js";
 import { choiceField, dateField, monthField, numberField, REPEATS } from "./fields.js";
-import { addMonths, dueName, longDate, money, monthName, monthOf, MONTHS, reais } from "./format.js";
+import { addMonths, daysBetween, dueName, longDate, money, monthName, monthOf, MONTHS, reais, shortWeekday } from "./format.js";
 import { html, icon, tile } from "./html.js";
 import { heaviest } from "./insights.js";
 import { balanceSpent, invoicesIn, splitIn } from "./installments.js";
@@ -17,23 +17,49 @@ const track = (share) => html`<div class="track"><i style="width:${Math.min(100,
 const lower = (month, today) => monthName(month, today).toLowerCase();
 const total = (entries) => entries.reduce((all, entry) => all + entry.cents, 0);
 
-function billRow({ bill, month, date, cents, paidOn }, today, payable = month <= monthOf(today)) {
-  const paidDay = paidOn && `dia ${Number(paidOn.slice(8))}`;
-  const paidText = month === monthOf(today) ? `Paga ${paidDay}` : `Conta de ${lower(month, today)}, paga ${paidDay}`;
-  const dueText = payable ? dueName(date, today) : longDate(date, today);
-  const sub = paidOn ? paidText : date < today ? html`<span class="badge">${dueText}</span>` : dueText;
+const payButton = ({ bill, month }) => html`<button type="button" class="btn small pay" data-pay="${bill.id} ${month}" aria-label="Paguei: ${bill.name}">Paguei</button>`;
+const billLink = (bill, text) => (bill.ended ? html`<span>${text}</span>` : html`<a href="#conta/${bill.id}">${text}</a>`);
+const dayOf = (date) => Number(date.slice(8));
+
+function dueText(date, today) {
+  const text = dueName(date, today);
+  return date < today ? html`<span class="badge">${text}</span>` : text;
+}
+
+function planText(bill, date) {
   const { number, times } = billPlan(bill, date) ?? {};
-  const text = html`${bill.name}<small>${sub}${times && `, ${number} de ${times}`}</small>`;
-  return html`<div class="row">${tile(pictureOf(bill.name, "bill"))}${bill.ended ? html`<span>${text}</span>` : html`<a href="#conta/${bill.id}">${text}</a>`}${amount(cents)}
-    ${!paidOn && payable
-      ? html`<button type="button" class="btn small pay" data-pay="${bill.id} ${month}" aria-label="Paguei: ${bill.name}">Paguei</button>`
-      : html`<span class="pay">${paidOn && icon("check")}</span>`}</div>`;
+  return times && `${number} de ${times}`;
+}
+
+function facts(...parts) {
+  const said = parts.filter(Boolean);
+  return said.length > 0 && html`<small>${said.map((part, i) => html`${i > 0 && ", "}${part}`)}</small>`;
+}
+
+function billRow(entry, today) {
+  const { bill, date, cents } = entry;
+  return html`<div class="row">${tile(pictureOf(bill.name, "bill"))}${billLink(bill, html`${bill.name}${facts(dueText(date, today), planText(bill, date))}`)}${amount(cents)}
+    ${payButton(entry)}</div>`;
 }
 
 export function duePanel(store, today) {
   const entries = dueSoon(store.bills(), today);
-  return entries.length > 0 && panel(entries.some(({ date }) => date < today) ? "Contas a pagar" : "Vence esta semana", entries.map((entry) => billRow(entry, today, true)), "due");
+  return entries.length > 0 && panel(entries.some(({ date }) => date < today) ? "Contas a pagar" : "Vence esta semana", entries.map((entry) => billRow(entry, today)), "due");
 }
+
+function openRow(entry, today) {
+  const { bill, date, cents } = entry;
+  // A week or more ahead the text would only repeat the big day.
+  const when = daysBetween(today, date) < 7 && dueText(date, today);
+  return html`<div class="row bill"><div class="day num">${dayOf(date)}<small>${shortWeekday(date)}</small></div>${billLink(bill, html`${bill.name}${amount(cents)}${facts(when, planText(bill, date))}`)}${payButton(entry)}</div>`;
+}
+
+function shortRow({ bill, month, date, cents, paidOn }, today) {
+  const about = paidOn ? month !== monthOf(today) && `Conta de ${lower(month, today)}` : monthName(month, today);
+  return html`<div class="row bill short ${paidOn && "paid"}"><span class="num">${dayOf(date)}</span>${billLink(bill, html`${bill.name}${facts(about, planText(bill, date))}`)}${amount(cents)}${paidOn && icon("check")}</div>`;
+}
+
+const shortRows = (title, entries, today) => entries.length > 0 && html`<section class="bills"><h2>${title}</h2>${entries.map((entry) => shortRow(entry, today))}</section>`;
 
 const slugOf = (category) => plain(category);
 export const categoryOf = (slug) => CATEGORIES.find((name) => slugOf(name) === slug);
@@ -57,13 +83,18 @@ export function categoryPage(store, category, today) {
 export function billsPage(store, today) {
   const month = monthOf(today);
   const entries = listBills(store.bills(), today);
-  if (!entries.length) return html`<h1>Contas</h1>${empty("Nenhuma conta ainda", "conta", "Nova conta")}${cardsSection(store)}`;
+  const title = html`<div class="heading"><h1>Contas</h1><span class="mute">${monthName(month, today)}</span></div>`;
+  if (!entries.length) return html`${title}${empty("Nenhuma conta ainda", "conta", "Nova conta")}${cardsSection(store)}`;
   const current = entries.filter((entry) => entry.month <= month);
-  const [open, paid] = [current.filter((entry) => !entry.paidOn), current.filter((entry) => entry.paidOn)];
-  return html`<h1>Contas</h1><div class="split"><div class="stack">
-      ${big(`Falta pagar em ${lower(month, today)}`, reais(total(open)))}
-      <div>${track(current.length ? total(paid) / total(current) * 100 : 0)}<div class="between mute under"><span>${reais(total(paid))} pagos</span><span>${plural(current.length, "conta", "contas")}</span></div></div>
-    </div><div class="stack">${card(entries.map((entry) => billRow(entry, today)))}${cardsSection(store)}</div></div>`;
+  const open = current.filter((entry) => !entry.paidOn);
+  const paid = entries.filter((entry) => entry.paidOn).sort((a, b) => a.date.localeCompare(b.date));
+  const later = entries.filter((entry) => !entry.paidOn && entry.month > month);
+  const paidCount = current.length - open.length;
+  return html`${title}<div class="split"><div class="stack">
+      ${current.length > 0 && html`<div><div class="progress"><b>${paidCount} de ${plural(current.length, "paga", "pagas")}</b>${open.length > 0 && html`<span>Faltam ${amount(total(open))}</span>`}</div>
+        <div class="steps">${current.map((_, i) => html`<i class="${i < paidCount && "on"}"></i>`)}</div></div>`}
+      ${open.length > 0 && html`<div>${open.map((entry) => openRow(entry, today))}</div>`}${shortRows("Próximas", later, today)}
+    </div><div class="stack">${shortRows("Pagas", paid, today)}${cardsSection(store)}</div></div>`;
 }
 
 function boletoRow({ bill, date }, today) {
