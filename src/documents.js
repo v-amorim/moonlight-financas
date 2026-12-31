@@ -1,4 +1,5 @@
-import { plain, soldUnit, stockAmount } from "./names.js";
+import { guessCategory } from "./categories.js";
+import { betterName, plain, soldUnit, stockAmount } from "./names.js";
 
 // How the house becomes documents, one per record, so two devices changing different records never overwrite each other.
 const byId = { id: (entry) => entry.id };
@@ -58,6 +59,26 @@ export function toDocuments({ sealed, ...data }) {
   return new Map([...lists, ...maps]);
 }
 
+// A product saved while the app did not know a short word of the note gets its full name, and leaves the default category when the full name tells a better one.
+function withFullNames({ products, purchases, links, ...house }) {
+  const raws = new Map(products.map(({ id }) => [id, []]));
+  for (const { productId, raw } of Object.values(links)) raws.get(productId)?.push(raw);
+  const taken = new Set(products.map(({ name }) => plain(name)));
+  const fixed = new Map();
+  // In one order on every device, since only the first of two products can take a name.
+  for (const { id, name, category } of [...products].sort((a, b) => a.id.localeCompare(b.id))) {
+    const better = betterName(name, () => raws.get(id));
+    if (!better || (plain(better) !== plain(name) && taken.has(plain(better)))) continue;
+    taken.add(plain(better));
+    fixed.set(id, { name: better, category: category === "Mercado" ?guessCategory(better) : category });
+  }
+  const fix = (entry, id) => (fixed.has(id) ? { ...entry, ...fixed.get(id) } : entry);
+  return {
+    ...house, links, products: products.map((product) => fix(product, product.id)),
+    purchases: purchases.map((purchase) => ({ ...purchase, lines: purchase.lines.map((line) => fix(line, line.productId)) }))
+  };
+}
+
 export function fromDocuments(documents) {
   const house = Object.fromEntries([...Object.keys(LISTS).map((kind) => [kind, []]), ...Object.keys(MAPS).map((kind) => [kind, {}])]);
   for (const [path, value] of documents) {
@@ -65,7 +86,8 @@ export function fromDocuments(documents) {
     if (kind in MAPS) house[kind][kind === "caps" ? renamed(value.key, SHOWN) : value.key] = value[MAPS[kind]];
     else house[kind].push((LISTS[kind].read ?? ((entry) => entry))(value));
   }
-  const part = (isIn) => Object.fromEntries(Object.entries(house).filter(([kind]) => SEALED.has(kind) === isIn));
+  const named = withFullNames(house);
+  const part = (isIn) => Object.fromEntries(Object.entries(named).filter(([kind]) => SEALED.has(kind) === isIn));
   return { ...part(false), sealed: part(true) };
 }
 

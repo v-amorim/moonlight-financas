@@ -91,7 +91,7 @@ export function splitArea(items, { x = 0, y = 0, width, height }) {
 // The page scales the layout, so what fits in a block is judged on the narrowest phone.
 const FRAME = 342;
 const NARROW = 272 / FRAME;
-const [LETTER, NAME_LINE, VALUE_LINE] = [7.5, 17, 19];
+const [LETTER, NAME_LINE, VALUE_LINE, ICON] = [7.5, 17, 19, 24];
 
 function blockKind({ category, cents, width, height }) {
   const fits = (sides, rest) => {
@@ -100,28 +100,33 @@ function blockKind({ category, cents, width, height }) {
     return inner >= longest && height >= (category.length * LETTER > inner ? 2 : 1) * NAME_LINE + VALUE_LINE + rest;
   };
   if (fits(20, 54)) return "roomy";
-  return fits(12, 10) ? "tight" : "bare";
+  if (fits(12, 10)) return "tight";
+  return Math.min(width * NARROW, height) >= ICON ? "bare" : "thin";
 }
 
 const percent = (part, whole) => `${(part / whole * 100).toFixed(3)}%`;
 
 function blockLink({ category, cents, kind, share, x, y, width, height }, isLargest, frameHeight, pageOf) {
-  const picture = kind !== "tight" && icon(category);
+  const picture = ["roomy", "bare"].includes(kind) && icon(category);
   const tag = isLargest && html`<em>Maior gasto</em>`;
   return html`<a class="${kind} ${isLargest && width >= 200 && height >= 110 && "large"}" href="#${pageOf(category)}" aria-label="${category}, ${reais(cents)}, ${share}${isLargest && ", maior gasto"}"
     style="left:${percent(x, FRAME)};top:${percent(y, frameHeight)};width:${percent(width, FRAME)};height:${percent(height, frameHeight)}"><span>
-    ${(picture || tag) && html`<span class="top">${picture}${tag}</span>`}${kind !== "bare" && html`<span>${category}<b class="num">${reais(cents)}</b>${kind === "roomy" && share}</span>`}</span></a>`;
+    ${(picture || tag) && html`<span class="top">${picture}${tag}</span>`}${["roomy", "tight"].includes(kind) && html`<span>${category}<b class="num">${reais(cents)}</b>${kind === "roomy" && share}</span>`}</span></a>`;
 }
 
-// One block per category, the largest first. The ones too small for words show the icon and are named below.
+const UNNAMED = { bare: ["O bloco só com o ícone é ", "Os blocos só com o ícone são "], thin: ["A faixa fina no canto é ", "As faixas finas no canto são "] };
+
+// One block per category, the largest first. The ones too small for words are named below.
 export function spendingBlocks(categories, pageOf) {
   const height = Math.max(380, 40 * categories.length);
   const total = sum(categories);
   const blocks = splitArea(categories, { width: FRAME, height }).map((block) => ({ ...block, kind: blockKind(block), share: `${Math.round(block.cents / total * 100)}% do mês` }));
-  const bare = blocks.filter(({ kind }) => kind === "bare");
-  return html`<div class="blocks" style="height:${height}px">${blocks.map((block, i) => blockLink(block, i === 0, height, pageOf))}</div>
-    ${bare.length > 0 && html`<p class="mute">${bare.length === 1 ? "O bloco só com o ícone é " : "Os blocos só com o ícone são "}${bare.map(({ category, cents }, i) =>
-      html`${i > 0 && (i === bare.length - 1 ? " e " : "; ")}<a href="#${pageOf(category)}">${category}, ${reais(cents)}</a>`)}.</p>`}`;
+  const named = Object.entries(UNNAMED).map(([kind, [one, many]]) => {
+    const own = blocks.filter((block) => block.kind === kind);
+    return own.length > 0 && html`<p class="mute">${own.length === 1 ? one : many}${own.map(({ category, cents }, i) =>
+      html`${i > 0 && (i === own.length - 1 ? " e " : "; ")}<a href="#${pageOf(category)}">${category}, ${reais(cents)}</a>`)}.</p>`;
+  });
+  return html`<div class="blocks" style="height:${height}px">${blocks.map((block, i) => blockLink(block, i === 0, height, pageOf))}</div>${named}`;
 }
 
 // The lit part shrinks from full to new as `lit` goes from 1 to 0.

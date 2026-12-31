@@ -176,6 +176,10 @@ test("with one file only, a transfer that starts with the name of someone of the
   assert.deepEqual(alone(-15000, "Pix enviado - LEO DAVI LIMA"), ["new"]);
   assert.deepEqual(alone(-15000, "Pix enviado - DAVI LIMA", { people: [] }), ["new"]);
   assert.deepEqual(alone(-15000, "COMPRA DEB ANA MODAS"), ["new"]);
+  assert.deepEqual(alone(-15000, "Pix enviado - ANA BURGUER LTDA"), ["new"]);
+  const friend = checking(line(DAY, -9000, "Pix enviado - ANA PAULA REIS"), line(addDays(DAY, 9), -9000, "Pix enviado - ANA PAULA REIS"));
+  const first = decide(run(friend, { people: ["Ana"] }).rows[0], { status: "new" });
+  assert.deepEqual(outcome(friend, { people: ["Ana"], decisions: [first] }), ["new", "new"], "a full name is asked once");
   const accounts = checking(line(DAY, -15000, "Pix enviado - DAVI LIMA"));
   const [row] = run(accounts, { people: ["Davi"] }).rows;
   assert.deepEqual(alone(-15000, "Pix enviado - DAVI LIMA", { decisions: [decide(row, { status: "new" })] }), ["new"]);

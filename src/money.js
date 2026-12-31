@@ -70,7 +70,7 @@ function yearShare(bill, month) {
   const yearAgo = addMonths(until, -11);
   const start = until === bill.from && bill.since > yearAgo ? bill.since : yearAgo;
   const months = monthsBetween(start, until) + 1;
-  return { until, start, monthlyCents: perMonth(bill.cents, months), savedCents: perMonth(bill.cents, months) * (months - 1) };
+  return { until, start, monthlyCents: perMonth(bill.cents, months), savedCents: Math.min(bill.cents, perMonth(bill.cents, months) * (months - 1)) };
 }
 
 // A yearly bill says how much to set aside until it is due. A counted one says which payment falls in the month of `today`.
@@ -161,8 +161,10 @@ export function monthsCovered(cents, { bills, purchases }, today) {
   const month = monthOf(today);
   const spent = [-1, -2, -3].map((back) => purchases.filter(({ date }) => monthOf(date) === addMonths(month, back)).reduce((all, { totalCents }) => all + totalCents, 0));
   if (spent.includes(0)) return null;
-  const { billCents } = monthBalance({ bills, incomes: [], spentCents: 0, month });
-  const monthlyCents = spent.reduce((all, each) => all + each) / 3 + billCents;
+  const isYearly = (bill) => repeatOf(bill) === "year";
+  const { billCents } = monthBalance({ bills: bills.filter((bill) => !isYearly(bill)), incomes: [], spentCents: 0, month });
+  const yearlyCents = bills.filter((bill) => isYearly(bill) && !bill.ended).reduce((all, bill) => all + bill.cents, 0);
+  const monthlyCents = spent.reduce((all, each) => all + each) / 3 + billCents + yearlyCents / 12;
   return Math.floor(cents * 10 / monthlyCents) / 10;
 }
 

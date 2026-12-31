@@ -2204,6 +2204,7 @@ def case_credit_card(page, url):
     check_sizes(page)
     for control in page.locator(".bank a").all():
         assert control.bounding_box()["height"] >= 40, control.inner_text()
+    azul_id = row.get_attribute("href").split("/")[-1]
 
     page.goto(f"{url}#saldo")
     before = reais(page.locator(".closing b"))
@@ -2241,9 +2242,8 @@ def case_credit_card(page, url):
     page.get_by_role("button", name="Salvar R$ 180,00").click()
     page.goto(f"{url}#saldo")
     assert reais(page.locator(".closing b")) == before
-    invoice = page.get_by_role("link", name="Fatura do Azul")
-    expect(invoice).to_contain_text("Venceu dia 2")
-    invoice.click()
+    expect(page.get_by_role("link", name="Fatura do Azul")).to_have_count(0)
+    page.goto(f"{url}#fatura/{azul_id}")
     expect(page.locator("#page")).to_contain_text("Nenhuma compra nesta fatura")
     page.get_by_role("button", name="Próxima fatura").click()
     expect(page.locator(".big")).to_have_text("R$ 180")
@@ -2254,10 +2254,10 @@ def case_credit_card(page, url):
     expect(page.locator(".big")).to_have_text("R$ 90")
     expect(page.get_by_role("button", name="Próxima fatura")).to_be_disabled()
     page.get_by_role("button", name="Voltar").click()
-    expect(page.locator("h1")).to_have_text("Saldo")
+    expect(page.locator("h1")).to_have_text("Cartões")
 
     page.goto(f"{url}#cartoes")
-    current, following = azul.get_by_role("link", name="Fatura fechada de dezembro do Azul"), azul.get_by_role("link", name="a de janeiro do Azul")
+    current,following = azul.get_by_role("link", name="Fatura fechada de dezembro do Azul"), azul.get_by_role("link", name="a de janeiro do Azul")
     expect(current).to_contain_text("R$ 0,00")
     expect(following).to_contain_text("Já aberta")
     expect(following).to_contain_text("R$ 180,00")
@@ -2346,7 +2346,7 @@ def case_reports(page, url):
         const limit = inner.getBoundingClientRect(), range = document.createRange();
         const words = [...inner.querySelectorAll("span, b, em")].some(part => { range.selectNodeContents(part); const text = range.getBoundingClientRect();
           return text.left < limit.left - 1 || text.right > limit.right + 1 || text.top < limit.top - 1 || text.bottom > limit.bottom + 1; });
-        return out || (words && !a.matches(".bare")); }).map(a => a.getAttribute("aria-label")); }"""
+        return out || (words && !a.matches(".bare, .thin")); }).map(a => a.getAttribute("aria-label")); }"""
     months = [[75900], [120000, 90], [75900, 36000, 18400, 14200, 10800, 6400, 800], [100000] * 12, [350000, 90000, 45000, 30000, 21000, 13000, 8000, 5000, 3000, 1200, 500, 90], *([10000] * count for count in range(2, 12))]
     for width, height in ((320, 640), (390, 844), (1280, 800)):
         page.set_viewport_size({"width": width, "height": height})

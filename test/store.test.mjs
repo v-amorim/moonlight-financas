@@ -335,6 +335,50 @@ test("a receipt asks only about names this store never used", () => {
   assert.deepEqual(lines.filter((line) => line.isNew).map(({ name, category }) => [name, category]), [["Lâmpada led 9w", "Casa"], ["Salgadinho assado", "Comidas e lanches"]]);
 });
 
+test("a product saved with the note's short words gets its full name, and what a person wrote stays", () => {
+  const item = (code, name) => ({ name, code, quantity: 1, unit: "UN", unitPrice: 10, totalCents: 1000 });
+  const old = [["PAPEL HIG MILI 20MT", "Papel hig mili 20mt", "Mercado"], ["AMENDOIM TORR C SAL", "Amendoim torr c sal", "Lazer"], ["ARROZ PARB CAMIL", "Arroz parb camil", "Mercado"], ["BISC RECH TRAKINAS", "Lanche da Lia", "Mercado"]];
+  const store = open();
+  const items = old.map(([raw], i) => item(`90${i}`, raw));
+  store.saveReceipt(store.draftReceipt({ ...sampleReceipt(TODAY), payments: [], discountCents: 0, totalCents: 4000, items }));
+  const { lines } = store.purchase("sample-receipt");
+  lines.forEach((line, i) => store.changeLine("sample-receipt", i, { name: old[i][1], category: old[i][2] }));
+
+  const again = createStore(fromDocuments(store.documents()));
+  const shown = again.purchase("sample-receipt").lines.map(({ name, category }) => [name, category]);
+  assert.deepEqual(shown, [["Papel higiênico Mili", "Higiene"], ["Amendoim torrado com sal", "Lazer"], ["Arroz parb camil", "Mercado"], ["Lanche da Lia", "Mercado"]]);
+  for (const line of again.purchase("sample-receipt").lines) assert.equal(again.products().find(({ id }) => id === line.productId).name, line.name);
+  assert.deepEqual(again.documents(), createStore(fromDocuments(again.documents())).documents(), "a second reading changes nothing");
+});
+
+test("a name a person typed is never rewritten, even when the note says the same", () => {
+  const typed = [["Coca-Cola", "COCA COLA 2L"], ["Arroz 5kg", "ARROZ 5KG"], ["Pão de Queijo", "PAO DE QUEIJO"]];
+  const products = typed.map(([name], i) => ({ id: `${i}`, name, category: "Mercado" }));
+  const links = Object.fromEntries(typed.map(([, raw], i) => [`x ${i}`, { raw, productId: `${i}` }]));
+  const house = createStore({ ...fromDocuments(new Map()), products, links });
+  assert.deepEqual(fromDocuments(house.documents()).products.map(({ name }) => name), typed.map(([name]) => name));
+});
+
+test("saying whose an expense is keeps the answer that it is not another purchase", () => {
+  const store = open();
+  store.savePerson("", { name: "Ana" });
+  store.saveExpense({ store: "Livraria Cultura", category: "Lazer", date: TODAY, cents: 5000 });
+  store.saveStatement(statement(line("1", TODAY, -5000, "PADARIA AURORA")));
+  const [row] = store.statement().rows;
+  assert.equal(row.status, "ask");
+  store.answer(decide(row, { status: "new" }));
+  store.setOwner(fromBank(store)[0].id, store.people()[0].id);
+  assert.deepEqual(store.statement().rows.map(({ status }) => status), ["new"]);
+});
+
+test("two products never end with one name", () => {
+  const house = fromDocuments(new Map());
+  const products = [{ id: "a", name: "Papel hig mili", category: "Higiene" }, { id: "b", name: "Papel hig mili 20mt", category: "Higiene" }];
+  const links = { "x 1": { raw: "PAPEL HIG MILI", productId: "a" }, "x 2": { raw: "PAPEL HIG MILI 20MT", productId: "b" } };
+  const names = createStore(fromDocuments(createStore({ ...house, products, links }).documents())).products().map(({ name }) => name);
+  assert.deepEqual(names.sort(), ["Papel hig mili 20mt", "Papel higiênico Mili"]);
+});
+
 test("a count glued to the unit is left out, in a new note and in one already saved", () => {
   const store = open();
   const note = { ...sampleReceipt(TODAY), payments: [], discountCents: 0, totalCents: 4824, items: [

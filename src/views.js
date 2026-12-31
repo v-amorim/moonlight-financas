@@ -17,7 +17,7 @@ import { isDoubt } from "./statement-pages.js";
 import { guessShop } from "./statements.js";
 
 function capRow(name, spent, cap) {
-  const left = cap - spent;
+  const left = roundReais(cap) - roundReais(spent);
   return html`<div class="cap"><div><span class="name">${tile(name)}${name}</span>${left < 0
     ? html`<span class="badge">Passou ${reais(-left)}</span>`
     : html`<span class="mute">Restam ${reais(left)}</span>`}</div>

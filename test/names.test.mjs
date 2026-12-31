@@ -119,6 +119,139 @@ test("keeps a word it does not know instead of guessing", () => {
   assert.equal(cleanName("ARR CARRET SEARA 300").size, null);
 });
 
+const SPELLED_OUT = [
+  ["BISC RECH TRAKINAS 126G", "Biscoito recheado Trakinas"],
+  ["QJO MUSS FAT KG", "Queijo mussarela fatiado"],
+  ["MUSS FAT KG", "Mussarela fatiada"],
+  ["QUEIJO MUSSARELA FATIADO KG", "Queijo mussarela fatiado"],
+  ["QJO PTO FAT KG", "Queijo prato fatiado"],
+  ["DESOD REXONA AER 150ML", "Desodorante Rexona aerossol"],
+  ["REFRIG COCA COLA 2L", "Refrigerante Coca Cola"],
+  ["REFR FANTA LARANJA 2L", "Refrigerante Fanta laranja"],
+  ["REFRIGERANTE PEPSI ZERO CAFEINA 2L", "Refrigerante Pepsi zero cafeína"],
+  ["REFR PO TANG UVA 25G", "Refresco em pó Tang uva"],
+  ["ACHOC PO NESCAU 370G", "Achocolatado em pó Nescau"],
+  ["PAO FORMA INTEG 500G", "Pão de forma integral"],
+  ["PAO PULLMAN ARTESANO NA CHAPA 500G", "Pão Pullman artesano na chapa"],
+  ["PAO DE QUEIJO 400G", "Pão de queijo"],
+  ["PAO QUEIJO CONG 1KG", "Pão de queijo congelado"],
+  ["PAO FRANCES KG", "Pão francês"],
+  ["PEITO FRANGO CONG KG", "Peito de frango congelado"],
+  ["FILE PEITO FGO C PELE KG", "Filé de peito de frango com pele"],
+  ["COXA SOBRECOXA S OSSO KG", "Coxa e sobrecoxa sem osso"],
+  ["FILE TILAP CONG 800G", "Filé de tilápia congelado"],
+  ["MORT DEF FAT KG", "Mortadela defumada fatiada"],
+  ["PRES COZ FAT SADIA KG", "Presunto cozido fatiado"],
+  ["CARNE BOV MOIDA KG", "Carne bovina moída"],
+  ["FIGADO BOV KG", "Fígado bovino"],
+  ["COSTEL SUIN CONG KG", "Costela suína congelada"],
+  ["LING TOSC RESF KG", "Linguiça toscana resfriada"],
+  ["CHA DE DENTRO KG", "Chã de dentro"],
+  ["HAMB BOV 672G", "Hambúrguer bovino"],
+  ["PIZZA CALAB CONG 460G", "Pizza de calabresa congelada"],
+  ["BATATA CONG 1KG", "Batata congelada"],
+  ["SORV CREME 2L", "Sorvete de creme"],
+  ["SABAO EM PO OMO 1,6KG", "Sabão em pó Omo"],
+  ["SAB PO TIXAN 800G", "Sabão em pó Tixan"],
+  ["LAV ROUPAS LIQ OMO 3L", "Lava roupas líquido Omo"],
+  ["DET LIMPOL NEUTRO 500ML", "Detergente Limpol neutro"],
+  ["AMAC DOWNY CONC 500ML", "Amaciante Downy concentrado"],
+  ["DESINF PINHO SOL 1L", "Desinfetante Pinho Sol"],
+  ["LIMP MULT VEJA 500ML", "Limpador multiuso Veja"],
+  ["AGUA SANIT 2L", "Água sanitária"],
+  ["ESP ACO BOMBRIL 8UN", "Esponja de aço Bombril"],
+  ["ALC GEL 70 500G", "Álcool gel 70"],
+  ["SACO LIXO 30UN", "Saco de lixo"],
+  ["PAP TOALHA 2UN", "Papel toalha"],
+  ["PAP ALUM ROLO", "Papel alumínio rolo"],
+  ["PAPEL HIG MILI 30MT 12UN", "Papel higiênico Mili"],
+  ["AP PRESTOBARBA 2UN", "Aparelho Prestobarba"],
+  ["ESPUMA BARB BOZZANO 190G", "Espuma de barbear Bozzano"],
+  ["SH PANTENE LISO 400ML", "Shampoo Pantene liso"],
+  ["COND SEDA CACHOS 325ML", "Condicionador Seda cachos"],
+  ["CR PENT ELSEVE 250ML", "Creme para pentear Elseve"],
+  ["CR DENT COLGATE 90G", "Creme dental Colgate"],
+  ["ENX BUCAL LISTERINE 500ML", "Enxaguante bucal Listerine"],
+  ["SABONETE PALMOLIVE LIQ 250ML", "Sabonete Palmolive líquido"],
+  ["PROT SOLAR NIVEA FPS50 200ML", "Protetor solar Nivea fps50"],
+  ["ABS INTIMUS C ABAS 8UN", "Absorvente Intimus com abas"],
+  ["FR PAMPERS XG 30UN", "Fralda Pampers xg"],
+  ["FRALD DESC HUGGIES M 40UN", "Fralda descartável Huggies m"],
+  ["LENCO UMED HUGGIES 48UN", "Lenço umedecido Huggies"],
+  ["TOALHA UMED BEBE 50UN", "Toalha umedecida bebê"],
+  ["ARROZ TIO JOAO PARB 5KG", "Arroz Tio João parboilizado"],
+  ["ARROZ CAMIL T1 5KG", "Arroz tipo 1"],
+  ["FEIJ CARIOQ KICALDO 1KG", "Feijão carioca Kicaldo"],
+  ["FEIJAO PTO 1KG", "Feijão preto"],
+  ["MACARRAO PARAFUSO 500G", "Macarrão parafuso"],
+  ["MAC ESPAG BARILLA 500G", "Macarrão espaguete Barilla"],
+  ["MAC INST NISSIN GALINHA 85G", "Macarrão instantâneo Nissin galinha"],
+  ["MAC GALA KG", "Maçã gala"],
+  ["FAR TRIGO DONA BENTA 1KG", "Farinha de trigo Dona Benta"],
+  ["FAR MAND 500G", "Farinha de mandioca"],
+  ["EXTR TOM 340G", "Extrato de tomate"],
+  ["MOLHO TOM HEINZ 340G", "Molho de tomate Heinz"],
+  ["MAION HEMMER 500G", "Maionese Hemmer"],
+  ["OLEO GIRASSOL 900ML", "Óleo de girassol"],
+  ["AZEITE OLIVA EXTRA VIRGEM 500ML", "Azeite de oliva extra virgem"],
+  ["SAL REF 1KG", "Sal refinado"],
+  ["ACUC REFIN UNIAO 1KG", "Açúcar refinado União"],
+  ["TEMP SAZON CARNE 60G", "Tempero Sazón carne"],
+  ["CANELA PO 30G", "Canela em pó"],
+  ["AMENDOIM TORRADO C SAL 200G", "Amendoim torrado com sal"],
+  ["LEITE NINHO NESTLE EDGE INTEGRAL 1L", "Leite Ninho Nestlé integral"],
+  ["LEITE PO INTEG 400G", "Leite em pó integral"],
+  ["L COND MOCA 395G", "Leite condensado Moça"],
+  ["IOG NAT DESN 170G", "Iogurte natural desnatado"],
+  ["BEB LACT MOR 900G", "Bebida láctea morango"],
+  ["MARG QUALY C SAL 500G", "Margarina Qualy com sal"],
+  ["MANT S SAL 200G", "Manteiga sem sal"],
+  ["REQUEIJ CREMOS 200G", "Requeijão cremoso"],
+  ["SUCO UVA INTEG 1L", "Suco de uva integral"],
+  ["NECT DEL VALLE PESS 1L", "Néctar Del Valle pêssego"],
+  ["AGUA MIN S GAS 500ML", "Água mineral sem gás"],
+  ["AGUA COCO 1L", "Água de coco"],
+  ["CERV HEINEKEN LTA 350ML", "Cerveja Heineken lata"],
+  ["CAFE PILAO TORR MOIDO 500G", "Café Pilão torrado moído"],
+  ["CAFE SOL NESCAFE 100G", "Café solúvel Nescafé"],
+  ["CHA CAMOM 10UN", "Chá de camomila"],
+  ["RAC PEDIGREE ADULT 10KG", "Ração Pedigree adulto"],
+  ["RAC GATOS FILH 1KG", "Ração para gatos filhote"],
+  ["CASTANHA PARA 150G", "Castanha do pará"],
+  ["OLEO DE SOJA LIZA 900ML", "Óleo de soja"],
+  ["LASANHA A BOLONHESA 600G", "Lasanha à bolonhesa"],
+  ["PO PARA SORVETE 100G", "Pó para sorvete"]
+];
+
+test("spells out what a store abbreviates, with the brand as the brand writes it", () => {
+  for (const [raw, name] of SPELLED_OUT) assert.equal(cleanName(raw).name, name, raw);
+});
+
+test("a name already clean stays as it is, so a saved product still matches its note", () => {
+  for (const [, name] of SPELLED_OUT) assert.equal(cleanName(name).name, name);
+});
+
+test("an abbreviation with more than one reading stays as the store wrote it", () => {
+  const kept = [
+    ["CR NIVEA LATA 56G", "Cr Nivea lata"], ["FR MORANGO KG", "Fr morango"], ["PT ALHO 200G", "Pt alho"], ["ESP ITALIA 500G", "Esp italia"],
+    ["GASOLINA C COMUM", "Gasolina c comum"], ["SUPLEMENTO VITAMINA C 30CAPS", "Suplemento vitamina c 30caps"], ["MAC CASEIRO 500G", "Mac caseiro"]
+  ];
+  for (const [raw, name] of kept) assert.equal(cleanName(raw).name, name, raw);
+});
+
+test("the length of a roll leaves the name and is not a stock size", () => {
+  assert.deepEqual(cleanName("PAPEL HIG MILI 30MT 12UN"), { name: "Papel higiênico Mili", size: un(12) });
+  assert.deepEqual(cleanName("PAP HIG FL DUPLA 20M"), { name: "Papel higiênico fl dupla", size: null });
+  assert.deepEqual(stockAmount({ quantity: 2, unit: "UN" }, cleanName("PAPEL HIG 20MT").size), un(2));
+});
+
+test("toilet paper and razors are hygiene, however the store cut the words", () => {
+  const texts = ["PAPEL HIG MILI 30MT", "AP GILLETTE MACH3 2UN", "ESPUMA BARB 190G", "ENX BUCAL 500ML", "LENCO UMED 48UN"];
+  for (const raw of texts) assert.equal(guessCategory(cleanName(raw).name), "Higiene", raw);
+  assert.equal(guessCategory("Papel hig mili 20mt"), "Higiene");
+  assert.equal(guessCategory(cleanName("BOLACHA RECH 130G").name), "Comidas e lanches");
+});
+
 test("an advert's name ends at the first mark that leaves more than one word", () => {
   const adverts = ["SSD Exemplo NV3, 1TB, M.2", "Livro - Dom Casmurro - Capa dura", "Organizador Exemplo", "CABO HDMI EXEMPLO, 2M"];
   assert.deepEqual(adverts.map(advertName), ["SSD Exemplo NV3", "Livro - Dom Casmurro", "Organizador Exemplo", "Cabo hdmi exemplo"]);

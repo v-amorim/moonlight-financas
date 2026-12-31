@@ -227,10 +227,10 @@ test("names are the same, alike or different", () => {
   const cases = [
     ["Leite integral 1L", "LTE INTEG 1L", true, true],
     ["Leite UHT integral 1L", "LTE INTEG 1L", true, true],
-    ["Refrigerante Coca Cola zero 2L", "REFR COCA COLA 2L", false, true],
+    ["Refrigerante Coca Cola zero 2L", "RFG COCA COLA 2L", false, true],
     ["Leite integral 1L", "LEITE INTEGRAL 2L", false, true],
     ["Leite integral 1L", "LTE DESN 1L", false, true],
-    ["Shampoo Dove 400ml", "SH DOVE 400ML", false, true],
+    ["Shampoo Dove 400ml", "SHP DOVE 400ML", false, true],
     ["Óleo de soja 900ml", "AMAC COMFORT 900ML", false, false],
     ["Leite integral 1L", "CR LEITE ITALAC 200G", false, false],
     ["Sal", "SALSICHA", false, true],

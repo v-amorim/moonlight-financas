@@ -146,7 +146,7 @@ test("the report says who spent, with the rest as the house's, and is empty in a
   assert.match(drawn, /R\$ 1\.002 em 4 categorias/);
   assert.equal(drawn.match(/>Maior gasto</g).length, 1);
   assert.match(drawn, /href="#categoria\/mercado" aria-label="Mercado, R\$ 600, 60% do mês, maior gasto"/);
-  assert.match(drawn, /O bloco só com o ícone é <a href="#categoria\/lazer">Lazer, R\$ 2<\/a>/);
+  assert.match(drawn, /A faixa fina no canto é <a href="#categoria\/lazer">Lazer, R\$ 2<\/a>/);
   assert.match(draw("2027-01-01"), /Nenhuma compra ainda.*Gasto por mês/s);
 });
 

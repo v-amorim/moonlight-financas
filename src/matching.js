@@ -42,6 +42,7 @@ const CARD_BILL = /\b(fatura|fat)\b/;
 const BOLETO = /\b(boleto|titulo)\b/;
 const TRANSFER = /\b(pix|ted|doc|tev|transf\w*|poupanca)\b/;
 const INVESTMENT = /\b(aplicacao|aplic|resgate|rdb|cdb|poupanca|rende facil|investimentos?)\b/;
+const COMPANY = /\b(ltda|eireli|epp|mei?)\b/;
 const OWN = /\b(mesma titularidade|entre contas)\b/;
 
 export function nameWords(text) {
@@ -477,6 +478,7 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
       if ((isContested || isSorted(debit)) && !isOwn) return null;
       return { row: debit, col: credit, days, name: isOwn ? "agrees" : "differs", doubt: isOwn && !isContested ? null : "maybe-transfer" };
     };
+    const isStranger = (line) => decisions.some(({ entry, status }) => entry && ["new", "income"].includes(status) && samePerson(entry.text, line.text));
     const sameAccount = (a, b) => a.account === b.account;
     const { matched, doubts } = settle(debits, credits, edgeOf, sameAccount, sameAccount);
     for (const [debit, { col }] of matched) joinLines("transfer", debit, col);
@@ -486,8 +488,8 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
     }
     for (const line of [...debits, ...credits].filter((each) => isOpen(each) && !pending.has(each))) {
       if (isInvestment(line)) result.set(line, { status: "transfer", counterpart: null });
-      // The other account's file may never come, and a first name is shared by strangers, so it only asks.
-      else if (!line.decision && !known.has(line) && people.some((person) => startsWithName(line.text, person))) ask(line, "maybe-transfer", [{ status: "transfer" }]);
+      // The other account's file may never come, and a first name is shared by strangers, so it only asks, once per full name.
+      else if (!line.decision && !known.has(line) && !COMPANY.test(line.plainText) && !isStranger(line) && people.some((person) => startsWithName(line.text, person))) ask(line, "maybe-transfer", [{ status: "transfer" }]);
     }
   }
 
@@ -575,7 +577,7 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
     const outcome = result.get(line) ?? (pending.has(line) ? { status: "ask", ...pending.get(line) } : unexplained);
     const refund = lines.find((other) => result.get(other)?.status === "refund" && result.get(other).counterpart === key);
     const isSaving = outcome.status === "transfer" && !outcome.counterpart && isInvestment(line);
-    return { key, account, kind: line.kind, entry, ...(installment && { installment }), category: line.decision?.category, owner: line.decision?.owner, ...outcome, ...(isSaving && { isInvestment: true, isAnswered: Boolean(line.decision) }), ...(refund && { refundedBy: refund.key }) };
+    return { key, account, kind: line.kind, entry, ...(installment && { installment }), category: line.decision?.category, owner: line.decision?.owner, rejected: [...line.rejected], ...outcome, ...(isSaving && { isInvestment: true, isAnswered: Boolean(line.decision) }), ...(refund && { refundedBy: refund.key }) };
   }
 
   applyDecisions();

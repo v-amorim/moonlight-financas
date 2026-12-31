@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { balancePage, savedPage } from "../src/money-pages.js";
-import { committed, dailyPlan, isReserve, monthBalance } from "../src/money.js";
+import { committed, dailyPlan, isReserve, monthBalance, monthsCovered } from "../src/money.js";
 import { sampleData, sampleReceipt } from "../src/sample.js";
 import { createStore } from "../src/store.js";
 
@@ -93,6 +93,11 @@ test("the next month's line counts each bill, invoice and installment once", () 
   assert.match(drawnBalance(store).drawn, /Comprometido em janeiro<small>Contas [\d.,]+, faturas 100,00 e parcelas 100,00</);
 });
 
+test("a small yearly bill never sets aside more than it costs", () => {
+  const bill = { id: "fee", name: "Anuidade", day: 10, cents: 5000, repeat: "year", from: "2027-12", since: MONTH, paid: [] };
+  assert.equal(committed({ bills: [bill], purchases: [], cards: [], month: "2027-12" }).billCents, 0);
+});
+
 test("the reserve says how many months it covers, once three months have purchases", () => {
   const { store, spend } = house();
   const cover = () => String(savedPage(store, TODAY)).match(/Cobre [^<]*/g);
@@ -103,6 +108,9 @@ test("the reserve says how many months it covers, once three months have purchas
   const { billCents } = monthBalance({ bills: store.bills(), incomes: [], spentCents: 0, month: MONTH });
   const months = Math.floor(5000000 / (200000 + billCents)) / 10;
   assert.deepEqual(cover(), [`Cobre ${months.toLocaleString("pt-BR")} ${months < 2 ? "mês" : "meses"} de despesas`], "only the reserve, not the trip");
+  const purchases = store.purchases();
+  const yearly = { id: "ipva", name: "IPVA", day: 15, cents: 120000, repeat: "year", from: JANUARY, since: MONTH, paid: [] };
+  assert.deepEqual(["2026-12-29", "2027-01-20"].map((today) => monthsCovered(300000, { bills: [yearly], purchases: [...purchases, { date: "2026-12-05", totalCents: 300000 }] }, today)), [1.4, 1.4], "a yearly bill weighs the same in every month");
   assert.deepEqual(["Fundo de Emergência", "Reserva", "Reservado", "Viagem"].map((name) => isReserve({ name })), [true, true, false, false]);
 });
 

@@ -66,7 +66,7 @@ export function createStore(house) {
   function sortExpense(id, change) {
     const row = rowOf(bank().rows, id);
     const { category, owner } = { category: row.category, owner: row.owner, ...change };
-    addDecision({ ...decide(row, { status: "new" }), ...(category && { category }), ...(owner && { owner }) });
+    addDecision({ ...decide(row, { status: "new" }), rejected: row.rejected, ...(category && { category }), ...(owner && { owner }) });
   }
 
   // The bank proves that a bill was paid, on which day and for how much.
