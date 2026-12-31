@@ -1,5 +1,6 @@
 import { addDays, daysBetween, daysInMonth, money, monthName, monthOf, reais, shortDate } from "./format.js";
-import { html } from "./html.js";
+import { html, icon } from "./html.js";
+import { sum } from "./parts.js";
 
 const MOON = 72;
 const POINT = 4.4;
@@ -72,6 +73,55 @@ export function monthBars(totals) {
       <text x="${middle.toFixed(1)}" y="${(height - 26 - size).toFixed(1)}">${Math.round(cents / 100).toLocaleString("pt-BR")}</text>
       <text x="${middle.toFixed(1)}" y="${height - 4}">${monthName(month, month).slice(0, 3).toLowerCase()}</text>`;
     })}</svg>`;
+}
+
+// Cuts the frame in two parts of about the same value, again and again, so each item's area is in proportion to its value.
+export function splitArea(items, { x = 0, y = 0, width, height }) {
+  if (items.length < 2) return items.map((item) => ({ ...item, x, y, width, height }));
+  const total = sum(items);
+  const uneven = (cut) => Math.abs(sum(items.slice(0, cut)) - total / 2);
+  const cut = items.slice(1).map((_, i) => i + 1).reduce((best, each) => (uneven(each) < uneven(best) ? each : best));
+  const [first, rest] = [items.slice(0, cut), items.slice(cut)];
+  const share = sum(first) / total;
+  return width >= height
+    ? [...splitArea(first, { x, y, width: width * share, height }), ...splitArea(rest, { x: x + width * share, y, width: width * (1 - share), height })]
+    : [...splitArea(first, { x, y, width, height: height * share }), ...splitArea(rest, { x, y: y + height * share, width, height: height * (1 - share) })];
+}
+
+// The page scales the layout, so what fits in a block is judged on the narrowest phone.
+const FRAME = 342;
+const NARROW = 272 / FRAME;
+const [LETTER, NAME_LINE, VALUE_LINE] = [7.5, 17, 19];
+
+function blockKind({ category, cents, width, height }) {
+  const fits = (sides, rest) => {
+    const inner = width * NARROW - 2 - sides;
+    const longest = Math.max(...[...category.split(" "), reais(cents)].map((word) => word.length)) * LETTER;
+    return inner >= longest && height >= (category.length * LETTER > inner ? 2 : 1) * NAME_LINE + VALUE_LINE + rest;
+  };
+  if (fits(20, 54)) return "roomy";
+  return fits(12, 10) ? "tight" : "bare";
+}
+
+const percent = (part, whole) => `${(part / whole * 100).toFixed(3)}%`;
+
+function blockLink({ category, cents, kind, share, x, y, width, height }, isLargest, frameHeight, pageOf) {
+  const picture = kind !== "tight" && icon(category);
+  const tag = isLargest && html`<em>Maior gasto</em>`;
+  return html`<a class="${kind} ${isLargest && width >= 200 && height >= 110 && "large"}" href="#${pageOf(category)}" aria-label="${category}, ${reais(cents)}, ${share}${isLargest && ", maior gasto"}"
+    style="left:${percent(x, FRAME)};top:${percent(y, frameHeight)};width:${percent(width, FRAME)};height:${percent(height, frameHeight)}"><span>
+    ${(picture || tag) && html`<span class="top">${picture}${tag}</span>`}${kind !== "bare" && html`<span>${category}<b class="num">${reais(cents)}</b>${kind === "roomy" && share}</span>`}</span></a>`;
+}
+
+// One block per category, the largest first. The ones too small for words show the icon and are named below.
+export function spendingBlocks(categories, pageOf) {
+  const height = Math.max(380, 40 * categories.length);
+  const total = sum(categories);
+  const blocks = splitArea(categories, { width: FRAME, height }).map((block) => ({ ...block, kind: blockKind(block), share: `${Math.round(block.cents / total * 100)}% do mês` }));
+  const bare = blocks.filter(({ kind }) => kind === "bare");
+  return html`<div class="blocks" style="height:${height}px">${blocks.map((block, i) => blockLink(block, i === 0, height, pageOf))}</div>
+    ${bare.length > 0 && html`<p class="mute">${bare.length === 1 ? "O bloco só com o ícone é " : "Os blocos só com o ícone são "}${bare.map(({ category, cents }, i) =>
+      html`${i > 0 && (i === bare.length - 1 ? " e " : "; ")}<a href="#${pageOf(category)}">${category}, ${reais(cents)}</a>`)}.</p>`}`;
 }
 
 // The lit part shrinks from full to new as `lit` goes from 1 to 0.

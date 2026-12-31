@@ -144,11 +144,15 @@ export function goalPlan({ savedCents, targetCents, until }, today) {
   return { stage: "saving", perMonthCents: perMonth(missing, Math.max(1, months)) };
 }
 
-const spentIn = (purchases, month, lastDay) => {
+const spentIn = (purchases, month, lastDay, keyOf = (line) => line.category) => {
   const spent = {};
-  for (const { date, lines } of purchases) {
+  for (const purchase of purchases) {
+    const { date, lines } = purchase;
     if (monthOf(date) !== month || Number(date.slice(8)) > lastDay) continue;
-    for (const { category, cents } of lines) spent[category] = (spent[category] ?? 0) + cents;
+    for (const line of lines) {
+      const key = keyOf(line, purchase);
+      spent[key] = (spent[key] ?? 0) + line.cents;
+    }
   }
   return spent;
 };
@@ -173,16 +177,17 @@ export function aboveAverage(purchases, today) {
     .sort((a, b) => extra(b) - extra(a));
 }
 
-// Totals of up to six months, and each category against the month before, up to the same day in both.
+// Totals of up to six months, and what this month spent so far: by category, the largest first, and by the id of who spent it.
 export function spendingReport(purchases, today) {
   const month = monthOf(today);
   const first = purchases.map(({ date }) => monthOf(date)).sort()[0] ?? month;
   const count = Math.min(6, Math.max(1, monthsBetween(first, month) + 1));
   const months = Array.from({ length: count }, (_, i) => addMonths(month, i - count + 1));
   const day = Number(today.slice(8));
-  const [now, before] = [spentIn(purchases, month, day), spentIn(purchases, addMonths(month, -1), day)];
   return {
     totals: months.map((each) => ({ month: each, cents: purchases.filter(({ date }) => monthOf(date) === each).reduce((all, { totalCents }) => all + totalCents, 0) })),
-    changes: [...new Set([...Object.keys(now), ...Object.keys(before)])].map((category) => ({ category, cents: now[category] ?? 0, beforeCents: before[category] ?? 0 }))
+    categories: Object.entries(spentIn(purchases, month, day)).map(([category, cents]) => ({ category, cents }))
+      .filter(({ cents }) => cents > 0).sort((a, b) => b.cents - a.cents),
+    byOwner: spentIn(purchases, month, day, (_, { owner }) => owner)
   };
 }

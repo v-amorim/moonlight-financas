@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guessCategory, STOCKED } from "../src/categories.js";
 import { estimateYield } from "../src/cdi.js";
-import { runningTotals } from "../src/charts.js";
+import { runningTotals, splitArea } from "../src/charts.js";
 import { addMonths, daysInMonth, dueName, longDate, onDay } from "../src/format.js";
 import { balancePage, billForm } from "../src/money-pages.js";
 import { fromDocuments, isSealed } from "../src/documents.js";
@@ -806,12 +806,30 @@ test("an item belongs to a person or to the house, sealed, and goes back to the 
   assert.equal("owner" in store.bill(gas), false);
 });
 
-test("the report compares both months up to the same day and shows only months with data", () => {
-  const purchase = (date, category, cents) => ({ date, totalCents: cents, lines: [{ category, cents }] });
-  const report = spendingReport([purchase("2026-11-05", "Mercado", 100), purchase("2026-11-20", "Mercado", 900), purchase("2026-12-02", "Mercado", 300), purchase("2026-12-03", "Casa", 50)], "2026-12-10");
-  assert.deepEqual(report.totals, [{ month: "2026-11", cents: 1000 }, { month: "2026-12", cents: 350 }]);
-  assert.deepEqual(report.changes, [{ category: "Mercado", cents: 300, beforeCents: 100 }, { category: "Casa", cents: 50, beforeCents: 0 }]);
+test("the report splits the month up to today by category and by person, and shows only months with data", () => {
+  const purchase = (date, category, cents, owner) => ({ date, totalCents: cents, lines: [{ category, cents }], ...(owner && { owner }) });
+  const report = spendingReport([purchase("2026-11-05", "Mercado", 1000), purchase("2026-12-03", "Casa", 50), purchase("2026-12-02", "Mercado", 300, "ana"), purchase("2026-12-11", "Casa", 900)], "2026-12-10");
+  assert.deepEqual(report.totals, [{ month: "2026-11", cents: 1000 }, { month: "2026-12", cents: 1250 }]);
+  assert.deepEqual(report.categories, [{ category: "Mercado", cents: 300 }, { category: "Casa", cents: 50 }]);
+  assert.equal(report.byOwner.ana, 300);
   assert.equal(spendingReport([purchase("2025-01-01", "Casa", 1)], TODAY).totals.length, 6);
+});
+
+test("the blocks share the whole frame in proportion to what each category cost", () => {
+  const frame = { width: 342, height: 380 };
+  const twelve = [90000, 45000, 30000, 21000, 13000, 8000, 5000, 3000, 1200, 500, 90, 1];
+  for (const values of [[700], [700, 1], [500, 500], twelve, Array(12).fill(100)]) {
+    const total = values.reduce((all, cents) => all + cents, 0);
+    const blocks = splitArea(values.map((cents) => ({ cents })), frame);
+    assert.deepEqual(blocks.map(({ cents }) => cents), values);
+    for (const { cents, x, y, width, height } of blocks) {
+      assert.ok(Math.abs(width * height - cents / total * frame.width * frame.height) < 1e-6, `${cents} of ${total}`);
+      assert.ok(x >= 0 && y >= 0 && x + width <= frame.width + 1e-9 && y + height <= frame.height + 1e-9, `${cents} leaves the frame`);
+    }
+    assert.ok(Math.abs(blocks.reduce((all, { width, height }) => all + width * height, 0) - frame.width * frame.height) < 1e-6);
+    const apart = (a, b) => a.x + a.width <= b.x + 1e-9 || b.x + b.width <= a.x + 1e-9 || a.y + a.height <= b.y + 1e-9 || b.y + b.height <= a.y + 1e-9;
+    assert.ok(blocks.every((a, i) => blocks.slice(i + 1).every((b) => apart(a, b))), "two blocks overlap");
+  }
 });
 
 test("a due bill is named by how close it is", () => {

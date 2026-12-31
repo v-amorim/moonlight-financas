@@ -1,7 +1,7 @@
 import { boxesSection, goalBoxes, movedRow } from "./box-pages.js";
 import { invoiceRows } from "./cards.js";
 import { CATEGORIES } from "./categories.js";
-import { monthBars } from "./charts.js";
+import { monthBars, spendingBlocks } from "./charts.js";
 import { choiceField, dateField, monthField, numberField, REPEATS } from "./fields.js";
 import { addMonths, daysBetween, dueName, longDate, money, monthName, monthOf, MONTHS, reais, shortWeekday } from "./format.js";
 import { html, icon, tile } from "./html.js";
@@ -10,7 +10,7 @@ import { balanceSpent, invoicesIn, splitIn } from "./installments.js";
 import { aboveAverage, againstAverage, billPlan, dueSoon, goalPlan, listBills, monthBalance, nextPayments, spendingReport } from "./money.js";
 import { plain } from "./names.js";
 import { amount, big, card, empty, head, linkRow, minus, panel, pictureOf, plural, row, section } from "./parts.js";
-import { ownerField, ownerLine } from "./people.js";
+import { HOUSE, ownerField, ownerLine, ownerSign } from "./people.js";
 import { isVoucher, OTHER_INCOME, typeOf } from "./vouchers.js";
 
 const track = (share) => html`<div class="track"><i style="width:${Math.min(100, share)}%"></i></div>`;
@@ -160,19 +160,29 @@ export function balancePage(store, today) {
 export const savedPage = (store, today) => html`<h1>Guardado</h1><div class="split"><div class="stack">${boxesSection(store)}</div>
   <div class="stack">${panel("Metas", store.goals().length ? store.goals().map((goal) => goalRow(goal, today)) : linkRow("meta", "Nova meta", icon("next"), "", "goal"))}</div></div>`;
 
-const change = (now, before) => (now === before ? html`<span class="mute">Igual</span>`
-  : now > before ? html`<span class="badge">Subiu ${reais(now - before)}</span>` : html`<span class="badge ok">Caiu ${reais(before - now)}</span>`);
+// What no person of the house owns is the house's, so the rows always add up to the whole.
+function spenders(store, byOwner, totalCents) {
+  const people = store.people().map(({ id, name }) => ({ owner: id, name, cents: byOwner[id] ?? 0 }));
+  const rows = [...people, { name: HOUSE, cents: totalCents - total(people) }];
+  return section("Quem gastou", html`<div class="spenders">${rows.map(({ owner, name, cents }) =>
+    html`<div>${ownerSign(store, { owner })}<span>${name}</span><span class="mute num">${Math.round(cents / totalCents * 100)}%</span><span class="num">${reais(cents)}</span></div>`)}</div>`);
+}
+
+function spentSoFar(store, { categories, byOwner }, today) {
+  const cents = total(categories);
+  return html`<div class="spent"><b class="num">${reais(cents)} em ${plural(categories.length, "categoria", "categorias")}</b>
+      <span class="mute">${lower(monthOf(today), today)}, até o dia ${Number(today.slice(8))}</span></div>
+    <div>${spendingBlocks(categories, (category) => `categoria/${slugOf(category)}`)}</div>${store.people().length > 0 && spenders(store, byOwner, cents)}`;
+}
 
 export function reportsPage(store, today) {
-  const month = monthOf(today);
-  const { totals, changes } = spendingReport(store.purchases(), today);
-  const rows = CATEGORIES.map((name) => changes.find(({ category }) => category === name)).filter(Boolean);
-  if (!store.purchases().length) return html`<h1>Relatórios</h1>${empty("Nenhuma compra ainda", "ler", "Ler nota")}`;
+  const nothing = empty("Nenhuma compra ainda", "ler", "Ler nota");
+  if (!store.purchases().length) return html`<h1>Relatórios</h1>${nothing}`;
+  const report = spendingReport(store.purchases(), today);
   const heavy = heaviest(store, today, 5).map(({ productId, name, category, days, perMonthCents }) =>
     linkRow(`item/${productId}`, name, html`<span class="num">${reais(perMonthCents)}</span>`, `Dura ${plural(days, "dia", "dias")}`, category));
-  return html`<h1>Relatórios</h1><div class="split"><div class="stack">${panel("Gasto por mês", monthBars(totals))}${heavy.length > 0 && section("O que mais pesa no mês", card(heavy))}</div>
-    ${rows.length > 0 && html`<div>${section(`${monthName(month, today)} contra ${lower(addMonths(month, -1), today)}`, card(rows.map(({ category, cents, beforeCents }) => row(category, change(cents, beforeCents), reais(cents), category))))}
-      <div class="mute under">Os dois meses até o dia ${Number(today.slice(8))}</div></div>`}</div>`;
+  return html`<h1>Relatórios</h1><div class="split"><div class="stack">${report.categories.length ? spentSoFar(store, report, today) : nothing}</div>
+    <div class="stack">${panel("Gasto por mês", monthBars(report.totals))}${heavy.length > 0 && section("O que mais pesa no mês", card(heavy))}</div></div>`;
 }
 
 const field = (picture, name, input, target, kind = "") => html`<label class="row ${kind}" ${target && html`for="${target}"`}>${icon(picture)}<span>${name}</span>${input}</label>`;

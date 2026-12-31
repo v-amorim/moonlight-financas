@@ -133,6 +133,23 @@ test("a purchase in the list says whose it is and its card, or its category when
     ["Mercado", "Cartão Azul", "Da casa", "Ana", "Ana, cartão Azul"]);
 });
 
+test("the report says who spent, with the rest as the house's, and is empty in a month with no purchase", () => {
+  const data = structuredClone(EMPTY);
+  const purchase = (id, date, category, cents, owner) => ({ id, store: "Loja", date, totalCents: cents, lines: [{ category, cents }], ...(owner && { owner }) });
+  data.purchases = [purchase("a", "2026-12-02", "Mercado", 60000, "ana"), purchase("b", "2026-12-03", "Casa", 30000), purchase("c", "2026-12-04", "Pets", 10000, "gone"), purchase("d", "2026-12-05", "Lazer", 200, "davi")];
+  const draw = (today) => String(reportsPage(createStore(structuredClone(data)), today));
+  assert.doesNotMatch(draw("2026-12-10"), /Quem gastou/);
+  data.sealed.people.push({ id: "ana", name: "Ana", sign: "sun" }, { id: "davi", name: "Davi", sign: "moon" });
+  const drawn = draw("2026-12-10");
+  const rows = drawn.split('<div class="spenders">')[1].split("</section>")[0].split("</div>").map((row) => row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+  assert.deepEqual(rows, ["Ana 60% R$ 600", "Davi 0% R$ 2", "Da casa 40% R$ 400"]);
+  assert.match(drawn, /R\$ 1\.002 em 4 categorias/);
+  assert.equal(drawn.match(/>Maior gasto</g).length, 1);
+  assert.match(drawn, /href="#categoria\/mercado" aria-label="Mercado, R\$ 600, 60% do mês, maior gasto"/);
+  assert.match(drawn, /O bloco só com o ícone é <a href="#categoria\/lazer">Lazer, R\$ 2<\/a>/);
+  assert.match(draw("2027-01-01"), /Nenhuma compra ainda.*Gasto por mês/s);
+});
+
 test("every page draws whole on the first day, the last day, in a short month, and with no data", () => {
   for (const today of ["2026-01-01", "2026-01-31", "2026-02-28", "2028-02-29", "2026-12-31"]) {
     const withCards = sampleData(today);

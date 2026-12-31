@@ -2312,8 +2312,47 @@ def case_reports(page, url):
     tab(page, "Gastos")
     page.locator(".tabs").get_by_role("link", name="Relatórios").click()
     assert page.locator(".bars").get_attribute("aria-label") != before
-    expect(page.locator("main")).to_contain_text("Os dois meses até o dia")
-    expect(page.locator(".badge").first).to_contain_text(re.compile("Subiu|Caiu"))
+    blocks = page.locator(".blocks > a")
+    expect(page.locator(".blocks em")).to_have_text(["Maior gasto"])
+    expect(blocks.first.locator("em")).to_be_visible()
+    expect(section(page, "Quem gastou")).to_have_count(0)
+
+    page.goto(f"{url}#ajustes")
+    page.get_by_role("button", name="Nova pessoa").click()
+    page.keyboard.type("Ana")
+    page.keyboard.press("Enter")
+    page.goto(f"{url}#relatorios")
+    who = section(page, "Quem gastou").locator(".spenders > div")
+    expect(who).to_have_count(2)
+    expect(who.last).to_contain_text("Da casa")
+    expect(who.last.locator(".sign .shadow")).to_be_visible()
+
+    draw = """async values => { const { spendingBlocks } = await import("/src/charts.js"); const { CATEGORIES } = await import("/src/categories.js");
+      document.querySelector(".blocks").parentElement.innerHTML = spendingBlocks(values.map((cents, i) => ({ category: CATEGORIES[i], cents })), () => "categoria/mercado"); }"""
+    cut = """() => { const frame = document.querySelector(".blocks").getBoundingClientRect();
+      return [...document.querySelectorAll(".blocks > a")].filter(a => { const box = a.getBoundingClientRect(), inner = a.firstElementChild;
+        const out = box.left < frame.left - 1 || box.top < frame.top - 1 || box.right > frame.right + 1 || box.bottom > frame.bottom + 1;
+        const limit = inner.getBoundingClientRect(), range = document.createRange();
+        const words = [...inner.querySelectorAll("span, b, em")].some(part => { range.selectNodeContents(part); const text = range.getBoundingClientRect();
+          return text.left < limit.left - 1 || text.right > limit.right + 1 || text.top < limit.top - 1 || text.bottom > limit.bottom + 1; });
+        return out || (words && !a.matches(".bare")); }).map(a => a.getAttribute("aria-label")); }"""
+    months = [[75900], [120000, 90], [75900, 36000, 18400, 14200, 10800, 6400, 800], [100000] * 12, [350000, 90000, 45000, 30000, 21000, 13000, 8000, 5000, 3000, 1200, 500, 90], *([10000] * count for count in range(2, 12))]
+    for width, height in ((320, 640), (390, 844), (1280, 800)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.goto(f"{url}#inicio")
+        page.goto(f"{url}#relatorios")
+        assert page.evaluate(FIT) == [], (width, page.evaluate(FIT))
+        assert page.evaluate(cut) == [], (width, page.evaluate(cut))
+        for values in months:
+            page.evaluate(draw, values)
+            assert page.evaluate(cut) == [], (width, values, page.evaluate(cut))
+            assert page.evaluate(FIT) == [], (width, values, page.evaluate(FIT))
+
+    page.goto(f"{url}#inicio")
+    page.goto(f"{url}#relatorios")
+    name = blocks.first.get_attribute("aria-label").split(",")[0]
+    blocks.first.click()
+    expect(page.locator("h1")).to_have_text(name)
 
 
 def case_menus(page, url):
