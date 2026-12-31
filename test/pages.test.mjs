@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { boxForm, boxPage } from "../src/box-pages.js";
-import { cardForm, invoicePage } from "../src/cards.js";
+import { cardForm, cardsPage, invoicePage } from "../src/cards.js";
 import { calendar, readTyped, slashed, written } from "../src/fields.js";
 import { balancePage, billForm, billsPage, boletoPage, categoryPage, goalForm, incomeForm, reportsPage } from "../src/money-pages.js";
 import { itemCost } from "../src/insights.js";
@@ -36,10 +36,24 @@ function drawAll(store, today) {
     ...store.incomes().map((income) => incomeForm(income, today, store)), settingsPage(store, true, true), personForm(), ...store.people().map((person) => personForm(person, store.people())),
     boxForm(undefined, store), ...store.boxes().flatMap((box) => [boxPage(box, today), boxPage(box, today, { cents: 1230, from: today }), boxForm(box, store)]),
     ...store.purchases().map((purchase) => purchasePage(purchase, today)), ...store.products().map((product) => pricePage(store.prices(product.id), itemCost(product.id, store, today), today)),
-    cardForm(undefined, today, store), ...store.cards().flatMap((card) => [cardForm(card, today, store), invoicePage(store, card.id, today), invoicePage(store, `${card.id}@2030-01`, today)]),
+    cardsPage(store, today), cardForm(undefined, today, store), ...store.cards().flatMap((card) => [cardForm(card, today, store), invoicePage(store, card.id, today), invoicePage(store, `${card.id}@2030-01`, today)]),
     ...store.bills().map((bill) => billForm(bill, today, store)), ...store.goals().map((goal) => goalForm(goal, today, store))
   ].map(String);
 }
+
+test("a drawn card says which invoice is open and when it closes", () => {
+  for (const [closes, due, ...texts] of [
+    [19, 26, "Fatura aberta de dezembro", "Fecha sábado, dia 19 · vence 26/12", "Depois, em janeiro"],
+    [17, 26, "Fatura aberta de dezembro", "Fecha hoje, dia 17 · vence 26/12"],
+    [24, 31, "Fatura aberta de dezembro", "Fecha dia 24 · vence 31/12"],
+    [10, 17, "Fatura fechada de dezembro", "Fechou dia 10 · vence 17/12", "Já aberta, a de janeiro"],
+    [5, 2, "Fatura fechada de dezembro", "Fechou em 05/11 · venceu 02/12", "Já fechada, a de janeiro"]
+  ]) {
+    const store = createStore({ ...EMPTY, sealed: { ...EMPTY.sealed, cards: [{ id: "a", name: "Azul", closes, due }] } });
+    const page = String(cardsPage(store, "2026-12-17"));
+    for (const text of texts) assert.ok(page.includes(text), `${closes}/${due}: ${text}`);
+  }
+});
 
 test("no page uses a control the browser draws in its own colours", () => {
   const today = "2026-12-29";

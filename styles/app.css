@@ -263,6 +263,19 @@ small > .badge { display: inline-block; }
 .rays { stroke: var(--warning); stroke-width: 2; }
 .craters { fill: color-mix(in srgb, var(--secondary) 76%, var(--bg)); }
 small .sign { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+.bank-card { display: grid; grid-template-rows: auto 1fr auto; min-height: 184px; padding: var(--space-3) 20px var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 62%, var(--bg)), color-mix(in srgb, var(--primary) 22%, var(--bg))); box-shadow: 0 8px 20px #0006; }
+.bank:nth-child(even) .bank-card { background: linear-gradient(135deg, var(--surface-4), var(--surface-2)); }
+.bank-card > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.bank-card h2 { min-width: 0; font-size: 20px; font-weight: 600; letter-spacing: .02em; overflow-wrap: anywhere; }
+.bank-card h2 a { display: flex; align-items: center; min-width: 40px; min-height: 40px; }
+.bank-owner { display: flex; align-items: center; gap: 6px; }
+.bank-owner .sign { flex: none; width: 16px; height: 16px; }
+.bank-sum { display: grid; align-content: center; gap: 2px; }
+.bank-sum b { font-size: 32px; font-weight: 600; letter-spacing: -.02em; line-height: var(--leading-tight); }
+.bank-chip { flex: none; width: 36px; height: 26px; border: 1.5px solid var(--on-surface); border-radius: 6px; opacity: .7; background: linear-gradient(90deg, transparent 32%, var(--on-surface) 32% 36%, transparent 36% 64%, var(--on-surface) 64% 68%, transparent 68%); }
+.bank-next { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 40px; padding: 0 20px; color: var(--on-surface-muted); }
+.bank-next .num { color: var(--on-surface); }
+.bank-all { display: flex; align-items: baseline; justify-content: space-between; padding-top: var(--space-3); border-top: 1px solid var(--border); font-size: 15px; font-weight: 600; }
 .signs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .signs label { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 48px; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--on-surface-muted); cursor: pointer; }
 .signs .sign { width: 20px; height: 20px; }

@@ -105,7 +105,7 @@ const PAGES = {
   lista: () => listPage(store, today, trip.cart().lines.length > 0),
   contas: () => billsPage(store, today),
   saldo: () => balancePage(store, today),
-  cartoes: () => cardsPage(store),
+  cartoes: () => cardsPage(store, today),
   caixinhas: () => savedPage(store, today),
   relatorios: () => reportsPage(store, today),
   conta: (id) => billForm(store.bill(id), today, store, id === READ && payment.boleto),

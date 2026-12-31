@@ -1,8 +1,8 @@
 import { choiceField, numberField } from "./fields.js";
-import { addMonths, dateIn, longDate, monthName, monthOf, MONTHS, reais } from "./format.js";
+import { addMonths, dateIn, daysBetween, dueName, longDate, money, monthName, monthOf, MONTHS, reais, shortDate } from "./format.js";
 import { html, icon } from "./html.js";
 import { creditCents, installmentsOf, invoiceMonth, invoicesIn } from "./installments.js";
-import { amount, big, card as box, empty, head, linkRow, minus, section } from "./parts.js";
+import { amount, big, card as box, empty, head, linkRow, minus, section, sum } from "./parts.js";
 import { ownerField, ownerLine, withOwner } from "./people.js";
 
 export const NOT_CREDIT = "Pix ou débito";
@@ -53,10 +53,42 @@ export const voucherPayment = (store, able, chosen) => able.length > 1 && sectio
 // The card of the last purchase that has one, since a house tends to repeat it.
 export const lastCard = (store) => store.card(store.purchases().find(({ card }) => store.card(card))?.card) ?? store.cards()[0];
 
-export function cardsPage(store) {
-  if (!store.cards().length) return html`<h1>Cartões</h1>${empty("Nenhum cartão ainda", "cartao", "Novo cartão")}`;
-  return html`<h1>Cartões</h1>${section("Cartões", box(store.cards().map((card) =>
-    linkRow(`cartao/${card.id}`, card.name, icon("next"), ownerLine(store, card, `Fecha dia ${card.closes}, vence dia ${card.due}`), "card"))))}
+const closingOf = ({ closes, due }, month) => dateIn(due > closes ? month : addMonths(month, -1), closes);
+
+function closingText(date, today) {
+  if (date < today) return `Fechou ${monthOf(date) === monthOf(today) ? `dia ${dayOf(date)}` : `em ${shortDate(date)}`}`;
+  return `Fecha ${daysBetween(today, date) < 7 ? `${dueName(date, today).toLowerCase()}, ` : ""}dia ${dayOf(date)}`;
+}
+
+function nextText(open, next) {
+  if (open < next) return `Depois, em ${lower(next)}`;
+  return `${open === next ? "Já aberta" : "Já fechada"}, a de ${lower(next)}`;
+}
+
+function drawnCard(store, { card, date, cents }, nextCents, today) {
+  const month = monthOf(today);
+  const next = addMonths(month, 1);
+  const open = invoiceMonth(card, today);
+  const of = html`<span class="hidden"> do ${card.name}</span>`;
+  return html`<section class="bank">
+    <div class="bank-card">
+      <div><h2><a href="#cartao/${card.id}">${card.name}</a></h2><span class="bank-owner">${ownerLine(store, card)}</span></div>
+      <a class="bank-sum" href="#fatura/${card.id}"><span>${open === month ? "Fatura aberta" : "Fatura fechada"} de ${lower(month)}${of}</span><b class="num">R$ ${money(cents)}</b></a>
+      <div><span>${closingText(closingOf(card, month), today)} · ${date < today ? "venceu" : "vence"} ${shortDate(date)}</span><i class="bank-chip"></i></div>
+    </div>
+    <a class="bank-next" href="#fatura/${card.id}@${next}"><span>${nextText(open, next)}${of}</span><span class="num">R$ ${money(nextCents)}</span></a>
+  </section>`;
+}
+
+export function cardsPage(store, today) {
+  const cards = store.cards();
+  if (!cards.length) return html`<h1>Cartões</h1>${empty("Nenhum cartão ainda", "cartao", "Novo cartão")}`;
+  const month = monthOf(today);
+  const invoices = invoicesIn(store.purchases(), month, cards);
+  const nexts = invoicesIn(store.purchases(), addMonths(month, 1), cards);
+  return html`<h1>Cartões</h1>
+    <div class="split">${invoices.map((invoice, i) => drawnCard(store, invoice, nexts[i].cents, today))}</div>
+    ${cards.length > 1 && html`<div class="bank-all"><span>As ${cards.length === 2 ? "duas" : cards.length} de ${lower(month)}</span><span class="num">R$ ${money(sum(invoices))}</span></div>`}
     <button type="button" class="btn" data-go="cartao">Novo cartão</button>`;
 }
 
