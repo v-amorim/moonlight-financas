@@ -768,21 +768,28 @@ test("an expense typed as paid with a voucher leaves the balance alone and comes
   assert.deepEqual(spent(), { ...before, mealCents: before.mealCents + 4500 }, "it never came out of the account");
 });
 
-test("a purchase says whose it is when saved or later, and the statement's own expenses cannot", () => {
+test("a purchase says whose it is when saved or later, and so does an expense from the statement", () => {
   const store = open();
   store.savePerson("", { name: "Ana" });
   const [{ id: ana }] = store.people();
   const typed = store.saveExpense({ store: "Feira", category: "Mercado", date: TODAY, cents: 4200, owner: ana });
   const pix = store.saveExpense({ store: "Loja", category: "Casa", date: TODAY, cents: 1000, payment: { id: "E1" }, owner: ana });
   store.saveReceipt({ ...store.draftReceipt({ ...sampleReceipt(TODAY), key: "note" }), owner: ana });
-  assert.deepEqual([typed, pix, "note"].map((id) => [store.purchase(id).owner, store.takesOwner(id)]), Array(3).fill([ana, true]));
+  assert.deepEqual([typed, pix, "note"].map((id) => store.purchase(id).owner), Array(3).fill(ana));
   const undo = store.setOwner(typed, undefined);
   assert.equal("owner" in store.purchase(typed), false);
   undo();
   assert.equal(store.purchase(typed).owner, ana);
   store.saveStatement(statement(line("1", TODAY, -7700, "Compra no débito - PADARIA")));
   const bank = store.purchases().find(({ id }) => id.startsWith("banco-"));
-  assert.equal(store.takesOwner(bank.id), false);
+  const told = () => [store.purchase(bank.id).owner, store.purchase(bank.id).lines[0].category];
+  store.changeLine(bank.id, 0, { category: "Lazer" });
+  store.setOwner(bank.id, ana);
+  assert.deepEqual(told(), [ana, "Lazer"], "the owner keeps the category");
+  store.changeLine(bank.id, 0, { category: "Mercado" });
+  assert.deepEqual(told(), [ana, "Mercado"], "the category keeps the owner");
+  store.setOwner(bank.id, undefined);
+  assert.deepEqual(told(), [undefined, "Mercado"]);
 });
 
 test("an item belongs to a person or to the house, sealed, and goes back to the house when the person is deleted", () => {

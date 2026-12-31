@@ -380,6 +380,8 @@ function isOwnTransfer(debit, credit, people) {
   return sides.every((line) => people.some((person) => samePerson(person, line.text)));
 }
 
+const isSorted = ({ decision }) => Boolean(decision?.category || decision?.owner);
+
 function startsWithName(text, person) {
   const [name, words] = [ownerWords(person), ownerWords(text)];
   return name.length > 0 && name.every((word, i) => words[i] === word);
@@ -463,7 +465,7 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
   function markTransfers() {
     // The person said it only moved before the other account's file came, so its other side is still to be found.
     const told = new Set(lines.filter((line) => result.get(line)?.status === "transfer" && !result.get(line).counterpart && looksLikeTransfer(line) && !isInvestment(line)));
-    const [debits, credits] = [true, false].map((isDebit) => lines.filter((line) => line.isDebit === isDebit && (told.has(line) || (isOpen(line) && (!line.decision || line.decision.category) && looksLikeTransfer(line)))));
+    const [debits, credits] = [true, false].map((isDebit) => lines.filter((line) => line.isDebit === isDebit && (told.has(line) || (isOpen(line) && (!line.decision || isSorted(line)) && looksLikeTransfer(line)))));
     const isKnown = (records) => (line) => !told.has(line) && agreesWith(line, records);
     const known = new Set([...debits.filter(isKnown(expenses)), ...credits.filter(isKnown(earned))]);
     const edgeOf = (debit, credit) => {
@@ -471,8 +473,8 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
       if (days === null || debit.account === credit.account) return null;
       const isOwn = told.has(debit) || told.has(credit) || isOwnTransfer(debit, credit, people);
       const isContested = known.has(debit) || known.has(credit);
-      // A category given to the line before the other file came does not make it an expense, and does not reopen an answer either.
-      if ((isContested || debit.decision?.category) && !isOwn) return null;
+      // A category or an owner given to the line before the other file came does not make it an expense, and does not reopen an answer either.
+      if ((isContested || isSorted(debit)) && !isOwn) return null;
       return { row: debit, col: credit, days, name: isOwn ? "agrees" : "differs", doubt: isOwn && !isContested ? null : "maybe-transfer" };
     };
     const sameAccount = (a, b) => a.account === b.account;
@@ -573,7 +575,7 @@ export function reconcile({ accounts = [], purchases = [], bills = [], incomes =
     const outcome = result.get(line) ?? (pending.has(line) ? { status: "ask", ...pending.get(line) } : unexplained);
     const refund = lines.find((other) => result.get(other)?.status === "refund" && result.get(other).counterpart === key);
     const isSaving = outcome.status === "transfer" && !outcome.counterpart && isInvestment(line);
-    return { key, account, kind: line.kind, entry, ...(installment && { installment }), ...outcome, ...(isSaving && { isInvestment: true, isAnswered: Boolean(line.decision) }), ...(refund && { refundedBy: refund.key }) };
+    return { key, account, kind: line.kind, entry, ...(installment && { installment }), category: line.decision?.category, owner: line.decision?.owner, ...outcome, ...(isSaving && { isInvestment: true, isAnswered: Boolean(line.decision) }), ...(refund && { refundedBy: refund.key }) };
   }
 
   applyDecisions();

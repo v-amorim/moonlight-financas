@@ -124,7 +124,7 @@ export function readStatements({ statements, decisions, purchases, bills, income
     hidden,
     purchases: rows.filter((row) => isBankExpense(row) && left.get(row) !== 0).map((row) => {
       const [name, cents] = [nameOfEntry(row.entry), left.get(row) ?? Math.abs(row.entry.cents)];
-      return { id: idOf(row.key), store: name, date: row.entry.date, totalCents: cents, lines: [{ category: categoryOf(row, name, decisions, purchases), cents }] };
+      return { id: idOf(row.key), store: name, date: row.entry.date, totalCents: cents, ...(row.owner && { owner: row.owner }), lines: [{ category: categoryOf(row, name, decisions, purchases), cents }] };
     }),
     incomes: rows.filter(isBankIncome).map(({ key, entry }) => ({ id: idOf(key), name: nameOfEntry(entry), date: entry.date, cents: entry.cents, monthly: false }))
   };

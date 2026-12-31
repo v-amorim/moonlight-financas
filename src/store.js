@@ -62,6 +62,13 @@ export function createStore(house) {
     kept = null;
   };
 
+  // An expense the statement brought is not kept as a record, so its category and its owner live in the newest answer about its line.
+  function sortExpense(id, change) {
+    const row = rowOf(bank().rows, id);
+    const { category, owner } = { category: row.category, owner: row.owner, ...change };
+    addDecision({ ...decide(row, { status: "new" }), ...(category && { category }), ...(owner && { owner }) });
+  }
+
   // The bank proves that a bill was paid, on which day and for how much.
   function payMatchedBills() {
     for (const { status, record, entry } of readBank().rows) {
@@ -392,9 +399,8 @@ export function createStore(house) {
       Object.assign(purchase, card && { card }, voucher && { voucher }, cash && { cash });
     }),
 
-    // An expense the statement brought is not kept as a record, so it has nowhere to hold an owner.
-    takesOwner: (id) => ownPurchases().some((purchase) => purchase.id === id),
     setOwner: (purchaseId, owner) => undoable(() => {
+      if (isFromBank(purchaseId)) return sortExpense(purchaseId, { owner });
       const purchase = purchaseById(purchaseId);
       if (owner) purchase.owner = owner;
       else delete purchase.owner;
@@ -413,7 +419,7 @@ export function createStore(house) {
     setVoucher: (purchaseId, voucher) => undoable(() => { purchaseById(purchaseId).voucher = voucher; }),
 
     changeLine(purchaseId, index, { name, category }) {
-      if (isFromBank(purchaseId)) return addDecision({ ...decide(rowOf(bank().rows, purchaseId), { status: "new" }), category });
+      if (isFromBank(purchaseId)) return sortExpense(purchaseId, { category });
       const line = purchaseById(purchaseId).lines[index];
       if (line.productId) linkProduct(line.link, line.raw, { name, category }, line.productId);
       else line.category = category;
